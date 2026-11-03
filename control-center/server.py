@@ -1162,6 +1162,8 @@ class H(BaseHTTPRequestHandler):
             except Exception: return None
     def _do_GET(self):
         p = self.path.split("?")[0]
+        if AW.password_change_required(self, p):
+            return self.send(403, {"error": "password_change_required"})
         if p.startswith("/static/"):
             fp = os.path.realpath(os.path.join(BASE, p.lstrip("/")))
             if fp.startswith(os.path.join(BASE, "static") + os.sep) and os.path.isfile(fp):
@@ -1279,6 +1281,8 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         try:
             d = self.body()
+            if AW.password_change_required(self, p):
+                return self.send(403, {"error": "password_change_required"})
             if p == "/api/auth/login": return self.auth_login(d)
             m = re.match(r"^/api/products/([\w.-]+)/drive$", p)
             if m:
@@ -1390,6 +1394,8 @@ class H(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         try:
             d = self.body()
+            if AW.password_change_required(self, p):
+                return self.send(403, {"error": "password_change_required"})
             if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
             if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
             user = AW.session_user(self)
@@ -1425,6 +1431,8 @@ class H(BaseHTTPRequestHandler):
             try: return self.send(500, {"error": "server error"})
             except Exception: return None
     def _do_DELETE(self):
+        if AW.password_change_required(self):
+            return self.send(403, {"error": "password_change_required"})
         if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
         if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
         m = re.match(r"^/api/orders/(\w+)$", self.path.split("?")[0])

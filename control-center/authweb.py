@@ -24,6 +24,26 @@ from saas import workspaces as WS    # noqa: E402
 COOKIE = "tpt_session"
 STATIC = os.path.join(HERE, "static")
 
+# A session still holding the temporary password may only do these.
+PASSWORD_CHANGE_ALLOWED = {("GET", "/api/auth/me"), ("POST", "/api/auth/password"),
+                           ("POST", "/api/auth/logout")}
+
+
+def password_change_required(handler, path: str = "") -> bool:
+    """True when the request must be refused until the temporary password is replaced.
+
+    The modal in static/app.js was the only thing enforcing this, so any script
+    could talk to the API with a temp password still on the account. Pages and
+    static files still load; only the API is closed.
+    """
+    p = (path or getattr(handler, "path", "") or "").split("?")[0]
+    if not p.startswith("/api/"):
+        return False
+    if (getattr(handler, "command", "GET"), p) in PASSWORD_CHANGE_ALLOWED:
+        return False
+    u = session_user(handler)
+    return bool(u and u.get("must_change_password"))
+
 
 def enforce() -> bool:
     """Fail closed: only an explicit off-switch disables the login gate.

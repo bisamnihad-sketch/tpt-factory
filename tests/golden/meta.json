@@ -1,0 +1,31 @@
+{
+ "slug": "fixture-packet",
+ "NP": 10,
+ "activities": 3,
+ "TOC": [
+  [
+   4,
+   "Trace the Numbers",
+   "numbers 1-10",
+   "math"
+  ],
+  [
+   5,
+   "Trace the Words",
+   "word tracing",
+   "literacy"
+  ],
+  [
+   6,
+   "Draw a Line",
+   "fine motor",
+   "readiness"
+  ]
+ ],
+ "KEYMAP": {
+  "4": 8,
+  "5": 9,
+  "6": 10
+ },
+ "DIV": 7
+}

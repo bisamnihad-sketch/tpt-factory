@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
     tpt_url             TEXT NOT NULL DEFAULT '',
     daily_limit         INTEGER NOT NULL DEFAULT 2,     -- -1 = unlimited
     must_change_password INTEGER NOT NULL DEFAULT 1,
+    look_setup_at       TEXT NOT NULL DEFAULT '',      -- '' until the seller finishes the look step
     notes               TEXT NOT NULL DEFAULT '',
     drive_folder_name   TEXT NOT NULL DEFAULT '',
     drive_email         TEXT NOT NULL DEFAULT '',
@@ -105,6 +106,20 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# Additive columns only: ALTER TABLE ... ADD COLUMN is safe on an existing DB and
+# leaves every row exactly as it was. Keep the declarations in sync with SCHEMA.
+MIGRATIONS = (
+    ("users", "look_setup_at", "TEXT NOT NULL DEFAULT ''"),
+)
+
+
+def _migrate(con: sqlite3.Connection) -> None:
+    for table, column, decl in MIGRATIONS:
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(%s)" % table).fetchall()}
+        if column not in cols:
+            con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, decl))
+
+
 def connect() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH, timeout=20)
     con.row_factory = sqlite3.Row
@@ -120,6 +135,7 @@ def init() -> None:
         con = connect()
         try:
             con.executescript(SCHEMA)
+            _migrate(con)
             con.commit()
         finally:
             con.close()

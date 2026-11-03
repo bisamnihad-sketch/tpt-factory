@@ -44,6 +44,10 @@ DEFAULTS = {
 }
 
 HEX_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
+REF_RX = re.compile(r"^[0-9a-f]{16}$")
+MAX_REFS = 5
+LOOK_STYLES = ("band", "collage", "photo_led", "type_led")
+LOOK_ZONES = ("top", "middle", "bottom")
 _COLOR_KEYS = ("header_color", "strip_color", "strip_text_color", "ink_color",
                "coral_header", "coral_pill", "coral_cream", "coral_ink")
 
@@ -79,10 +83,58 @@ def identity_palette(store: str) -> dict:
     }
 
 
+def _unit(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= float(v) <= 1.0
+
+
+def clean_references(raw) -> list:
+    """Hashes of stored reference images. Anything else is dropped, never repaired."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for v in raw:
+        if isinstance(v, str) and REF_RX.match(v) and v not in out:
+            out.append(v)
+        if len(out) >= MAX_REFS:
+            break
+    return out
+
+
+def clean_look(raw) -> dict:
+    """The extracted composition traits. Unknown keys and wrong shapes are dropped."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    if raw.get("style_guess") in LOOK_STYLES:
+        out["style_guess"] = raw["style_guess"]
+    if isinstance(raw.get("palette"), list):
+        pal = []
+        for c in raw["palette"]:
+            if isinstance(c, str) and HEX_RX.match(c.strip()) and c.strip().upper() not in pal:
+                pal.append(c.strip().upper())
+            if len(pal) >= 5:
+                break
+        if pal:
+            out["palette"] = pal
+    if raw.get("title_zone") in LOOK_ZONES:
+        out["title_zone"] = raw["title_zone"]
+    for k in ("band_ratio", "text_density", "confidence"):
+        if _unit(raw.get(k)):
+            out[k] = round(float(raw[k]), 4)
+    if isinstance(raw.get("frame"), bool):
+        out["frame"] = raw["frame"]
+    if isinstance(raw.get("applied"), bool):
+        out["applied"] = raw["applied"]
+    if isinstance(raw.get("source"), str) and raw["source"].strip():
+        out["source"] = raw["source"].strip()[:40]
+    return out
+
+
 def normalise(raw: dict | None) -> dict:
     """Merge onto the defaults and drop anything malformed."""
+    raw = raw if isinstance(raw, dict) else {}
     out = dict(DEFAULTS)
-    for k, v in (raw or {}).items():
+    for k, v in raw.items():
         if k not in DEFAULTS:
             continue
         if k in _COLOR_KEYS:
@@ -96,6 +148,13 @@ def normalise(raw: dict | None) -> dict:
             out[k] = str(v).strip()
     if not out["store_name"]:
         out["store_name"] = DEFAULTS["store_name"]
+    # optional: absent means "no look", so these never enter DEFAULTS
+    refs = clean_references(raw.get("references"))
+    if refs:
+        out["references"] = refs
+    look = clean_look(raw.get("look"))
+    if look:
+        out["look"] = look
     return out
 
 

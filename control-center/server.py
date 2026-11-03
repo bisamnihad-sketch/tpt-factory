@@ -2,7 +2,7 @@
 """Oak & Wonder Studio Control Center - stdlib only."""
 import urllib.parse
 import sys
-import json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error
+import base64, hashlib, io, json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error
 import ipaddress, socket
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from datetime import datetime
@@ -608,6 +608,155 @@ def brand_save(user, profile):
     return saved
 
 
+REF_MAX = 5
+REF_MAX_BYTES = 8 * 1024 * 1024
+REF_SIDES = (300, 4000)
+REF_RX = re.compile(r"^[0-9a-f]{16}$")
+REF_FORMATS = ("PNG", "JPEG", "WEBP")
+
+
+def ref_dir(user):
+    return os.path.join(WS.ensure(user)["brand"], "reference")
+
+
+def ref_list(user):
+    """Stored references, newest last, with the size the browser needs to lay them out."""
+    from PIL import Image
+    base = ref_dir(user)
+    out = []
+    for sha in (brand_get(user).get("references") or []):
+        p = os.path.join(base, sha + ".png")
+        try:
+            with Image.open(p) as im:
+                w, h = im.size
+        except Exception:
+            continue
+        out.append({"sha": sha, "file": sha + ".png", "w": w, "h": h})
+    return out
+
+
+def ref_lookup(user, sha):
+    """(profile, path) for a reference this account owns, else (None, None)."""
+    sha = (sha or "").strip().lower()
+    if not REF_RX.match(sha):
+        return None, None
+    prof = brand_get(user)
+    if sha not in (prof.get("references") or []):
+        return None, None
+    base = os.path.realpath(ref_dir(user))
+    path = os.path.realpath(os.path.join(base, sha + ".png"))
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
+        return None, None
+    return prof, path
+
+
+def ref_upload(user, d):
+    from PIL import Image
+    data = (d or {}).get("data")
+    if not isinstance(data, str) or not data.strip():
+        return 400, {"error": "no image data"}
+    if data.startswith("data:"):
+        return 400, {"error": "send raw base64, without the data: prefix"}
+    if len(data) > REF_MAX_BYTES * 4 // 3 + 4:
+        return 400, {"error": "image is too large (8 MB max)"}
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except Exception:
+        return 400, {"error": "image data is not valid base64"}
+    if not raw:
+        return 400, {"error": "no image data"}
+    if len(raw) > REF_MAX_BYTES:
+        return 400, {"error": "image is too large (8 MB max)"}
+    try:
+        im = Image.open(io.BytesIO(raw))
+        if (im.format or "").upper() not in REF_FORMATS:
+            return 400, {"error": "images must be PNG, JPEG or WebP"}
+        w, h = im.size
+        if min(w, h) < REF_SIDES[0]:
+            return 400, {"error": "images must be at least 300 px per side"}
+        if max(w, h) > REF_SIDES[1]:
+            return 400, {"error": "images must be at most 4000 px per side"}
+        im.load()
+    except Exception:
+        return 400, {"error": "that image could not be read"}
+    # re-encode: the stored file is ours, so no EXIF, ICC profile or trailing payload survives
+    clean = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+    buf = io.BytesIO()
+    clean.save(buf, "PNG")
+    blob = buf.getvalue()
+    sha = hashlib.sha256(blob).hexdigest()[:16]
+    prof = brand_get(user)
+    refs = list(prof.get("references") or [])
+    if sha not in refs:
+        if len(refs) >= REF_MAX:
+            return 400, {"error": "5 reference images is the limit; remove one first", "max": REF_MAX}
+        folder = ref_dir(user)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, sha + ".png")
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(blob)
+        os.replace(tmp, path)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        refs.append(sha)
+        prof["references"] = refs
+        brand_save(user, prof)
+        SA.audit("brand_reference_added", user["id"], user["email"], "%s %dx%d" % (sha, w, h), "")
+    return 200, {"ok": True, "ref": {"sha": sha, "file": sha + ".png", "w": w, "h": h}}
+
+
+def ref_delete(user, sha):
+    sha = (sha or "").strip().lower()
+    prof, path = ref_lookup(user, sha)
+    if not prof:
+        return 404, {"error": "no such reference"}
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    prof["references"] = [r for r in (prof.get("references") or []) if r != sha]
+    brand_save(user, prof)
+    SA.audit("brand_reference_removed", user["id"], user["email"], sha, "")
+    return 200, {"ok": True}
+
+
+def look_mark(user):
+    ts = SDB.now_iso()
+    SDB.execute("UPDATE users SET look_setup_at = ?, updated_at = ? WHERE id = ?",
+                (ts, ts, user["id"]))
+    return ts
+
+
+def onboarding_view(user):
+    fresh = SU.get(user["id"]) or user
+    refs = ref_list(user)
+    needed = (not int(fresh.get("must_change_password") or 0)
+              and not (fresh.get("look_setup_at") or "").strip()
+              and not refs)
+    prof = brand_get(user)
+    return 200, {"needed": bool(needed),
+                 "store_name": (prof.get("store_name") or fresh.get("store_name") or "").strip(),
+                 "references": refs}
+
+
+def onboarding_done(user, d):
+    name = str((d or {}).get("store_name") or "").strip()[:120]
+    if name:
+        prof = brand_get(user)
+        if (prof.get("store_name") or "").strip() != name:
+            prof["store_name"] = name
+            brand_save(user, prof)
+        if (user.get("store_name") or "").strip() != name:
+            SU.update(user["id"], store_name=name)
+    ts = look_mark(user)
+    SA.audit("look_onboarding_done", user["id"], user["email"],
+             "refs=%d" % len(ref_list(user)), "")
+    return 200, {"ok": True, "look_setup_at": ts, "references": len(ref_list(user))}
+
+
 def hcfg():
     c = dict(HERMES_DEFAULT); c.update(cfg().get("hermes") or {}); return c
 def project_dir(c=None):
@@ -1186,6 +1335,19 @@ class H(BaseHTTPRequestHandler):
             u = AW.session_user(self)
             if not u: return self.send(401, {"error": "login required"})
             return self.send(200, {"profile": brand_get(u), "editable": True})
+        m = re.match(r"^/api/brand/reference/([^/]+)$", p)
+        if m:
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            prof, path = ref_lookup(u, urllib.parse.unquote(m.group(1)))
+            if not path: return self.send(404, {"error": "no such reference"})
+            with open(path, "rb") as f:
+                return self.send(200, f.read(), "image/png")
+        if p == "/api/onboarding":
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            code, out = onboarding_view(u)
+            return self.send(code, out)
         if p == "/api/auth/me":
             if not user: return self.send(401, {"error": "login required"})
             me = AW.public_user(user)
@@ -1312,6 +1474,14 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/auth/password": return self.auth_password(d)
             if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
             if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
+            if p == "/api/brand/reference":
+                u = AW.session_user(self)
+                code, out = ref_upload(u, d)
+                return self.send(code, out)
+            if p == "/api/onboarding/done":
+                u = AW.session_user(self)
+                code, out = onboarding_done(u, d)
+                return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})(/delete)?$", p)
             if m:
@@ -1447,7 +1617,12 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, {"error": "password_change_required"})
         if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
         if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
-        m = re.match(r"^/api/orders/(\w+)$", self.path.split("?")[0])
+        p = self.path.split("?")[0]
+        m = re.match(r"^/api/brand/reference/([^/]+)$", p)
+        if m:
+            code, out = ref_delete(AW.session_user(self), urllib.parse.unquote(m.group(1)))
+            return self.send(code, out)
+        m = re.match(r"^/api/orders/(\w+)$", p)
         if not m: return self.send(404, {"error": "not found"})
         user = AW.session_user(self)
         with LOCK:

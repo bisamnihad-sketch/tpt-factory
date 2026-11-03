@@ -757,6 +757,21 @@ def onboarding_done(user, d):
     return 200, {"ok": True, "look_setup_at": ts, "references": len(ref_list(user))}
 
 
+def look_extract(user):
+    """Shadow traits from the account's references. Nothing renders from them yet."""
+    refs = ref_list(user)
+    if not refs:
+        return 400, {"error": "add a reference image first"}
+    from oakwonder import look as LOOK
+    base = ref_dir(user)
+    traits = LOOK.extract([os.path.join(base, r["file"]) for r in refs])
+    prof = brand_get(user)
+    prof["look"] = dict(traits, applied=False, source="extracted")
+    brand_save(user, prof)
+    SA.audit("look_extracted", user["id"], user["email"], traits.get("style_guess", ""), "")
+    return 200, {"ok": True, "look": prof["look"]}
+
+
 def hcfg():
     c = dict(HERMES_DEFAULT); c.update(cfg().get("hermes") or {}); return c
 def project_dir(c=None):
@@ -1481,6 +1496,10 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/onboarding/done":
                 u = AW.session_user(self)
                 code, out = onboarding_done(u, d)
+                return self.send(code, out)
+            if p == "/api/look/extract":
+                u = AW.session_user(self)
+                code, out = look_extract(u)
                 return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})(/delete)?$", p)

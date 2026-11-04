@@ -1305,14 +1305,23 @@ class H(BaseHTTPRequestHandler):
         if _locked:
             SA.audit("login_throttled", None, str((d or {}).get("email") or "")[:120],
                      "%ds left" % _secs, AW.client_ip(self))
-            return self.send(429, {"error": "Too many tries from this computer. Try again in %d minutes."
-                                            % max(1, _secs // 60)})
+            return self.send(429, {"error": "Too many failed sign-in attempts from this network. Sign-in is locked "
+                                            "for 15 minutes; try again in %d minutes." % max(1, (_secs + 59) // 60),
+                                   "locked": True, "retry_after": _secs},
+                             headers={"Retry-After": str(max(1, _secs))})
         email = str(d.get("email") or "").strip().lower()
         pw = str(d.get("password") or "")
         ip = AW.client_ip(self)
         locked, secs = SA.login_locked(email)
-        # The lock throttles guessing, it must not lock the real owner out:
-        # a correct password still authenticates, only wrong ones get 429.
+        # Real lock: after LOCK_AFTER failed tries the account is closed for 15 minutes,
+        # the correct password included. Refused tries are not counted as new failures,
+        # so the lock ends 15 minutes after the last real failure.
+        if locked:
+            SA.audit("login_locked", None, email[:120], "%ds left" % secs, ip)
+            return self.send(429, {"error": "Too many failed sign-in attempts. This account is locked "
+                                            "for 15 minutes; try again in %d minutes." % max(1, (secs + 59) // 60),
+                                   "locked": True, "retry_after": secs},
+                             headers={"Retry-After": str(max(1, secs))})
         try:
             user = SU.by_email(email) if email else None
         except ValueError:
@@ -1321,9 +1330,6 @@ class H(BaseHTTPRequestHandler):
                   and SA.verify_password(pw, user["password_hash"]))
         SA.record_login(email, ok, user["id"] if ok else None, ip)
         if not ok:
-            if locked:
-                return self.send(429, {"error": "Too many failed tries. Try again in %d minutes."
-                                                % max(1, (secs + 59) // 60)})
             return self.send(401, {"error": "Wrong email or password."})
         token, _ = SA.create_session(user["id"], self.headers.get("User-Agent", ""), ip)
         me = AW.public_user(user)

@@ -118,8 +118,11 @@ def revoke_all(user_id: str, keep: str = "") -> None:
 # ----------------------------------------------------------------- throttling
 def _failures(field: str, value: str, window: timedelta) -> tuple[int, str]:
     since = iso(now() - window)
-    got = db.rows("SELECT ts FROM audit_log WHERE action = 'login_failed' AND %s = ? AND ts >= ?"
-                  " ORDER BY ts DESC" % field, (value, since))
+    # a successful login resets the counter: only failures after the last login_ok count
+    ok = db.row("SELECT MAX(id) id FROM audit_log WHERE action = 'login_ok' AND %s = ?" % field, (value,))
+    after = (ok or {}).get("id") or 0
+    got = db.rows("SELECT ts FROM audit_log WHERE action = 'login_failed' AND %s = ? AND ts >= ? AND id > ?"
+                  " ORDER BY ts DESC" % field, (value, since, after))
     return len(got), (got[0]["ts"] if got else "")
 
 

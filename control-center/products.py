@@ -272,6 +272,12 @@ def small(ctx, slug, name, size=160):
         except Exception: pass
         return src
 
+def _drive_state(d):
+    st = _rj(os.path.join(d, "drive.json"), None)
+    if not st: return None
+    return {k: st.get(k) for k in ("status", "url", "error", "delivered_at", "tried_at", "attempts", "store", "share", "auto")} | \
+        {"status": st.get("status") or ("done" if st.get("folder_id") else None)}
+
 def detail(ctx, slug, orders=None):
     d = folder(ctx, slug)
     if not d: return 404, {"error": "no such product folder"}
@@ -296,7 +302,7 @@ def detail(ctx, slug, orders=None):
     n = row.get("pages") or 0
     return 200, {"product": row, "assets": assets, "marketing_missing": [a["kind"] for a in assets if not a["file"]],
                  "pages": [f"page/{i}" for i in range(1, n + 1)], "qa_pages": slim_pages(pq), "qa_marketing": slim_mk(mq),
-                 "listing": row.get("listing")}
+                 "listing": row.get("listing"), "drive": _drive_state(d)}
 
 
 SUBJECT_RX = re.compile(r"\*\*Subject\(s\):\*\*\s*(.+)", re.I)

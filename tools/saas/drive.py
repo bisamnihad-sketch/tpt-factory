@@ -10,8 +10,9 @@ Layout:
         Store 2/
             <product slug>/             <- one folder per product (-v2, -v3 on rebuild)
 
-Nothing here is shared automatically: a store folder is shared only with the
-Gmail saved on that account, and the workspace folder itself is never shared.
+A store folder is shared viewer-only (no notification) with the Gmail saved on
+that account, once; the workspace folder itself is never shared. Finished builds
+are delivered automatically (server.drive_auto_deliver), with a manual retry.
 """
 from __future__ import annotations
 
@@ -173,29 +174,76 @@ def upload_file(local_path: str, parent_id: str, name: str | None = None, svc=No
     raise DriveError("upload of %s failed after %d tries: %s" % (name, attempts, last))
 
 
+def list_names(folder_id: str, svc=None) -> set:
+    svc = svc or service()
+    q = "'%s' in parents and trashed = false" % folder_id
+    names, tok = set(), None
+    while True:
+        r = svc.files().list(q=q, fields="nextPageToken,files(name)", pageSize=200, pageToken=tok).execute()
+        names.update(f["name"] for f in r.get("files", []))
+        tok = r.get("nextPageToken")
+        if not tok:
+            return names
+
+
+def ensure_shared(folder_id: str, email: str, svc=None, log=None) -> str:
+    """Viewer access for one Gmail, no notification email. 'already' if it has any access."""
+    email = (email or "").strip()
+    if not email:
+        return "nobody"
+    svc = svc or service()
+    for p in permissions_of(folder_id, svc):
+        if (p.get("emailAddress") or "").lower() == email.lower():
+            return "already"
+    share_with(folder_id, email, "reader", svc)
+    if log:
+        log("shared store folder (viewer) with the store Gmail")
+    return "shared"
+
+
 def deliver_product(user: dict, slug: str, files: list[tuple[str, str]], svc=None,
-                    log=None) -> dict:
-    """Create <store>/<slug[-vN]>/ and upload the given (path, name) pairs."""
+                    log=None, folder_id: str | None = None, on_folder=None) -> dict:
+    """iTpt Workspace/<store>/<slug[-vN]>/ + the given (path, name) pairs.
+
+    Idempotent: pass the folder_id of an earlier partial attempt and files that are
+    already there (by name) are skipped. The STORE folder is shared viewer-only with
+    the account's Gmail (once; no notification); product folders inherit it."""
     svc = svc or service()
     store_name = (user.get("drive_folder_name") or user.get("store_name") or "").strip()
     if not store_name:
         raise DriveError("this account has no store folder name")
     store = ensure_store_folder(store_name, svc)
-    folder_id = unique_product_folder(store["id"], slug, svc)
-    uploaded = []
+    if folder_id:
+        try:
+            meta = svc.files().get(fileId=folder_id, fields="id,trashed,parents").execute()
+            if meta.get("trashed") or store["id"] not in (meta.get("parents") or []):
+                folder_id = None
+        except Exception:
+            folder_id = None
+    if not folder_id:
+        folder_id = unique_product_folder(store["id"], slug, svc)
+    if on_folder:
+        on_folder(folder_id, store)
+    have = list_names(folder_id, svc)
+    uploaded, skipped = [], []
     for path, name in files:
         if not os.path.isfile(path):
+            continue
+        if name in have:
+            skipped.append(name)
             continue
         rec = upload_file(path, folder_id, name, svc)
         uploaded.append({"name": rec.get("name"), "id": rec.get("id"), "size": rec.get("size")})
         if log:
             log("uploaded %s (%s bytes)" % (rec.get("name"), rec.get("size")))
     info = svc.files().get(fileId=folder_id, fields="id,name,webViewLink").execute()
+    share = "nobody"
     if user.get("drive_email"):
         try:
-            share_with(folder_id, user["drive_email"], user.get("drive_permission") or "reader", svc)
+            share = ensure_shared(store["id"], user["drive_email"], svc, log)
         except Exception as e:
+            share = "failed"
             if log:
                 log("share failed: %s" % e)
     return {"folder_id": folder_id, "folder_url": info.get("webViewLink", ""),
-            "store": store, "files": uploaded}
+            "store": store, "files": uploaded, "skipped": skipped, "share": share}

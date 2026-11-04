@@ -524,7 +524,7 @@ def product_drive_files(ctx, slug):
     main = next((f for f in pdfs if f.endswith("-packet.pdf")), pdfs[0] if pdfs else None)
     if main:
         out.append((os.path.join(d, main), main))
-    for kind in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4"):
+    for kind in ("cover", "cover-page", "thumb-1", "thumb-2", "thumb-3", "thumb-4"):
         for ext in ("png", "jpg", "jpeg"):
             f = os.path.join(d, "%s.%s" % (kind, ext))
             if os.path.isfile(f):
@@ -541,30 +541,91 @@ def product_drive_files(ctx, slug):
     return out
 
 
-def drive_deliver_product(user, slug, actor_id, ip):
+DRIVE_LOCK = threading.Lock()
+
+
+def _drive_fingerprint(files):
+    """Changes when the product is rebuilt: the sellable files' names, sizes and mtimes."""
+    h = hashlib.sha256()
+    for path, name in files:
+        if name == "listing.txt" or not os.path.isfile(path):
+            continue
+        st = os.stat(path); h.update(("%s|%d|%d;" % (name, st.st_size, int(st.st_mtime))).encode())
+    return h.hexdigest()[:16]
+
+
+def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, auto=False):
+    """Upload a product to iTpt Workspace/<store>/<slug>. Idempotent: a product already
+    delivered with the same files is not uploaded again (force=True makes a new -vN copy);
+    a partial earlier attempt is resumed into the same folder. State: <product>/drive.json."""
     ctx = pctx(user)
     files = product_drive_files(ctx, slug)
     if files is None:
         return 404, {"error": "no such product folder"}
     if not files:
         return 400, {"error": "this product has no finished files yet"}
-    logs = []
-    try:
-        res = DV.deliver_product(user, slug, files, log=logs.append)
-    except Exception as e:
-        SA.audit("drive_deliver_failed", actor_id, slug, str(e)[:200], ip)
-        return 502, {"error": str(e)[:300], "log": logs}
-    d = PR.folder(ctx, slug)
-    try:
-        wj(os.path.join(d, "drive.json"), {"folder_id": res["folder_id"], "url": res["folder_url"],
-                                          "files": [f["name"] for f in res["files"]],
-                                          "delivered_at": db_now(), "store": res["store"]["name"]})
-    except Exception:
-        pass
+    d = PR.folder(ctx, slug); sp = os.path.join(d, "drive.json")
+    with DRIVE_LOCK:
+        st = rj(sp, {}) or {}
+        fp = _drive_fingerprint(files)
+        if st.get("status", "done" if st.get("folder_id") else "") == "done" and st.get("fingerprint", fp) == fp and not force:
+            return 200, {"ok": True, "already": True, "url": st.get("url", ""), "folder_id": st.get("folder_id"),
+                         "files": [], "store": {"name": st.get("store", "")}, "log": ["already delivered"]}
+        resume = st.get("folder_id") if (st.get("status") in ("partial", "failed") and st.get("fingerprint") == fp
+                                         and not force) else None
+        base = {"fingerprint": fp, "order_id": order_id or st.get("order_id"), "auto": auto,
+                "attempts": int(st.get("attempts") or 0) + 1, "tried_at": db_now()}
+        logs = []
+
+        def on_folder(fid, store):
+            try: wj(sp, dict(base, status="partial", folder_id=fid, store=store["name"]))
+            except Exception: pass
+        try:
+            res = DV.deliver_product(user, slug, files, log=logs.append, folder_id=resume, on_folder=on_folder)
+        except Exception as e:
+            cur = rj(sp, {}) or {}
+            try: wj(sp, dict(base, status="failed", error=str(e)[:300], folder_id=cur.get("folder_id") or resume,
+                             store=cur.get("store", "")))
+            except Exception: pass
+            SA.audit("drive_deliver_failed", actor_id, slug, ("auto: " if auto else "") + str(e)[:200], ip)
+            return 502, {"error": str(e)[:300], "log": logs}
+        finally:
+            for path, name in files:
+                if name == "listing.txt":
+                    try: os.unlink(path)
+                    except OSError: pass
+        try:
+            wj(sp, dict(base, status="done", folder_id=res["folder_id"], url=res["folder_url"],
+                        files=sorted(set([f["name"] for f in res["files"]] + res.get("skipped", []))),
+                        delivered_at=db_now(), store=res["store"]["name"], share=res.get("share"), error=""))
+        except Exception:
+            pass
     SA.audit("drive_delivered", actor_id, slug,
-             "%d files -> %s" % (len(res["files"]), res["store"]["name"]), ip)
-    return 200, {"ok": True, "url": res["folder_url"], "folder_id": res["folder_id"],
-                 "files": res["files"], "store": res["store"], "log": logs}
+             "%s%d files (+%d already there) -> %s, share=%s" % ("auto: " if auto else "", len(res["files"]),
+             len(res.get("skipped", [])), res["store"]["name"], res.get("share")), ip)
+    return 200, {"ok": True, "url": res["folder_url"], "folder_id": res["folder_id"], "share": res.get("share"),
+                 "files": res["files"], "skipped": res.get("skipped", []), "store": res["store"], "log": logs}
+
+
+def drive_auto_deliver(user, oid, result):
+    """After a successful build: upload its deliverables. Never raises - a Drive problem
+    is logged and shown on the product (drive.json) and order, and can be retried by hand."""
+    try:
+        slug = os.path.basename(os.path.normpath(str((result or {}).get("output_folder") or "")))
+        if not slug or not PR.folder(pctx(user), slug):
+            print("drive auto-deliver %s: no product folder in done.json" % oid, flush=True)
+            _set_order(user, oid, drive_status="skipped", drive_error="no output_folder in done.json")
+            return
+        code, out = drive_deliver_product(user, slug, None, "", order_id=oid, auto=True)
+        if code == 200:
+            _set_order(user, oid, drive_status="done", drive_url=out.get("url", ""), drive_error="")
+        else:
+            _set_order(user, oid, drive_status="failed", drive_error=str(out.get("error", ""))[:300])
+        print("drive auto-deliver %s/%s: %s" % (oid, slug, code), flush=True)
+    except Exception as e:
+        print("drive auto-deliver %s crashed: %s" % (oid, e), flush=True)
+        try: _set_order(user, oid, drive_status="failed", drive_error=str(e)[:300])
+        except Exception: pass
 
 
 def brand_file(user):
@@ -1141,6 +1202,8 @@ def _finish_build(b, status=None, reason=""):
     if status == "done":
         LIM.add_finished(b["user_id"])
         _set_order(user, oid, status="Hermes done", hermes_finished=now, hermes_result=result)
+        if user and os.environ.get("TPT_DRIVE_AUTO", "1") != "0":
+            threading.Thread(target=drive_auto_deliver, args=(user, oid, result), daemon=True).start()
     elif status == "failed":
         LIM.add_failed(b["user_id"])
         # Owner policy 2026-11-04: failed builds (restart, no result, agent failure,
@@ -1639,7 +1702,8 @@ class H(BaseHTTPRequestHandler):
             if m:
                 u = AW.session_user(self)
                 if not u: return self.send(401, {"error": "login required"})
-                code, out = drive_deliver_product(u, m.group(1), u["id"], AW.client_ip(self))
+                code, out = drive_deliver_product(u, m.group(1), u["id"], AW.client_ip(self),
+                                                  force=bool((d or {}).get("force")))
                 return self.send(code, out)
             if p == "/api/brand":
                 u = AW.session_user(self)

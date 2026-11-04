@@ -236,6 +236,15 @@
       </section>
 
       <section class="det-sec">
+        <h3 class="label">Google Drive</h3>
+        ${(() => { const dv = r.drive;
+          const st = !dv ? `<p class="small muted">Not uploaded yet.</p>`
+            : dv.status === "done" ? `<p class="small">Uploaded${dv.delivered_at ? " " + esc(fmt(dv.delivered_at)) : ""} to ${esc(dv.store || "the store folder")}${dv.url ? ` · <a href="${esc(dv.url)}" target="_blank" rel="noopener">open folder</a>` : ""}</p>`
+            : `<p class="note bad">Drive upload ${esc(dv.status || "failed")}: ${esc(dv.error || "interrupted")}${dv.attempts ? " (attempt " + esc(String(dv.attempts)) + ")" : ""}</p>`;
+          return st + `<button type="button" class="btn btn-sm btn-secondary" id="pdet-drive" data-force="${dv && dv.status === "done" ? "1" : ""}">${dv && dv.status === "done" ? "Upload again (new copy)" : dv ? "Retry Drive upload" : "Upload to Drive"}</button>`; })()}
+      </section>
+
+      <section class="det-sec">
         <h3 class="label">QA results</h3>
         <div class="qa-cols">
           <div>
@@ -251,6 +260,16 @@
           </div>
         </div>
       </section>`;
+
+    const drvBtn = body.querySelector("#pdet-drive");
+    if (drvBtn) drvBtn.addEventListener("click", async () => {
+      drvBtn.disabled = true; drvBtn.textContent = "Uploading…";
+      try {
+        const out = await api("/api/products/" + encodeURIComponent(id) + "/drive", "POST", { force: drvBtn.dataset.force === "1" });
+        toast(out.already ? "Already on Drive." : "Uploaded to Drive.");
+      } catch (x) { toast("Drive: " + x.message, "error"); }
+      openDetail(id);
+    });
 
     // Page previews only exist when the build rendered them. If page 1 is missing,
     // replace the whole strip with a note instead of 44 blank tiles.

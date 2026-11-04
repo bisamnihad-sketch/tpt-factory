@@ -14,5 +14,6 @@ RULES
 - Balance math and literacy (about half each for PreK-1st), and vary the activity types.
 - Use only these activity types: trace_numbers, count_and_circle, count_and_write, match_same, maze, color_by_code, sequence_123, trace_words, custom_svg (custom_svg needs base_svg + answer_svg).
 - Write short titles (max 4 words) and one-line directions a young child can follow.
+- color_by_code: the code colours must be the colours the real object has (a pumpkin is orange with only a brown/green stem and a green leaf - never green or blue sides; an apple red/green/yellow; a banana yellow). Every closed region of the picture gets a number, every number has a colour, and each colour word matches its hex.
 
 Return ONLY valid JSON in the shape of shared/templates/content.example.json, plus an "art_plan" list of {"name","subject","kind"}.

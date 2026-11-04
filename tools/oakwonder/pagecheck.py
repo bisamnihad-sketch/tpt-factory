@@ -132,6 +132,12 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         ok("inside margins", out < 40, f"{out} px of ink within 0.25in of the edge" if out >= 40 else "")
         frac = _count(ink) / (W * H); ok("not near-empty", frac > 0.012 or kind == "divider" and frac > 0.004, f"ink covers {frac:.1%} of the page")
         col = collisions(svg); ok("no text collisions", not col, "; ".join(col[:4]))
+    if kind == "activity" and (acts_by_page.get(n) or {}).get("type") == "color_by_code":
+        from . import colorsense as CS
+        prm = (acts_by_page.get(n) or {}).get("params") or {}
+        cpng = Path(png).parents[2] / ("_colored_%s.png" % prm.get("art", ""))
+        iss = CS.check(prm.get("art", ""), prm.get("code"), prm.get("regions"), cpng if cpng.exists() else None)
+        ok("color key matches the real object", not iss, "; ".join(iss))
     if kind == "key":
         act_p = next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None)
         a = acts_by_page.get(act_p, {}); A = Image.open(pages_png[act_p - 1]).convert("RGB")

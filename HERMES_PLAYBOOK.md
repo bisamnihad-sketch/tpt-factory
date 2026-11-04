@@ -150,6 +150,18 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
    if it has gray shading, text, broken outlines, extra objects, or a scary/odd face.
 4. For `color_by_code`, find region seed points:
    `tools/py -c "import sys; sys.path.insert(0,'tools'); from oakwonder.lineart import regions; print(regions('build/<slug>/art/clean/<name>.png')[:12])"`
+   **COLOR-BY-NUMBER KEY RULES (owner, Nov 2026 - HARD):**
+   - The key colours must be the colours the REAL object has. A pumpkin is orange (body + all its
+     ribs/sides), with a brown or green stem and a green leaf/vine only; never green sides, never blue/purple.
+     An apple is red/green/yellow with a brown stem; a banana yellow; the sun yellow/orange; a carrot orange
+     with a green top; a frog green; a snowman white with an orange nose. Small parts may differ, the body may not.
+   - Give EVERY closed region of the picture a seed point + number (look at the `regions(...)` list: each big
+     region needs one; background gaps between parts stay white only if they are outside the object).
+     No unnumbered white area inside the object, no number without a colour, no colour that no region uses.
+   - The colour word must match its swatch (`"orange"` -> an orange hex).
+   - Check before the packet: `tools/py -m oakwonder.colorsense '<params json>' build/<slug>/_colored_<art>.png`
+     must print `ok`; the page check (5b) runs the same test ("color key matches the real object") and the
+     key check ("coloring key fully colored") on every color_by_code page.
 
 ## 5. Layout + PDF (stage 04b)
 
@@ -204,6 +216,11 @@ Colours/fonts: Oak & Wonder Studio = coral values below; any other store = its b
 | thumb-4 | `<SUBJECT> SKILLS` | 2-3 skills, e.g. `LETTERS • WORDS • SENTENCES` | two other activity pages (a colored sample if the packet has coloring) |
 
 Titles must match the contents (hard rule). Never show a page twice in the same asset.
+
+**COVER vs COVER-PAGE (owner, Nov 2026):** `cover.png` and the portrait `cover-page.png` (PDF page 1) must show
+DIFFERENT interior pages. `marketing_coral` picks the cover-page page automatically (first thumbnail page the cover
+does not show, never a key or colored sample); set `"cover_page_pages": ["hi/p-NN.png"]` in marketing-coral.json to
+choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys stay at the END of the packet.
 
 **CHILD'S HAND = DEFAULT on all 5 assets (Nov 2026).** Every scene shows a realistic hand of a 5-6 year old
 (cream knit sweater cuff, pencil or crayon) so the set looks authentic. Rules (hard):

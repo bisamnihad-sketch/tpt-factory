@@ -408,6 +408,29 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
     c.save(out/f"{asset['name']}.png", optimize=True); c.resize((820, 820), Image.LANCZOS).save(out/f"{asset['name']}-820.png")
     return {"asset": asset["name"], "title": asset["title"].replace("|", " "), "sub": asset["sub"], "pages": asset["pages"], "scene": asset.get("scene", ""), "ghost": composite.ghosts, "header_h": HB, "footer_h": FH, "style": "coral", "hand": asset.get("_hand", "off")}
 
+def cover_page_asset(spec: dict, cov: dict) -> dict:
+    """The portrait PDF page 1 must NOT repeat the cover's interior page (owner, Nov 2026).
+    Uses spec["cover_page_pages"] when given, else the first page shown on a thumbnail that the
+    cover does not show (never an answer key or colored sample), else the next hi/p-NN page."""
+    a = dict(cov); n = len(cov.get("pages") or []) or 1; used = set(cov.get("pages") or [])
+    if spec.get("cover_page_pages"):
+        a["pages"] = list(spec["cover_page_pages"])[:n]; return a
+    keyish = {p for t in spec.get("assets", []) if "KEY" in (t.get("title", "") + t.get("sub", "")).upper() for p in t.get("pages", [])[1:]}
+    cand = []
+    for t in spec.get("assets", []):
+        if t is cov or t.get("name") == "cover": continue
+        for p in t.get("pages", []):
+            if p not in used and p not in keyish and "sample" not in p and p not in cand: cand.append(p)
+    if len(cand) < n:
+        import re as _re
+        for p in list(used):
+            m = _re.search(r"(\d+)(\.\w+)$", p)
+            if m:
+                q = p[:m.start(1)] + str(int(m.group(1)) + 1).zfill(len(m.group(1))) + m.group(2)
+                if q not in used and q not in cand: cand.append(q)
+    if len(cand) >= n: a["pages"] = cand[:n]
+    return a
+
 def main():
     if len(sys.argv) < 2: raise SystemExit(__doc__)
     sp = Path(sys.argv[1]).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
@@ -432,7 +455,11 @@ def main():
     (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     cov = next((a for a in S["assets"] if a["name"] == "cover"), None)
     if cov:   # portrait PDF page 1 (letter, 1632x2112) in the same style: tools/ow packet --cover <out>/cover-page.png
-        build(cov, base, S["grade_label"], S["pages"], out, H=2070, fname="cover-page.png", final=(1632, 2112))
+        cp = cover_page_asset(S, cov)
+        build(cp, base, S["grade_label"], S["pages"], out, H=2070, fname="cover-page.png", final=(1632, 2112))
+        qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "coral", "pages": cp["pages"],
+                            "cover_pages": cov["pages"], "hand": cp.get("_hand", "off")}
+        (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     for r in rec: print("ok", out/f"{r['asset']}.png")
     if cov: print("ok", out/"cover-page.png", "(PDF page 1)")
 

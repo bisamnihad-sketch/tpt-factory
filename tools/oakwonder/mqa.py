@@ -103,7 +103,7 @@ def run(build_dir: Path) -> dict:
         except Exception: prev = {}
     texts_all = [content.get("title", ""), listing_title(md)] + [x for t in spec.get("thumbs", []) for x in (t.get("title"), t.get("strip"))] + [spec.get("cover", {}).get("title"), spec.get("cover", {}).get("strip")]
     if any((v or {}).get("style") in ("coral", "signature") for v in pq.values()):
-        texts_all = [content.get("title", ""), listing_title(md)] + [x for v in pq.values() for x in (v.get("title"), v.get("strip"))]
+        texts_all = [content.get("title", ""), listing_title(md)] + [x for k_, v in pq.items() if k_ != "cover-page" for x in (v.get("title"), v.get("strip"))]
     rule = title_rule(content, texts_all)
     out = []; sigm = any((v or {}).get("style") == "signature" for v in pq.values())
     coral = sigm or any((v or {}).get("style") == "coral" for v in pq.values())
@@ -131,6 +131,10 @@ def run(build_dir: Path) -> dict:
                     holes += uncolored_holes(im2.resize((850, 1100)), (int(62), int(250), int(788), int(1030)))
         ok("colored art fully colored", not holes, f"{len(holes)} uncolored area(s) in the colored sample" if holes else "")
         ok("title matches contents (hard rule)", not rule, " | ".join(rule))
+        if key == "cover" and pq.get("cover-page"):
+            cpg = set(pq["cover-page"].get("pages") or []); cvg = set(pq["cover-page"].get("cover_pages") or [p_ for pp in q.get("panels", []) for p_ in pp.get("pages", [])])
+            ok("cover-page shows a different page than the cover", bool(cpg) and not (cpg & cvg),
+               "" if cpg and not (cpg & cvg) else "cover-page.png repeats %s" % ", ".join(sorted(cpg & cvg) or ["(no pages recorded)"]))
         v = (prev.get(key) or {}).get("vision")
         if v and v.get("sha") != h: v = None
         e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": ((LOOK_FOR_SIG % q.get("template", "")) if sigm else (LOOK_FOR_CORAL if coral else LOOK_FOR)) % STUDIO_LABEL, "style": "signature" if sigm else ("coral" if coral else "teal"), "vision": v}

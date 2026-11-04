@@ -496,6 +496,8 @@ class _BadRequest(Exception):
 def drive_sync_account(u, actor_id, ip):
     """Make sure the account's store folder exists and is shared with its Gmail."""
     name = (u.get("drive_folder_name") or u.get("store_name") or "").strip()
+    if (u.get("drive_email") or "").strip().lower().endswith(".invalid") or "[no-drive]" in (u.get("notes") or ""):
+        return {"ok": False, "error": "Drive disabled for this account (placeholder email / [no-drive])"}
     if not name:
         return {"ok": False, "error": "no store folder name"}
     try:
@@ -611,6 +613,10 @@ def drive_auto_deliver(user, oid, result):
     """After a successful build: upload its deliverables. Never raises - a Drive problem
     is logged and shown on the product (drive.json) and order, and can be retried by hand."""
     try:
+        if (user.get("drive_email") or "").strip().lower().endswith(".invalid") or "[no-drive]" in (user.get("notes") or ""):
+            print("drive auto-deliver %s: skipped (placeholder email / no-drive account)" % oid, flush=True)
+            _set_order(user, oid, drive_status="skipped", drive_error="Drive disabled for this account")
+            return
         slug = os.path.basename(os.path.normpath(str((result or {}).get("output_folder") or "")))
         if not slug or not PR.folder(pctx(user), slug):
             print("drive auto-deliver %s: no product folder in done.json" % oid, flush=True)

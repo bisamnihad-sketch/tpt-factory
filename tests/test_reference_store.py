@@ -85,7 +85,7 @@ class References(unittest.TestCase):
         self.assertEqual(code, 400)
         self.assertIn("4000 px", out["error"])
 
-        huge = base64.b64encode(os.urandom(9 * 1024 * 1024)).decode()
+        huge = base64.b64encode(os.urandom(11 * 1024 * 1024)).decode()
         code, out = server.ref_upload(self.a, {"name": "big.png", "data": huge})
         self.assertEqual(code, 400)
         self.assertIn("too large", out["error"])

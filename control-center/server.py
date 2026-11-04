@@ -484,6 +484,7 @@ HERMES_DEFAULT = {
                "On failure, write orders/{id}.failed.json with keys reason and step.")}
 PROCS = {}
 MAX_BODY = 256 * 1024
+UPLOAD_BODY = 15 * 1024 * 1024        # base64 image/font uploads only
 
 
 class _BadBody(Exception):
@@ -609,7 +610,7 @@ def brand_save(user, profile):
 
 
 REF_MAX = 5
-REF_MAX_BYTES = 8 * 1024 * 1024
+REF_MAX_BYTES = 10 * 1024 * 1024
 REF_SIDES = (300, 4000)
 REF_RX = re.compile(r"^[0-9a-f]{16}$")
 REF_FORMATS = ("PNG", "JPEG", "WEBP")
@@ -617,6 +618,147 @@ REF_FORMATS = ("PNG", "JPEG", "WEBP")
 
 def ref_dir(user):
     return os.path.join(WS.ensure(user)["brand"], "reference")
+
+
+# ---------------------------------------------------------------- store signature (owner admin)
+from oakwonder import layouts as LAYOUTS                 # noqa: E402
+FONT_MAX_BYTES = 5 * 1024 * 1024
+PREVIEW_SEM = threading.Semaphore(1)
+PREVIEW_KIT = os.path.join(BASE, "..", "shared", "brand-preview")
+GEMINI_LOG = os.path.join(os.path.dirname(SDB.DB_PATH) if hasattr(SDB, "DB_PATH") else os.path.join(BASE, "..", "..", "data"), "style_gemini_calls.log")
+
+
+def _style_target(uid):
+    u = SU.get(uid)
+    if not u:
+        return None, (404, {"error": "No such user."})
+    if u.get("role") == "owner":
+        # Oak & Wonder's coral look is fixed; never re-derive or overwrite it here
+        return None, (403, {"error": "Oak & Wonder Studio keeps its fixed look."})
+    return u, None
+
+
+def _font_dir(u):
+    return os.path.join(os.path.dirname(brand_file(u)), "fonts")
+
+
+def style_view(u):
+    prof = brand_get(u)
+    return 200, {"store_name": prof.get("store_name") or u.get("store_name") or "",
+                 "signature": prof.get("signature") or {},
+                 "references": ref_list(u),
+                 "fonts": sorted(LAYOUTS.available_fonts([_font_dir(u)])),
+                 "templates": list(LAYOUTS.TEMPLATES)}
+
+
+def font_upload(u, d, actor, ip):
+    from PIL import ImageFont
+    data = (d or {}).get("data")
+    if not isinstance(data, str) or not data.strip():
+        return 400, {"error": "no font data"}
+    if len(data) > FONT_MAX_BYTES * 4 // 3 + 4:
+        return 400, {"error": "font is too large (5 MB max)"}
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except Exception:
+        return 400, {"error": "font data is not valid base64"}
+    if raw[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+        return 400, {"error": "only .ttf or .otf fonts"}
+    ext = ".otf" if raw[:4] == b"OTTO" else ".ttf"
+    try:
+        fam = ImageFont.truetype(io.BytesIO(raw), 40).getname()[0]
+    except Exception:
+        return 400, {"error": "that font file could not be read"}
+    safe = re.sub(r"[^A-Za-z0-9]+", "", fam)[:40] or "CustomFont"
+    name = "%s-%s" % (safe, _secrets.token_hex(3))
+    os.makedirs(_font_dir(u), exist_ok=True)
+    path = os.path.join(_font_dir(u), name + ext)
+    with open(path, "wb") as f:
+        f.write(raw)
+    os.chmod(path, 0o600)
+    SA.audit("brand_font_added", actor["id"], u["email"], name + ext, ip)
+    key = LAYOUTS._font_key(name)
+    return 200, {"ok": True, "font": key, "fonts": sorted(LAYOUTS.available_fonts([_font_dir(u)]))}
+
+
+def style_analyze(u, d, actor, ip):
+    from oakwonder import style_extract as SX
+    prefs = str((d or {}).get("prefs") or "")[:400]
+    paths = []
+    for r in ref_list(u):
+        _p, path = ref_lookup(u, r["sha"] if isinstance(r, dict) else r)
+        if path: paths.append(path)
+    if not paths and not prefs.strip():
+        return 400, {"error": "add a reference thumbnail or type a preference first"}
+    res = SX.analyze(paths, prefs)
+    g = res.get("gemini") or {}
+    try:
+        with open(GEMINI_LOG, "a") as f:
+            f.write("%s %s %s calls=%d%s\n" % (SDB.now_iso(), u["id"], g.get("model", "-"), g.get("calls", 0),
+                                                " error" if g.get("error") else ""))
+    except Exception:
+        pass
+    SA.audit("brand_style_analyzed", actor["id"], u["email"],
+             "%s refs=%d gemini=%s x%d" % (res["signature"]["template"], len(paths), g.get("model", "-"), g.get("calls", 0)), ip)
+    return 200, {"signature": res["signature"], "gemini": {"model": g.get("model"), "calls": g.get("calls", 0),
+                                                           "ok": not g.get("error")}}
+
+
+def style_preview(u, d):
+    import shutil, tempfile
+    sig = BP.clean_signature((d or {}).get("signature"))
+    if not sig:
+        return 400, {"error": "pick a layout template first"}
+    if not PREVIEW_SEM.acquire(timeout=90):
+        return 429, {"error": "another preview is rendering; try again"}
+    tmp = tempfile.mkdtemp(prefix="sigprev-")
+    try:
+        prof = brand_get(u); prof["signature"] = sig
+        with open(os.path.join(tmp, "brand.json"), "w") as f:
+            json.dump(prof, f)
+        if os.path.isdir(_font_dir(u)):
+            os.symlink(os.path.abspath(_font_dir(u)), os.path.join(tmp, "fonts"))
+        kit = os.path.abspath(PREVIEW_KIT)
+        with open(os.path.join(kit, "spec.json")) as f:
+            spec = json.load(f)
+        for a in spec["assets"]:
+            a["scene"] = os.path.join(kit, a["scene"]); a["pages"] = [os.path.join(kit, x) for x in a["pages"]]
+        sp = os.path.join(tmp, "spec.json")
+        with open(sp, "w") as f:
+            json.dump(spec, f)
+        env = {k: v for k, v in os.environ.items() if k not in ("OAK_ROOT",)}
+        env.update({"OAK_BRAND": os.path.join(tmp, "brand.json"), "OW_ONLY": "cover,thumb-1"})
+        r = subprocess.run([sys.executable, "-m", "oakwonder.marketing_coral", sp, os.path.join(tmp, "out")],
+                           cwd=os.path.join(BASE, "..", "tools"), env=env, capture_output=True, text=True, timeout=150)
+        out = {}
+        for k, fn in (("cover", "cover-820.png"), ("thumb1", "thumb-1-820.png"), ("portrait", "cover-page.png")):
+            fp = os.path.join(tmp, "out", fn)
+            if not os.path.isfile(fp):
+                print("preview failed:", (r.stderr or "")[-600:], flush=True)
+                return 500, {"error": "preview render failed"}
+            from PIL import Image
+            im = Image.open(fp).convert("RGB")
+            if k == "portrait": im = im.resize((410, 530), Image.LANCZOS)
+            b = io.BytesIO(); im.save(b, "JPEG", quality=86)
+            out[k] = "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+        return 200, {"ok": True, "images": out, "template": sig["template"]}
+    except subprocess.TimeoutExpired:
+        return 504, {"error": "preview took too long"}
+    finally:
+        PREVIEW_SEM.release()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def style_save(u, d, actor, ip):
+    sig = BP.clean_signature((d or {}).get("signature"))
+    if not sig:
+        return 400, {"error": "pick a layout template first"}
+    sig["source"] = sig.get("source") or "admin"
+    prof = brand_get(u); prof["signature"] = sig
+    saved = brand_save(u, prof)
+    SA.audit("brand_signature_saved", actor["id"], u["email"], "%s %s %s" % (
+        sig["template"], (sig.get("colors") or {}).get("primary", ""), sig.get("title_font", "")), ip)
+    return 200, {"ok": True, "signature": saved.get("signature") or {}}
 
 
 def ref_list(user):
@@ -658,7 +800,7 @@ def ref_upload(user, d):
     if data.startswith("data:"):
         return 400, {"error": "send raw base64, without the data: prefix"}
     if len(data) > REF_MAX_BYTES * 4 // 3 + 4:
-        return 400, {"error": "image is too large (8 MB max)"}
+        return 400, {"error": "image is too large (10 MB max)"}
     try:
         raw = base64.b64decode(data, validate=True)
     except Exception:
@@ -666,7 +808,7 @@ def ref_upload(user, d):
     if not raw:
         return 400, {"error": "no image data"}
     if len(raw) > REF_MAX_BYTES:
-        return 400, {"error": "image is too large (8 MB max)"}
+        return 400, {"error": "image is too large (10 MB max)"}
     try:
         im = Image.open(io.BytesIO(raw))
         if (im.format or "").upper() not in REF_FORMATS:
@@ -1146,7 +1288,8 @@ class H(BaseHTTPRequestHandler):
         try: n = int(self.headers.get("Content-Length") or 0)
         except (TypeError, ValueError): raise _BadBody("bad Content-Length")
         if n < 0: raise _BadBody("bad Content-Length")
-        if n > MAX_BODY: raise _BadBody("request body too large")
+        lim = UPLOAD_BODY if re.search(r"/(reference|style/ref|style/font)$", (self.path or "").split("?")[0]) else MAX_BODY
+        if n > lim: raise _BadBody("request body too large")
         if not n: return {}
         try: return json.loads(self.rfile.read(n) or b"{}")
         except (ValueError, UnicodeDecodeError): raise _BadRequest("request body is not valid JSON")
@@ -1376,6 +1519,16 @@ class H(BaseHTTPRequestHandler):
             return AW.redirect(self, "/login?next=" + nxt)
         if p == "/api/admin/users": return self.admin_users()
         if p == "/api/admin/audit": return self.admin_audit()
+        m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/ref/([0-9a-f]{8,64}))?$", p)
+        if m:
+            if not self.admin_guard(): return
+            t, err = _style_target(m.group(1))
+            if err: return self.send(*err)
+            if m.group(2):
+                _p, path = ref_lookup(t, m.group(2))
+                if not path: return self.send(404, {"error": "no such reference"})
+                with open(path, "rb") as f: return self.send(200, f.read(), "image/png")
+            return self.send(*style_view(t))
         if p in ("/", "/index.html"):
             with open(os.path.join(BASE, "index.html"), "rb") as f: return self.send(200, f.read(), "text/html")
         if p == "/api/terms": return self.send(200, terms())
@@ -1502,6 +1655,21 @@ class H(BaseHTTPRequestHandler):
                 code, out = look_extract(u)
                 return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/(ref|font|analyze|preview))?$", p)
+            if m:
+                me = self.admin_guard()
+                if not me: return
+                t, err = _style_target(m.group(1))
+                if err: return self.send(*err)
+                ip = AW.client_ip(self); act = m.group(2)
+                if act == "ref":
+                    code, out = ref_upload(t, d)
+                    if code == 200: out["references"] = ref_list(t)
+                    return self.send(code, out)
+                if act == "font": return self.send(*font_upload(t, d, me, ip))
+                if act == "analyze": return self.send(*style_analyze(t, d, me, ip))
+                if act == "preview": return self.send(*style_preview(t, d))
+                return self.send(*style_save(t, d, me, ip))
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})(/delete)?$", p)
             if m:
                 return self.admin_delete(m.group(1)) if m.group(2) else self.admin_update(m.group(1), d)
@@ -1640,6 +1808,14 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/api/brand/reference/([^/]+)$", p)
         if m:
             code, out = ref_delete(AW.session_user(self), urllib.parse.unquote(m.group(1)))
+            return self.send(code, out)
+        m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style/ref/([0-9a-f]{8,64})$", p)
+        if m:
+            if not self.admin_guard(): return
+            t, err = _style_target(m.group(1))
+            if err: return self.send(*err)
+            code, out = ref_delete(t, m.group(2))
+            if code == 200: out["references"] = ref_list(t)
             return self.send(code, out)
         m = re.match(r"^/api/orders/(\w+)$", p)
         if not m: return self.send(404, {"error": "not found"})

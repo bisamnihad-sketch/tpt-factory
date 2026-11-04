@@ -41,12 +41,46 @@ def _rgb(value, fallback):
         return fallback
 
 
-CORAL = _rgb(_BRAND.get("coral_header"), (222, 82, 52))
-BRICK = _rgb(_BRAND.get("coral_pill"), (160, 48, 26))
-CREAM = _rgb(_BRAND.get("coral_cream"), (255, 244, 224))
+_STUDIO = (_BRAND.get("store_name") or "Oak & Wonder Studio").strip() == "Oak & Wonder Studio"
+if _STUDIO:
+    # Oak & Wonder: the approved coral look, unchanged (coral header, brick pill,
+    # cream subtitle, white/charcoal footer, charcoal frame, white Fredoka 700 title).
+    CORAL = _rgb(_BRAND.get("coral_header"), (222, 82, 52))
+    BRICK = _rgb(_BRAND.get("coral_pill"), (160, 48, 26))
+    CREAM = _rgb(_BRAND.get("coral_cream"), (255, 244, 224))
+    CHAR = _rgb(_BRAND.get("coral_ink"), (40, 40, 40))
+else:
+    # A seller: their own brand file decides header, pill, subtitle, footer/frame and font.
+    CORAL = _rgb(_BRAND.get("header_color"), (40, 40, 40))
+    BRICK = _rgb(_BRAND.get("strip_color"), (200, 200, 200))
+    CREAM = _rgb(_BRAND.get("strip_text_color"), (34, 34, 34))
+    CHAR = _rgb(_BRAND.get("ink_color"), (17, 17, 17))
 WHITE = (255, 255, 255)
-CHAR = _rgb(_BRAND.get("coral_ink"), (40, 40, 40))
+
+
+def _lum(c): return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+TITLE_FILL = WHITE if _lum(CORAL) < 165 else CHAR          # readable on any header colour
 STUDIO_LABEL = (_BRAND.get("store_name") or "Oak & Wonder Studio").upper()
+
+
+def _font_file(name):
+    """A heading font from the brand, looked up in the project font folders."""
+    if not name:
+        return None
+    key = name.lower().replace(" ", "")
+    root = HERE.parent.parent
+    for d in (HERE / "fonts", root / "brand-vault" / "fonts", root / "tools" / "fonts",
+              root / "control-center" / "static" / "fonts"):
+        for f in (sorted(d.glob("*")) if d.is_dir() else []):
+            if f.suffix.lower() in (".ttf", ".otf") and f.name.lower().replace(" ", "").startswith(key):
+                return f
+    return None
+
+
+if not _STUDIO:
+    FONT = _font_file(_BRAND.get("heading_font")) or FONT
 TRACK = -0.02; WIDTH = 85; LH = 0.92
 
 def FF(size, weight=700, width=100):
@@ -289,7 +323,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
     T = Image.new("RGBA", (W, int(HB*1.6)), (0, 0, 0, 0)); dt = ImageDraw.Draw(T)
     for i, l in enumerate(lines):
         x = W/2-tw(l, ft)/2; y = 40+i*ft.size*LH
-        for ch in l: dt.text((x, y), ch, font=ft, fill=WHITE); x += ft.getlength(ch)+TRACK*ft.size
+        for ch in l: dt.text((x, y), ch, font=ft, fill=TITLE_FILL); x += ft.getlength(ch)+TRACK*ft.size
     bb = T.getbbox(); T = T.crop((0, bb[1], W, bb[3]))
     th = T.height+gap+(bs[3]-bs[1])+ph; y = (HB-th)/2
     c.alpha_composite(T, (0, int(y))); d = ImageDraw.Draw(c)

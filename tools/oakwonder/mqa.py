@@ -34,7 +34,7 @@ def _rgb(value, fallback):
 
 # QA must grade against the brand the build actually rendered with, not the studio's
 # colours: a tenant cover is correct when its band matches THAT store's band.
-CORAL, CHAR = _rgb(_BRAND.get("coral_header"), (222, 82, 52)), _rgb(_BRAND.get("coral_ink"), (40, 40, 40))
+from .marketing_coral import CORAL, CHAR   # same brand logic as the renderer (studio coral vs seller brand)
 STUDIO_LABEL = (_BRAND.get("store_name") or "Oak & Wonder Studio").upper()
 LOOK_FOR_CORAL = "coral header: white title + cream subtitle in brick pill, readable and spelled right; NO text or stickers on the photo; each page flat and inside its sheet; no prop cut by the footer; footer white '%s' left / charcoal grade + pages right; thin charcoal frame; CHILD'S HAND (default): hand + pencil/crayon sit ON TOP of the page with a soft shadow (no page lines showing through the hand, no blank paper wedge or halo at its edge), exactly 5 fingers + natural grip, no face, covers only a small corner - never the title, header, subtitle or red answers on a key page; cuff not cut awkwardly by the footer; pose differs from the other 4 assets"
 def _near(a, b, t=18): return all(abs(x - y) <= t for x, y in zip(a[:3], b[:3]))

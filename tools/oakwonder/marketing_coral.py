@@ -267,6 +267,23 @@ def composite(scene, sheets, occ=None):
     return out
 
 def photo_area(scene, sheets_quads, out_h, pad=0.06):
+    """Rectified desk photo that keeps EVERY sheet fully in frame (Nov 2026 crop fix):
+    the first sheet is squared to the frame; if the other sheets would then run off the
+    canvas the whole layout is scaled down (never up) and centred on the union of sheets."""
+    im, qs = _photo_area1(scene, sheets_quads, out_h, pad)
+    if len(sheets_quads) < 2:
+        return im, qs
+    xs = [p[0] for q in qs for p in q]; ys = [p[1] for q in qs for p in q]
+    ux0, ux1, uy0, uy1 = min(xs), max(xs), min(ys), max(ys)
+    m = 0.035
+    s = min(1.0, W*(1-2*m)/max(1.0, ux1-ux0), out_h*(1-2*m)/max(1.0, uy1-uy0))
+    if s >= 0.999 and ux0 >= W*m*0.5 and ux1 <= W*(1-m*0.5) and uy0 >= out_h*m*0.5 and uy1 <= out_h*(1-m*0.5):
+        return im, qs
+    cx, cy = (ux0+ux1)/2.0, (uy0+uy1)/2.0
+    tx = lambda p: ((p[0]-cx)*s + W/2.0, (p[1]-cy)*s + out_h/2.0)
+    return _photo_area1(scene, sheets_quads, out_h, pad, dst0=[tx(p) for p in qs[0]])
+
+def _photo_area1(scene, sheets_quads, out_h, pad=0.06, dst0=None):
     """Rectify the desk photo so the first sheet becomes an exact axis-aligned rectangle at the
     centre of the W x out_h frame. Rotating the photo leaves the printed rows sloping whenever the
     phone shot has any perspective; a homography makes the paper square to the frame instead."""
@@ -276,7 +293,7 @@ def photo_area(scene, sheets_quads, out_h, pad=0.06):
     h = out_h*(1-2*pad); w = h*asp
     if w > W*(1-2*pad): w = W*(1-2*pad); h = w/asp
     x0, y0 = (W-w)/2.0, (out_h-h)/2.0
-    dst = [(x0, y0), (x0+w, y0), (x0+w, y0+h), (x0, y0+h)]
+    dst = dst0 or [(x0, y0), (x0+w, y0), (x0+w, y0+h), (x0, y0+h)]
     cf = coeffs(dst, q)                                   # output coords -> scene coords
     fill = scene.resize((1, 1)).getpixel((0, 0))
     im = scene.transform((W, out_h), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)

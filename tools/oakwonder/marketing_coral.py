@@ -367,6 +367,19 @@ def main():
     if len(sys.argv) < 2: raise SystemExit(__doc__)
     sp = Path(sys.argv[1]).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else base/S.get("out_dir", "marketing/coral")
+    sig = _BRAND.get("signature")
+    if not _STUDIO and sig:
+        # a seller with a signature look: data-driven layout (Oak & Wonder never takes this path)
+        import os
+        from . import layouts
+        bp = _BP.workspace_brand_path() or os.environ.get("OAK_BRAND") or ""
+        extra = [Path(bp).parent / "fonts"] if bp else []
+        only = [x for x in os.environ.get("OW_ONLY", "").split(",") if x] or None
+        st = layouts.render_set(S, base, out, sig, _BRAND.get("store_name") or "My Store", only=only, extra_dirs=extra)
+        for a in S["assets"]:
+            if not only or a["name"] in only: print("ok", out/f"{a['name']}.png", "(%s)" % st.template)
+        if (out/"cover-page.png").exists(): print("ok", out/"cover-page.png", "(PDF page 1)")
+        return
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
     (out/"_coral.json").write_text(json.dumps({"style": "coral", "assets": rec}, indent=1), encoding="utf-8")
     # same shape tools/ow mqa reads (marketing/_qa.json)

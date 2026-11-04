@@ -130,6 +130,46 @@ def clean_look(raw) -> dict:
     return out
 
 
+SIG_TEMPLATES = ("band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean")
+SIG_COLORS = ("primary", "accent", "accent_text", "title_text", "background", "footer_bg", "footer_text", "ink")
+_FONT_RX = re.compile(r"^[A-Za-z0-9 _.-]{1,60}$")
+
+
+def clean_signature(raw) -> dict:
+    """A store's signature look (template, palette, fonts, treatments). Unknown keys dropped."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    if raw.get("template") in SIG_TEMPLATES:
+        out["template"] = raw["template"]
+    cols = raw.get("colors") if isinstance(raw.get("colors"), dict) else {}
+    cc = {k: cols[k].strip().upper() for k in SIG_COLORS if isinstance(cols.get(k), str) and HEX_RX.match(cols[k].strip())}
+    if cc:
+        out["colors"] = cc
+    for k in ("title_font", "body_font"):
+        if isinstance(raw.get(k), str) and _FONT_RX.match(raw[k].strip()):
+            out[k] = raw[k].strip()
+    if raw.get("title_case") in ("upper", "title", "as-is"):
+        out["title_case"] = raw["title_case"]
+    try:
+        w = int(raw.get("title_weight"))
+        if 100 <= w <= 900:
+            out["title_weight"] = w
+    except (TypeError, ValueError):
+        pass
+    if raw.get("badge") in ("pill", "box", "ribbon", "none"):
+        out["badge"] = raw["badge"]
+    if raw.get("footer") in ("split", "solid", "minimal"):
+        out["footer"] = raw["footer"]
+    for k in ("frame", "hand"):
+        if isinstance(raw.get(k), bool):
+            out[k] = raw[k]
+    for k, n in (("prefs", 400), ("source", 40), ("notes", 600)):
+        if isinstance(raw.get(k), str) and raw[k].strip():
+            out[k] = raw[k].strip()[:n]
+    return out if out.get("template") else {}
+
+
 def normalise(raw: dict | None) -> dict:
     """Merge onto the defaults and drop anything malformed."""
     raw = raw if isinstance(raw, dict) else {}
@@ -155,6 +195,9 @@ def normalise(raw: dict | None) -> dict:
     look = clean_look(raw.get("look"))
     if look:
         out["look"] = look
+    sig = clean_signature(raw.get("signature"))
+    if sig:
+        out["signature"] = sig
     return out
 
 

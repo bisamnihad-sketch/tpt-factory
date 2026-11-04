@@ -635,7 +635,16 @@ def hermes_start(o, user=None):
     for ext in (".done.json", ".failed.json"):
         f = os.path.join(od, oid + ext)
         if os.path.exists(f): os.replace(f, f + ".old")
-    prompt = c["prompt"].replace("{id}", oid); pf = os.path.join(od, oid + ".prompt.txt")
+    prompt = c["prompt"].replace("{id}", oid)
+    if user and (user.get("role") != "owner"):
+        bf = brand_file(user)
+        try: store = (BP.load(bf) or {}).get("store_name") or user.get("store_name") or "My Store"
+        except Exception: store = user.get("store_name") or "My Store"
+        prompt = prompt.replace("Oak & Wonder Studio", store)
+        prompt += (" BRAND: this product is for the store \"%s\", not Oak & Wonder Studio. "
+                   "Every page footer, cover, thumbnail and listing must say \u00a9 %s. "
+                   "The brand profile is %s (also in $OAK_BRAND); use its colors and fonts and never the Oak & Wonder coral defaults." % (store, store, bf))
+    pf = os.path.join(od, oid + ".prompt.txt")
     with open(pf, "w", encoding="utf-8") as f: f.write(prompt)
     args = [exe] + [a.replace("{project}", proj).replace("{prompt_file}", pf).replace("{prompt}", prompt).replace("{id}", oid) for a in c["args"]]
     env = dict(os.environ); env["PATH"] = os.path.dirname(exe) + os.pathsep + os.path.expanduser("~/.local/bin") + os.pathsep + env.get("PATH", "/usr/bin:/bin")

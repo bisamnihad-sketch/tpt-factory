@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Oak &amp; Wonder Studio · Control Center</title>
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="Oak &amp; Wonder Studio TpT operator console: search term research, build orders, product pipeline and connections.">
+<script src="/static/theme-boot.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/console.css?v=console-8">
+<link rel="stylesheet" href="/static/editorial.css?v=editorial-5">
+</head>
+<body class="editorial">
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="app">
+  <!-- ============================================================ rail -->
+  <aside class="rail">
+    <div class="rail-brand">
+      <span class="brand-mark" aria-hidden="true">O<span>&amp;</span>W</span>
+      <span class="brand-text">
+        <span class="brand-name">Oak &amp; Wonder</span>
+        <span class="brand-sub" id="sub">Loading…</span>
+        <span class="brand-use" id="useToday" hidden></span>
+      </span>
+    </div>
+
+    <nav class="rail-nav" role="tablist" aria-label="Sections">
+      <button type="button" class="tab on" data-t="terms" role="tab" aria-selected="true" aria-controls="terms" aria-label="Search terms">
+        <span class="step-n">1</span>
+        <span class="step-copy"><span class="step-kicker">Pick a term</span><span class="step-name">Search terms</span></span>
+      </button>
+      <button type="button" class="tab" data-t="orders" role="tab" aria-selected="false" aria-controls="orders" aria-label="Orders">
+        <span class="step-n">2</span>
+        <span class="step-copy"><span class="step-kicker">Set the order</span><span class="step-name">Orders</span></span>
+      </button>
+      <button type="button" class="tab" data-t="products" role="tab" aria-selected="false" aria-controls="products" aria-label="Products">
+        <span class="step-n">3</span>
+        <span class="step-copy"><span class="step-kicker">Watch the build</span><span class="step-name">Products</span></span>
+      </button>
+      <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Settings" hidden>
+        <span class="step-n">·</span>
+        <span class="step-copy"><span class="step-kicker">Settings</span><span class="step-name">Webhook</span></span>
+      </button>
+      <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Admin" hidden>
+        <span class="step-n">·</span>
+        <span class="step-copy"><span class="step-kicker">Admin</span><span class="step-name">Users</span></span>
+      </button>
+    </nav>
+
+    <div class="rail-foot">
+      <div class="acct" id="acct" hidden>
+        <span class="acct-mail" id="acctEmail" title=""></span>
+        <div class="acct-row">
+          <button type="button" class="acct-btn" id="acctPw">Password</button>
+          <button type="button" class="acct-btn" id="acctOut">Sign out</button>
+        </div>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch colour theme">
+        <span class="theme-ico" aria-hidden="true">◐</span><span class="theme-lbl">Theme</span>
+      </button>
+      <p class="rail-note">Operated from the studio server</p>
+    </div>
+  </aside>
+
+  <!-- ============================================================ shell -->
+  <div class="shell">
+    <main id="main">
+
+      <!-- ======================================================== terms -->
+      <section id="terms" class="panel on" role="tabpanel" aria-label="Search terms">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">TpT research</p>
+            <h1>Pick a term</h1>
+            <p class="lede">Opens on TpT's top searches: rank is TpT's own top-search order (#1 = most searched, as TpT's search box lists them). Under “All terms”, seed terms follow, ranked by the order TpT suggests them for their seed. Verdicts come from earlier research; unchecked terms say “Not checked”.</p>
+          </div>
+          <div class="head-actions">
+            <p class="muted small" id="pulled">Loading…</p>
+            <button type="button" class="btn btn-primary" id="refresh">Refresh from TpT</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <div class="seg" id="viewseg" role="group" aria-label="Term source">
+              <button type="button" data-v="__top" class="on">TpT top searches</button>
+              <button type="button" data-v="">All terms</button>
+            </div>
+            <select id="seed" class="field" aria-label="Source / seed"></select>
+            <input id="q" class="field search" type="search" placeholder="Search terms…" aria-label="Search terms">
+            <label class="switch-field">
+              <input type="checkbox" id="hide" checked>
+              <span class="switch" aria-hidden="true"></span>
+              <span>Hide blocked</span>
+            </label>
+            <label class="inline-field">Sort by
+              <select id="sortsel" class="field" aria-label="Sort by"></select>
+            </label>
+          </div>
+          <div class="toolbar-row toolbar-wrap">
+            <div class="chips" id="gchips" role="group" aria-label="Filter by grade"></div>
+            <span class="muted small mono" id="cnt"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-secondary btn-sm" id="tspull" title="Asks TpT's search-suggestion service for its empty-box list (what the search box itself loads)">Pull popular now</button>
+            <button type="button" class="btn btn-primary btn-sm" id="checkall">Check all</button>
+          </div>
+          <div class="toolbar-meta">
+            <label class="inline-field" title="Seconds between TpT pages (20–60)">Every
+              <select id="qint" class="field field-xs" aria-label="Seconds between pages"><option>20</option><option selected>25</option><option>30</option><option>45</option><option>60</option></select> s
+            </label>
+            <span class="ts-meta" id="tsmeta"></span>
+          </div>
+        </div>
+
+        <div class="inline-alert" id="tsstatus" hidden></div>
+
+        <div class="checkbar" id="checkbar" hidden>
+          <div class="checkbar-main">
+            <span class="checkbar-msg mono" id="qmsg"></span>
+            <div class="qbtns">
+              <button type="button" class="btn btn-sm" id="qpause">Pause</button>
+              <button type="button" class="btn btn-sm btn-primary" id="qresume" hidden>Resume</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="qstop">Stop</button>
+            </div>
+          </div>
+          <div class="qbar" id="qbar" role="progressbar" aria-label="Term check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="qfill"></i></div>
+        </div>
+
+        <div class="table-card">
+          <div class="tlist-head thead-terms" id="thead-terms">
+            <button type="button" class="sh" data-sort="grade">Grade<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-sort="term">Term<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-sort="verdict">Verdict<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-sort="seed">Source<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-sort="rank">Rank<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-sort="total">Results<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-sort="med_reviews">Med. reviews<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-sort="med_price">Med. price<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-sort="score" title="30% demand (TpT rank) · 30% fewer listings · 20% lighter reviews · 15% specificity · 5% season">Score<i aria-hidden="true"></i></button>
+            <span class="th-actions" aria-hidden="true">Actions</span>
+          </div>
+          <div class="tlist" id="tb" aria-live="polite">
+            <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== orders -->
+      <section id="orders" class="panel" role="tabpanel" aria-label="Orders">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Build queue</p>
+            <h1>Set the order</h1>
+            <p class="lede">Every order becomes one activity pack: the pages you choose plus an answer key page for each one. The builder runs the production pass and the dashboard tracks it to delivery.</p>
+          </div>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="oterm">Term</label>
+              <input id="oterm" class="field" list="tlist" placeholder="Pick a term or type your own" autocomplete="off">
+              <datalist id="tlist"></datalist>
+              <p class="hint" id="owarn"></p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="opages">Activity pages</label>
+              <div class="inline">
+                <input id="opages" class="field field-narrow" type="number" min="1" value="20">
+                <span class="hint">each gets its own answer key page</span>
+              </div>
+            </div>
+            <div class="field-wrap">
+              <span class="label" id="ogr-label">Grades</span>
+              <div class="chips" id="ogr" role="group" aria-labelledby="ogr-label"></div>
+            </div>
+            <div class="field-wrap span2">
+              <label class="label" for="onotes">Notes <span class="opt">optional</span></label>
+              <textarea id="onotes" class="field" rows="2" placeholder="Anything the builder should know about this pack…"></textarea>
+            </div>
+          </div>
+
+          <div class="order-preview empty" id="otext">Pick a term, at least one grade and a page count.</div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="oadd">Add to queue</button>
+            <button type="button" class="btn btn-secondary" id="ocopy">Copy order text</button>
+            <button type="button" class="btn btn-ghost" id="ocancel" hidden>Cancel edit</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="subhead">Queue</h2>
+          <span class="muted small mono" id="qcount"></span>
+        </div>
+        <div class="queue" id="qb" aria-live="polite">
+          <div class="skeleton-list" aria-hidden="true"><span></span><span></span></div>
+        </div>
+      </section>
+
+      <!-- ======================================================== products -->
+      <section id="products" class="panel" role="tabpanel" aria-label="Products">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Catalogue</p>
+            <h1>Watch the build</h1>
+            <p class="lede">Where each product sits in the studio pipeline, and what is still missing before it goes to TpT.</p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <input id="pq" class="field search" type="search" placeholder="Search products…" aria-label="Search products">
+            <select id="pstat" class="field" aria-label="Status filter"><option value="">All statuses</option></select>
+            <label class="inline-field">Sort by <select id="psortsel" class="field" aria-label="Sort products by"></select></label>
+            <span class="spacer"></span>
+            <span class="muted small mono" id="pcnt"></span>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="tlist-head thead-products" id="thead-products">
+            <span class="th-thumb" aria-hidden="true"></span>
+            <button type="button" class="sh" data-ps="title">Product<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="grades">Grades<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-ps="pages">Pages<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-ps="activities">Act. / keys<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="built_by">Built by<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="built">Built<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="status">Status<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="qa_passed">QA<i aria-hidden="true"></i></button>
+            <span class="th-actions" aria-hidden="true">Actions</span>
+          </div>
+          <div class="tlist" id="pb" aria-live="polite">
+            <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span></div>
+          </div>
+        </div>
+
+        <div class="card removed" id="premoved" hidden>
+          <h2 class="subhead">Recently removed</h2>
+          <p class="hint">Nothing is deleted. These folders sit in <code>_archive/removed-products/</code> and can be put back.</p>
+          <div id="prl"></div>
+        </div>
+      </section>
+
+      <!-- ======================================================== admin -->
+      <!-- ======================================================== settings -->
+      <section id="settings" class="panel" role="tabpanel" aria-label="Settings">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Webhook</h1>
+            <p class="lede">Your store identity and where finished orders are handed to Rossini. The webhook is studio-wide; the brand is yours.</p>
+          </div>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="whUrl">Webhook URL</label>
+              <input id="whUrl" class="field" placeholder="https://example.com/hook" autocomplete="off">
+            </div>
+            <div class="field-wrap span2">
+              <label class="label" for="whKey">Sender key <span class="opt">leave empty to keep the saved one</span></label>
+              <input id="whKey" class="field" type="password" placeholder="paste a new key" autocomplete="off">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="whSave">Save webhook</button>
+            <button type="button" class="btn btn-secondary" id="whTest">Send a test</button>
+            <span class="muted small" id="whState" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="section-head"><h2 class="subhead">Your brand</h2></div>
+        <div class="card form-card">
+          <p class="hint">Every page footer, cover and thumbnail your builds produce uses these values. The store name is what buyers see.</p>
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="brName">Store name</label>
+              <input id="brName" class="field" autocomplete="off" placeholder="Your shop name">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brHeader">Header colour</label>
+              <input id="brHeader" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brStrip">Strip colour</label>
+              <input id="brStrip" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brCoral">Marketing band</label>
+              <input id="brCoral" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brCream">Marketing background</label>
+              <input id="brCream" class="field" type="color">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="brSave">Save brand</button>
+            <span class="muted small" id="brState" aria-live="polite"></span>
+          </div>
+        </div>
+      </section>
+
+      <section id="admin" class="panel" role="tabpanel" aria-label="Admin">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Users</h1>
+            <p class="lede">Every seller account starts here — nobody can sign up on their own. Set the daily product limit, reset a password, disable access, or remove a user. Removing a user keeps their files for 30 days.</p>
+          </div>
+          <div class="head-actions">
+            <span class="muted small mono" id="admReset"></span>
+            <button type="button" class="btn btn-primary" id="admNew">New user</button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <input id="admQ" class="field search" type="search" placeholder="Search email or store…" aria-label="Search users">
+            <span class="muted small mono" id="admCount"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn" id="admAuditBtn">Audit log</button>
+            <button type="button" class="btn" id="admReload">Refresh</button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="tscroll">
+            <table class="adm" id="admTable">
+              <thead>
+                <tr>
+                  <th scope="col">Email</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="r">Limit</th>
+                  <th scope="col" class="r">Today</th>
+                  <th scope="col" class="r">Total</th>
+                  <th scope="col">Last login</th>
+                  <th scope="col">Created</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admRows"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <footer class="foot">Oak &amp; Wonder Studio · Control Center</footer>
+    </main>
+  </div>
+</div>
+
+<!-- ============================================================ overlays -->
+
+<div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+<aside class="drawer exdrawer" id="exdrawer" hidden role="dialog" aria-modal="false" aria-labelledby="extitle">
+  <div class="drawer-head">
+    <p class="kicker">Explore · TpT suggestions (not in your main table)</p>
+    <div class="drawer-title-row">
+      <h2 id="extitle"></h2>
+      <div class="drawer-btns">
+        <button type="button" class="btn btn-sm" id="exback" title="Back along the trail">‹ Back</button>
+        <button type="button" class="btn btn-sm" id="exrefresh" title="Ask TpT again for this keyword">Refresh</button>
+        <button type="button" class="btn btn-sm btn-ghost icon-btn" id="exclose" aria-label="Close explore">✕</button>
+      </div>
+    </div>
+    <div class="ex-crumb small" id="excrumb"></div>
+    <div class="muted small" id="exmeta"></div>
+  </div>
+  <div class="ex-list tlist" id="exlist" aria-live="polite"></div>
+  <div class="drawer-foot">
+    <p class="kicker">Explored</p>
+    <div class="chips ex-hist" id="exhist"></div>
+  </div>
+</aside>
+
+<div class="detail-wrap" id="pdet" hidden>
+  <div class="scrim" data-close="pdet"></div>
+  <aside class="detail-pane" role="dialog" aria-modal="true" aria-label="Product details">
+    <button type="button" class="btn btn-sm btn-ghost icon-btn pdet-x" id="pdetx" data-close="pdet" aria-label="Close details">✕</button>
+    <div id="pdetb"></div>
+  </aside>
+</div>
+
+<div class="lightbox" id="plb" hidden role="dialog" aria-modal="true" aria-label="Image viewer" tabindex="-1">
+  <button type="button" class="lb-nav prev" data-lb="prev" aria-label="Previous image">‹</button>
+  <figure>
+    <img id="plbimg" alt="">
+    <figcaption id="plbcap"></figcaption>
+  </figure>
+  <button type="button" class="lb-nav next" data-lb="next" aria-label="Next image">›</button>
+  <button type="button" class="lb-close" data-lb="close" aria-label="Close image viewer">✕</button>
+</div>
+
+<dialog class="modal" id="modal" aria-labelledby="modaltitle">
+  <div class="modal-inner">
+    <header class="modal-head">
+      <h2 id="modaltitle"></h2>
+      <button type="button" class="btn btn-sm btn-ghost icon-btn" data-modal-close aria-label="Close dialog">✕</button>
+    </header>
+    <div class="modal-body" id="modalbody"></div>
+    <footer class="modal-foot" id="modalfoot"></footer>
+  </div>
+</dialog>
+
+<noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
+
+<script defer src="/static/theme-toggle.js"></script>
+<script defer src="/static/app.js"></script>
+<script defer src="/static/terms.js"></script>
+<script defer src="/static/admin.js"></script>
+<script defer src="/static/orders.js"></script>
+<script defer src="/static/products.js"></script>
+<script src="/static/settings.js"></script>
+</body>
+</html>

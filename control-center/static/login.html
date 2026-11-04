@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sign in · Oak &amp; Wonder Studio</title>
+<meta name="color-scheme" content="dark light">
+<script src="/static/login-theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#f6f1e7; --panel:#fbf6ec; --panel-2:#fff; --line:#ddd2c0; --line-2:#cfc2ac;
+  --ink:#2a2622; --mut:#574f47; --dim:#8a7f70; --accent:#c45c38; --accent-d:#a34a2c;
+  --danger:#b42318; --danger-bg:#fdecec;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:Charter,Georgia,"Iowan Old Style",serif;
+}
+html[data-theme="light"]{
+  --bg:#f6f1e7; --panel:#fbf6ec; --panel-2:#fff; --line:#ddd2c0; --line-2:#cfc2ac;
+  --ink:#2a2622; --mut:#574f47; --dim:#8a7f70;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans);
+  display:grid; place-items:center; padding:24px;
+  background-image:none;
+}
+.card{
+  width:100%; max-width:396px; background:var(--panel); border:1px solid var(--line);
+  border-radius:16px; padding:30px 28px 24px; box-shadow:0 24px 60px rgba(2,6,23,.45);
+}
+.brand{display:flex; align-items:center; gap:10px; margin-bottom:22px}
+.dot{width:30px;height:30px;border-radius:9px;background:linear-gradient(140deg,#14878C,#0d5c60);
+  display:grid;place-items:center;color:#fff;font:700 13px/1 var(--mono)}
+.brand b{font-size:14.5px; letter-spacing:.02em}
+.brand span{display:block; font-size:11px; color:var(--dim); font-family:var(--mono);
+  letter-spacing:.08em; text-transform:uppercase; margin-top:2px}
+h1{font-size:21px; margin:0 0 4px; letter-spacing:-.01em}
+p.sub{margin:0 0 20px; color:var(--mut); font-size:13px}
+label{display:block; font-size:11px; font-family:var(--mono); text-transform:uppercase;
+  letter-spacing:.09em; color:var(--dim); margin:0 0 6px}
+input{
+  width:100%; min-height:44px; padding:11px 12px; border-radius:9px; border:1px solid var(--line-2);
+  background:var(--panel-2); color:var(--ink); font:14px/1.3 var(--sans); margin-bottom:14px;
+}
+input:focus{outline:2px solid transparent; border-color:var(--accent); box-shadow:0 0 0 3px rgba(59,130,246,.22)}
+button{
+  width:100%; min-height:44px; padding:11px 14px; border-radius:9px; border:0; cursor:pointer;
+  background:var(--accent); color:#fff; font:600 14px/1 var(--sans);
+}
+button:hover{background:var(--accent-d)}
+button:disabled{opacity:.65; cursor:default}
+.err{display:none; margin:0 0 14px; padding:9px 11px; border-radius:8px; font-size:12.5px;
+  background:var(--danger-bg); color:var(--danger); border:1px solid rgba(248,113,113,.3)}
+.err.on{display:block}
+.foot{margin:18px 0 0; font-size:11.5px; color:var(--dim); text-align:center; line-height:1.6}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="brand">
+    <div class="dot">OW</div>
+    <div><b>Oak &amp; Wonder Studio</b><span>Control Center</span></div>
+  </div>
+  <h1>Sign in</h1>
+  <p class="sub">Your studio, your store, your packets.</p>
+  <div id="err" class="err" role="alert"></div>
+  <form id="f" autocomplete="on">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="username" spellcheck="false" required>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button id="go" type="submit">Sign in</button>
+  </form>
+  <p class="foot">Forgot your password? Ask the studio owner to reset it.</p>
+</main>
+<script defer src="/static/login-form.js"></script>
+</body>
+</html>

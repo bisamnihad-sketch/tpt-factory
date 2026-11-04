@@ -1,0 +1,9 @@
+# CORAL + HAND (default thumbnails): two blank sheets + a child's hand. Landscape 4:3 ("landscape": true).
+# {props} top-corner props. {hand_side} = right | bottom-right | left | bottom-left. {pose}: see pose variants below.
+# Pose variants (use a different one per asset so the set never repeats):
+#   cover   : bottom-right, "holding a yellow pencil in a natural tripod grip, tip on the paper as if writing"
+#   thumb-1 : left, "pointing with the index finger at the lower-left area of the left sheet, other fingers gently curled"
+#   thumb-2 : bottom-right, "holding a yellow pencil as if writing near the lower-right of the right sheet"
+#   thumb-3 : bottom-left, "holding an orange wax crayon in a tripod grip, tip on the lower-left of the LEFT sheet" (never on the key page)
+#   thumb-4 : right, "resting loosely, a yellow pencil held lightly, pausing between words on the right sheet"
+Realistic top-down flat-lay photo of a warm honey oak wooden desk, soft window light from the upper left, gentle natural shadows. Two completely blank white US-letter printer sheets side by side in the center, portrait, not overlapping, a small gap between them, slightly tilted, all eight corners clearly visible, sheets fill about 70% of the image height with bare wood below. Small props only in the top corners: {props}. A realistic small hand of a 5-6 year old child wearing a cream chunky knit sweater cuff enters from the {hand_side} edge of the frame, {pose}. Exactly five fingers, short natural nails, natural skin, anatomically correct; only the hand and wrist are visible, no face. The hand covers only a small lower corner of one sheet, never the top half. Faint soft shadow under the hand. Paper completely blank, no text, no logos, no tape.

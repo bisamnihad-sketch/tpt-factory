@@ -1,0 +1,77 @@
+"""Final QA before Yassine's review. Never uploads or publishes anything.
+
+  tools/ow qa build/<slug>   (expects meta.json, the packet PDF, marketing/, listing.md)
+Exit code 1 if any check FAILS.
+"""
+from __future__ import annotations
+import json, re, sys
+from pathlib import Path
+from .research import RULES
+from .common import STUDIO
+
+AI_WORDS = r"(?-i:\bA\.?I\b)|artificial intelligence|machine[- ]generated|\bgenerated\b|chatgpt|gemini|midjourney|nano[- ]?banana|\bprompt"
+
+def run(d: Path) -> int:
+    from pypdf import PdfReader
+    from PIL import Image
+    meta = json.loads((d / "meta.json").read_text()); R = []; ok = lambda c, m: R.append(("PASS" if c else "FAIL", m))
+    pdf = d / f"{meta['slug']}-packet.pdf"; rd = PdfReader(str(pdf)); N = meta["activities"]
+    m = d / "marketing"
+    ok(len(rd.pages) == 3 + 2 * N + 1, f"page count {len(rd.pages)} = 3 front + {N} activities + divider + {N} keys")
+    sizes = {(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in rd.pages}
+    ok(sizes == {(612, 792)}, f"US Letter on every page {sizes}")
+    texts = [p.extract_text() or "" for p in rd.pages]
+    miss = [i + 1 for i, t in enumerate(texts) if STUDIO not in t.replace("\n", " ")]
+    ok(not miss, f"© {STUDIO} on every page" + (f" (missing: {miss})" if miss else ""))
+    nomiss = [i + 1 for i, t in enumerate(texts) if not re.search(rf"(^|\s){i+1}(\s|$)", t)]
+    ok(not nomiss, "page number on every page" + (f" (missing: {nomiss})" if nomiss else ""))
+    keys = [i + 1 for i, t in enumerate(texts) if "ANSWER KEY" in t]
+    ok(len(keys) == N, f"{len(keys)} answer-key pages for {N} activities")
+    ok(all(str(p) in meta["KEYMAP"] for p, *_ in meta["TOC"]) and len(set(meta["KEYMAP"].values())) == N, "every activity mapped to its own key page")
+    for p, title, *_ in meta["TOC"]:
+        k = int(meta["KEYMAP"][str(p)]); ok(title.split()[0] in texts[k - 1], f"key p{k} repeats activity p{p} '{title}'")
+    allt = " ".join(texts)
+    listing = (d / "listing.md").read_text(encoding="utf-8") if (d / "listing.md").exists() else ""
+    ok(bool(listing), "listing.md present")
+    # the seller's own store name is not product content: a tenant called "AraCraft Co" must not
+    # fail the "craft" rule, and a store named "... Digital ..." must not fail "digital-only".
+    scan = allt + " " + listing
+    for n in sorted({STUDIO, STUDIO.lower(), STUDIO.upper()}, key=len, reverse=True):
+        scan = scan.replace(n, " ")
+    for name, rx in RULES.items():
+        hits = sorted({m.group(0) for m in re.finditer(rx, scan, re.I)})
+        ok(not hits, f"no {name} content" + (f" (found {hits})" if hits else ""))
+    hits = sorted({m.group(0) for m in re.finditer(AI_WORDS, scan, re.I)})
+    ok(not hits, "no AI mentions in PDF or listing" + (f" (found {hits})" if hits else ""))
+    for f in ["cover.png", "thumb-1.png", "thumb-2.png", "thumb-3.png", "thumb-4.png"]:
+        p = m / f
+        if not p.exists(): ok(False, f"marketing/{f} exists"); continue
+        coral = (m / "_coral.json").exists()   # DEFAULT coral style = 1600x1600 for all 5 assets
+        w, h = Image.open(p).size; want = (1600, 1600) if coral else ((1632, 2112) if f == "cover.png" else (1200, 1200))
+        ok((w, h) == want and p.stat().st_size < 4_000_000, f"{f} {w}x{h}, {p.stat().st_size//1024} KB")
+    # ---- required gates (never skippable): page check before the PDF, marketing visual QA, title rule
+    from .pagecheck import sha
+    pr = d / "qa" / "pages.json"
+    if not pr.exists(): ok(False, "qa/pages.json present (page check before PDF assembly)")
+    else:
+        P = json.loads(pr.read_text()); bad = [e["n"] for e in P["pages"] if not e.get("ok")]
+        ok(P.get("status") == "pass" and not bad and len(P["pages"]) == len(rd.pages), f"page check passed on every page ({len(P['pages']) - len(bad)}/{len(rd.pages)})" + (f" failing/unchecked: {bad}" if bad else ""))
+        ok(all(e.get("vision") and len(e["vision"].get("note", "")) >= 12 for e in P["pages"]), "written vision verdict for every page")
+        ok(P.get("final_sha") == sha(pdf), "the PDF is exactly the checked draft (no change after the check)")
+    mr = d / "qa" / "marketing.json"
+    if not mr.exists(): ok(False, "qa/marketing.json present (marketing visual QA)")
+    else:
+        M = json.loads(mr.read_text()); bad = [a["asset"] for a in M["assets"] if not a.get("ok")]
+        ok(M.get("status") == "pass" and not bad, "marketing visual QA passed" + (f" (failing/unchecked: {bad})" if bad else ""))
+        stale = [a["asset"] for a in M["assets"] if not (m / Path(a["file"]).name).exists() or sha(m / Path(a["file"]).name) != a.get("sha")]
+        ok(not stale, "marketing files are the checked ones" + (f" (changed after the check: {stale})" if stale else ""))
+    from .mqa import title_rule, listing_title
+    C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
+    tr = title_rule(C, [C.get("title", ""), listing_title(listing)])
+    ok(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
+    for s, msg in R: print(f"[{s}] {msg}")
+    print("\nManual checks still required: every answer correct, art matches the words, thumbnails show only real pages,"
+          " first thumbnail has title + grade + NO PREP + a cute character, no activity repeated from shared/activity_log.json.")
+    return 1 if any(s == "FAIL" for s, _ in R) else 0
+
+if __name__ == "__main__": sys.exit(run(Path(sys.argv[1])))

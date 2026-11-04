@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "Oak & Wonder Term Check",
+  "version": "1.0.2",
+  "description": "Reads the TpT search page you open in Chrome (result count and page-1 review counts) and records it in your local Oak & Wonder Control Center.",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.teacherspayteachers.com/*",
+    "http://127.0.0.1:8766/*",
+    "http://localhost:8766/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "Oak & Wonder Term Check",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.teacherspayteachers.com/browse*"
+      ],
+      "js": [
+        "parse.js",
+        "content-tpt.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1:8766/*",
+        "http://localhost:8766/*"
+      ],
+      "js": [
+        "content-dashboard.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.teacherspayteachers.com/*"
+      ],
+      "js": [
+        "suggest.js",
+        "content-search.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

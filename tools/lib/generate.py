@@ -1,0 +1,510 @@
+"""Image generation, with a provenance log and two supported backends.
+
+Backends
+--------
+gemini_api
+    A Gemini API key, sent to generativelanguage.googleapis.com. Keys look like
+    `AIza...`. A key that starts with `AQ.` is a Vertex AI Express key and will NOT work
+    here; see `tools/README.md` for that failure mode.
+
+vertex
+    A Google service account JSON, sent to the Vertex AI endpoint. Set
+    `image_generation.backend` to "vertex", or leave it on "auto" and the service account
+    is used whenever one is configured. Vertex avoids the per-key API restriction problems
+    that the Gemini API keys hit, which is why auto prefers it.
+
+Which backend and model to use is decided in `tools/config/brand.json`, never here.
+
+Cost, from Google's published pricing: about $0.034 per 1K image, $0.050 per 2K, $0.076
+per 4K. `GenerationLog.cost_estimate` totals a run.
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime as _dt
+import json
+import os
+import random
+import time
+from pathlib import Path
+
+DEFAULT_GEMINI_MODEL = "gemini-nano-banana-2.1"
+DEFAULT_VERTEX_MODEL = "gemini-3.1-flash-image"
+
+VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+
+# Generate a whole clipart set and the API will rate limit you. These markers mean the
+# request was refused for capacity reasons rather than because it was wrong, so waiting
+# and retrying is the right response.
+RETRYABLE_MARKERS = (
+    "429", "RESOURCE_EXHAUSTED", "quota",
+    "503", "UNAVAILABLE", "500", "INTERNAL", "DEADLINE_EXCEEDED",
+)
+
+DEFAULT_MAX_RETRIES = 5
+RETRY_BASE_SECONDS = 20.0
+
+# Appended to a prompt to get a copier-friendly variant that matches the color version.
+LINE_ART_SUFFIX = (
+    "black and white line art, clean consistent black outlines only, no fill, "
+    "no shading, no gray, plain white background, coloring book style"
+)
+
+
+class GenerationError(RuntimeError):
+    """Raised when an image could not be generated or returned nothing usable."""
+
+
+# ---------------------------------------------------------------------------
+# Backend resolution
+# ---------------------------------------------------------------------------
+
+
+def _generation_config(brand: dict) -> dict:
+    return brand.get("image_generation", {}) or {}
+
+
+def _vertex_settings(brand: dict) -> dict:
+    """Vertex settings from brand.json, with the credentials path resolved."""
+    from .config import WORKSPACE_ROOT
+
+    gen = _generation_config(brand)
+    settings = dict(gen.get("vertex", {}) or {})
+    settings["model"] = (gen.get("models", {}) or {}).get("vertex") or DEFAULT_VERTEX_MODEL
+
+    path = settings.get("credentials_path") or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+    if path:
+        candidate = Path(path).expanduser()
+        if not candidate.is_absolute():
+            candidate = WORKSPACE_ROOT / candidate
+        settings["credentials_path"] = str(candidate)
+    else:
+        settings["credentials_path"] = None
+    return settings
+
+
+def _gemini_model(brand: dict) -> str:
+    gen = _generation_config(brand)
+    return (gen.get("models", {}) or {}).get("gemini_api") or DEFAULT_GEMINI_MODEL
+
+
+def _vertex_available(settings: dict) -> bool:
+    path = settings.get("credentials_path")
+    return bool(path and Path(path).is_file())
+
+
+def resolve_backend(brand: dict, requested: str | None = None) -> str:
+    """Return 'vertex' or 'gemini_api'."""
+    chosen = requested or _generation_config(brand).get("backend") or "auto"
+    if chosen in {"vertex", "gemini_api"}:
+        return chosen
+    if _vertex_available(_vertex_settings(brand)):
+        return "vertex"
+    return "gemini_api"
+
+
+def read_service_account(settings: dict) -> tuple[str, str, dict]:
+    """Load and validate the service account JSON. Returns (path, project, info)."""
+    path = settings.get("credentials_path")
+    if not path or not Path(path).is_file():
+        raise GenerationError(
+            "No service account file found. Either set "
+            "image_generation.vertex.credentials_path in tools/config/brand.json, or set "
+            "the GOOGLE_APPLICATION_CREDENTIALS environment variable. A service account key "
+            "is the JSON file whose \"type\" field is \"service_account\"."
+        )
+
+    try:
+        info = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise GenerationError(f"{path} is not valid JSON: {exc}") from exc
+
+    kind = info.get("type")
+    if kind != "service_account":
+        hint = ""
+        if kind == "authorized_user":
+            hint = (
+                " That file is an OAuth user credential, produced by `gcloud auth "
+                "application-default login`. This tool needs a service account key. Create "
+                "one in Cloud Console under IAM and Admin, Service Accounts, Keys."
+            )
+        elif kind:
+            hint = f" That file is of type {kind!r}. A service account key is needed."
+        raise GenerationError(
+            f"{path} is not a service account key, so it cannot be used here.{hint}"
+        )
+
+    project = info.get("project_id") or settings.get("project")
+    if not project:
+        raise GenerationError(
+            f"{path} has no project_id, and image_generation.vertex.project is not set. "
+            "Set the project explicitly in tools/config/brand.json."
+        )
+    return path, project, info
+
+
+def _build_client(brand: dict, api_key_value: str | None, backend: str):
+    """Return (client, model_id, backend_used)."""
+    try:
+        from google import genai
+    except ImportError as exc:
+        raise GenerationError(
+            "The google-genai package is not installed. Run: bash tools/setup.sh"
+        ) from exc
+
+    if backend == "vertex":
+        settings = _vertex_settings(brand)
+        path, project, _info = read_service_account(settings)
+        try:
+            from google.oauth2 import service_account
+        except ImportError as exc:
+            raise GenerationError(
+                "google-auth is not installed, so a service account cannot be used. "
+                "Run: bash tools/setup.sh"
+            ) from exc
+
+        credentials = service_account.Credentials.from_service_account_file(
+            path, scopes=VERTEX_SCOPES
+        )
+        location = settings.get("location") or "global"
+        client = genai.Client(
+            vertexai=True,
+            credentials=credentials,
+            project=project,
+            location=location,
+        )
+        return client, settings["model"], "vertex"
+
+    from .config import api_key as _env_api_key
+
+    key = api_key_value or _env_api_key()
+    if not key:
+        raise GenerationError(
+            "No GEMINI_API_KEY found. Either paste it into the .env file in the workspace "
+            "root, or point image_generation at a service account instead. See "
+            "tools/README.md section 2."
+        )
+    return genai.Client(api_key=key), _gemini_model(brand), "gemini_api"
+
+
+# ---------------------------------------------------------------------------
+# Generation
+# ---------------------------------------------------------------------------
+
+
+def _iter_parts(response):
+    """Yield response parts across the shapes the SDK can return."""
+    for candidate in getattr(response, "candidates", None) or []:
+        content = getattr(candidate, "content", None)
+        for part in getattr(content, "parts", None) or []:
+            yield part
+
+
+def _decode_inline(part) -> bytes | None:
+    inline = getattr(part, "inline_data", None)
+    if inline is None:
+        return None
+    data = getattr(inline, "data", None)
+    if not data:
+        return None
+    return data if isinstance(data, bytes) else base64.b64decode(data)
+
+
+def _models_config(aspect_ratio: str, image_size: str):
+    """Build the generate_content config for image output, if the SDK supports it."""
+    from google.genai import types
+
+    kwargs = {"response_modalities": ["IMAGE"]}
+    image_config = getattr(types, "ImageConfig", None)
+    if image_config is not None:
+        kwargs["image_config"] = image_config(aspect_ratio=aspect_ratio, image_size=image_size)
+    return types.GenerateContentConfig(**kwargs)
+
+
+def _try_models_api(client, model, prompt, aspect_ratio, image_size):
+    response = client.models.generate_content(
+        model=model, contents=prompt, config=_models_config(aspect_ratio, image_size)
+    )
+    for part in _iter_parts(response):
+        data = _decode_inline(part)
+        if data:
+            return data
+    return None
+
+
+def _try_interactions_api(client, model, prompt, aspect_ratio, image_size):
+    interaction = client.interactions.create(
+        model=model,
+        input=prompt,
+        response_format={
+            "type": "image",
+            "mime_type": "image/png",
+            "aspect_ratio": aspect_ratio,
+            "image_size": image_size,
+        },
+    )
+    data = getattr(getattr(interaction, "output_image", None), "data", None)
+    if not data:
+        return None
+    return data if isinstance(data, bytes) else base64.b64decode(data)
+
+
+def is_retryable(exc: Exception | str) -> bool:
+    """True when the failure is capacity related and worth retrying.
+
+    Distinguishing this from a real error matters: retrying a bad prompt wastes a minute,
+    while refusing to retry a quota error loses half a clipart set.
+    """
+    text = exc if isinstance(exc, str) else str(exc)
+    return any(marker in text for marker in RETRYABLE_MARKERS)
+
+
+def retry_delay(attempt: int, base: float = RETRY_BASE_SECONDS) -> float:
+    """Exponential backoff with jitter, so parallel callers do not sync up."""
+    return base * (2 ** attempt) + random.uniform(0, 5)
+
+
+def _generate_bytes(
+    client, model: str, prompt: str, aspect_ratio: str, image_size: str, backend: str = ""
+) -> tuple[bytes, str]:
+    """Return (image_bytes, api_used).
+
+    On Vertex, only the models API is attempted. That was established by testing: the
+    Interactions API rejects these image models outright with "Unsupported model
+    interaction", so trying it only adds a misleading second error to every genuine
+    failure. On the Gemini API key backend the Interactions API is the documented path,
+    so it goes first there.
+    """
+    problems: list[str] = []
+    order = ("models",) if backend == "vertex" else ("interactions", "models")
+
+    for attempt in order:
+        try:
+            if attempt == "models":
+                data = _try_models_api(client, model, prompt, aspect_ratio, image_size)
+                if data:
+                    return data, "models.generate_content"
+                problems.append("models API returned no inline image data")
+            else:
+                data = _try_interactions_api(client, model, prompt, aspect_ratio, image_size)
+                if data:
+                    return data, "interactions"
+                problems.append("interactions API returned no image data")
+        except Exception as exc:  # noqa: BLE001
+            label = "models API" if attempt == "models" else "interactions API"
+            problems.append(f"{label}: {type(exc).__name__}: {str(exc)[:300]}")
+
+    raise GenerationError(
+        f"Could not generate an image with model '{model}' on the {backend} backend.\n"
+        + "\n".join(f"  - {problem}" for problem in problems)
+        + "\nCheck which models and endpoints this project can reach with:\n"
+        "  tools/py tools/scripts/check_api.py"
+    )
+
+
+def generate_image(
+    prompt: str,
+    out_path: Path | str,
+    aspect_ratio: str = "1:1",
+    image_size: str = "2K",
+    model: str | None = None,
+    api_key: str | None = None,
+    backend: str | None = None,
+    brand: dict | None = None,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    quiet: bool = False,
+) -> Path:
+    """Generate one image and write it to disk.
+
+    image_size must be '1K', '2K', or '4K' with an uppercase K. Lowercase is rejected.
+    Prefer 2K or 4K for anything placed large on a page, because a 1K image stretched
+    across A4 falls below the 300 DPI floor.
+
+    Rate limit responses are retried with exponential backoff. Generating a set of eleven
+    assets in a row will hit the quota, and losing half a clipart set to a transient 429 is
+    a worse outcome than waiting a minute.
+    """
+    if image_size not in {"1K", "2K", "4K"}:
+        raise GenerationError(f"image_size must be 1K, 2K, or 4K. Got {image_size!r}")
+
+    from .config import load_brand
+
+    brand = brand or load_brand()
+    resolved = resolve_backend(brand, backend)
+    client, model_id, backend_used = _build_client(brand, api_key, resolved)
+    model_in_use = model or model_id
+
+    target = Path(out_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    last_error: GenerationError | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            data, _api_used = _generate_bytes(
+                client, model_in_use, prompt, aspect_ratio, image_size, backend=backend_used
+            )
+        except GenerationError as exc:
+            last_error = exc
+            retryable = is_retryable(exc)
+        except Exception as exc:  # noqa: BLE001
+            last_error = GenerationError(_explain_api_error(exc, backend_used))
+            retryable = is_retryable(exc)
+        else:
+            target.write_bytes(data)
+            return target
+
+        if not retryable or attempt >= max_retries:
+            raise last_error
+
+        wait = retry_delay(attempt)
+        if not quiet:
+            print(
+                f"rate limited, waiting {wait:.0f}s "
+                f"(retry {attempt + 1} of {max_retries})",
+                flush=True,
+            )
+        time.sleep(wait)
+
+    raise last_error or GenerationError("Generation failed with no recorded reason.")
+
+
+def _explain_api_error(exc: Exception, backend: str = "") -> str:
+    """Turn a Google API rejection into something actionable.
+
+    The raw errors are genuinely misleading. A Vertex AI Express key produces a bare 403
+    that reads like a permissions problem, when the real cause is that the key type is
+    simply not valid for this endpoint.
+    """
+    text = str(exc)
+    lines: list[str] = []
+
+    if "AQ." in text or (backend == "gemini_api" and "API_KEY_SERVICE_BLOCKED" in text):
+        lines.append(
+            "If the key starts with 'AQ.' it is a Vertex AI Express key. Those work only "
+            "against the Vertex AI endpoint, not the Gemini API. Either create a Gemini API "
+            "key at https://aistudio.google.com/apikey (it starts with 'AIza'), or switch "
+            "image_generation.backend to 'vertex' and use a service account."
+        )
+
+    if "API_KEY_SERVICE_BLOCKED" in text:
+        lines.append(
+            "Google reported API_KEY_SERVICE_BLOCKED. The key is recognised but is not "
+            "permitted to call the Generative Language API. In Cloud Console, under APIs and "
+            "Services, Credentials, either remove the key's API restrictions or add "
+            "'Generative Language API'; and under APIs and Services, Library, confirm that "
+            "'Generative Language API' is enabled for the project."
+        )
+
+    if "API_KEY_INVALID" in text or "API key not valid" in text:
+        lines.append("Google rejected the key itself. Check it was copied in full.")
+
+    if "PERMISSION_DENIED" in text and backend == "vertex":
+        lines.append(
+            "For a service account this usually means missing IAM permission. Grant the "
+            "account the 'Vertex AI User' role (roles/aiplatform.user) on the project, and "
+            "confirm the Vertex AI API is enabled."
+        )
+
+    if "billing" in text.lower():
+        lines.append("Billing may not be enabled on the project. This model has no free tier.")
+
+    if not lines:
+        lines.append(f"Google returned: {text[:400]}")
+
+    return "\n".join(lines)
+
+
+class GenerationLog:
+    """Append-only record of every generated asset, stored next to the product.
+
+    Stage 06 has to prove where each asset came from. Reconstructing that from memory
+    months later does not work, so it is written at generation time, not afterwards.
+    """
+
+    def __init__(self, slug: str, root: Path | None = None):
+        from .config import product_dir
+
+        base = Path(root) if root else product_dir(slug, create=True)
+        self.slug = slug
+        self.path = base / "generation-log.jsonl"
+
+    def record(
+        self,
+        asset: str,
+        prompt: str,
+        model: str = DEFAULT_GEMINI_MODEL,
+        image_size: str = "2K",
+        aspect_ratio: str = "1:1",
+        extra: dict | None = None,
+    ) -> dict:
+        entry = {
+            "asset": asset,
+            "model": model,
+            "image_size": image_size,
+            "aspect_ratio": aspect_ratio,
+            "prompt": prompt,
+            "generated_at": _dt.datetime.now().isoformat(timespec="seconds"),
+        }
+        if extra:
+            entry.update(extra)
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        return entry
+
+    def entries(self) -> list[dict]:
+        if not self.path.is_file():
+            return []
+        rows = []
+        for line in self.path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line:
+                rows.append(json.loads(line))
+        return rows
+
+    def assets(self) -> set[str]:
+        return {entry["asset"] for entry in self.entries()}
+
+    def cost_estimate(self, prices: dict[str, float] | None = None) -> float:
+        """Total estimated spend for this log, using published per-image prices."""
+        table = prices or {"1K": 0.0336, "2K": 0.0504, "4K": 0.0756}
+        return round(sum(table.get(entry.get("image_size", "2K"), 0.0) for entry in self.entries()), 4)
+
+
+def generate_pair(
+    subject: str,
+    out_dir: Path | str,
+    stem: str,
+    style_prefix: str = "",
+    aspect_ratio: str = "1:1",
+    image_size: str = "2K",
+    log: GenerationLog | None = None,
+    api_key: str | None = None,
+    backend: str | None = None,
+) -> dict:
+    """Generate a color asset and its matching line-art version.
+
+    The visual system requires both for every clipart asset. Generating them from the same
+    subject description, with the line-art suffix applied, is what makes them match.
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    prefix = f"{style_prefix.strip()} " if style_prefix else ""
+
+    color_prompt = f"{prefix}{subject}".strip()
+    line_prompt = f"{prefix}{subject}, {LINE_ART_SUFFIX}".strip()
+
+    color_path = generate_image(
+        color_prompt, out_dir / f"{stem}-color.png",
+        aspect_ratio=aspect_ratio, image_size=image_size, api_key=api_key, backend=backend,
+    )
+    bw_path = generate_image(
+        line_prompt, out_dir / f"{stem}-bw.png",
+        aspect_ratio=aspect_ratio, image_size=image_size, api_key=api_key, backend=backend,
+    )
+
+    if log:
+        log.record(f"{stem}-color.png", color_prompt, image_size=image_size, aspect_ratio=aspect_ratio)
+        log.record(f"{stem}-bw.png", line_prompt, image_size=image_size, aspect_ratio=aspect_ratio)
+
+    return {"color": color_path, "bw": bw_path}

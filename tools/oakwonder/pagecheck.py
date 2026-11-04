@@ -1,0 +1,257 @@
+"""Required page-by-page check BEFORE the packet PDF is assembled (stage 05b, never skipped).
+
+`oakwonder.packet.build` renders a DRAFT (qa/draft.pdf), turns every page into qa/pages/p-NN.png
+and calls `run()` here. The final <slug>-packet.pdf is written ONLY when every page passes:
+
+  1. automated checks per page: ink outside the 0.25in margin, near-empty page, broken or
+     empty embedded images, text boxes colliding, © line + page number present;
+     key pages also: the key is a copy of its activity page (every printed mark kept),
+     it really has answers, the answers do not hide printed letters/numbers, and a
+     coloring key is actually colored (no large uncolored areas inside the picture).
+  2. a written vision verdict for EVERY page (Hermes looks at qa/pages/p-NN.png):
+       tools/ow pagecheck verdict build/<slug> 7 pass "6 cards, letters readable, no overlap"
+       tools/ow pagecheck verdict build/<slug> --file build/<slug>/qa/verdicts.json
+     A verdict is tied to the image's SHA-256, so any re-render of a page clears it.
+
+Results: build/<slug>/qa/pages.json  (also copied to products/<slug>/qa/ in step 10).
+  tools/ow pagecheck show build/<slug>        # what is still failing or waiting for a verdict
+"""
+from __future__ import annotations
+import argparse, datetime, hashlib, json, re, sys
+from pathlib import Path
+from .common import STUDIO
+
+DPI = 100                    # page renders used for the checks (850 x 1100 px)
+SVG2PX = DPI / 96            # SVG user units are CSS px (96/in)
+MIN_NOTE = 12                # a verdict note must say what was looked at
+
+def sha(p: Path) -> str: return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def now(): return datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+def report_path(build_dir: Path) -> Path: return Path(build_dir) / "qa" / "pages.json"
+
+# ------------------------------------------------------------------ pixel helpers (pure Pillow)
+def _L(im): return im.convert("L")
+def _count(mask) -> int: return mask.histogram()[255]
+def _thr(gray, lo=None, hi=None):
+    return gray.point(lambda v: 255 if ((lo is None or v >= lo) and (hi is None or v < hi)) else 0)
+def dark_mask(im, t=70): return _thr(_L(im), hi=t)                         # black print (not gray trace text)
+def color_mask(im, s=70):
+    return im.convert("HSV").getchannel("S").point(lambda v: 255 if v >= s else 0)
+def red_mask(im):
+    from PIL import ImageChops
+    r, g, b = im.convert("RGB").split()
+    return ImageChops.multiply(r.point(lambda v: 255 if v > 150 else 0), ImageChops.multiply(g.point(lambda v: 255 if v < 110 else 0), b.point(lambda v: 255 if v < 110 else 0)))
+
+def uncolored_holes(im, box, min_px=1500):   # ~0.15 sq in: a missed part; small white eyes/beaks/uncoded details are fine
+    """White areas fully enclosed by outlines inside `box` (a colored picture should have none)."""
+    from PIL import Image
+    c = im.convert("RGB").crop(box); W, H = c.size; px = c.load()
+    white = [[False] * W for _ in range(H)]
+    for y in range(H):
+        for x in range(W):
+            r, g, b = px[x, y]; white[y][x] = r > 235 and g > 235 and b > 235
+    seen = [[False] * W for _ in range(H)]; holes = []
+    for y in range(H):
+        for x in range(W):
+            if not white[y][x] or seen[y][x]: continue
+            st = [(x, y)]; seen[y][x] = True; n = 0; edge = False
+            while st:
+                cx, cy = st.pop(); n += 1
+                if cx in (0, W - 1) or cy in (0, H - 1): edge = True
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < W and 0 <= ny < H and white[ny][nx] and not seen[ny][nx]: seen[ny][nx] = True; st.append((nx, ny))
+            if not edge and n >= min_px: holes.append(n)
+    return holes
+
+# ------------------------------------------------------------------ SVG-level checks
+TEXT_RX = re.compile(r"<text\b([^>]*)>(.*?)</text>", re.S)
+ATTR = lambda a, k: (re.search(rf"\b{k}='([^']*)'", a) or re.search(rf'\b{k}="([^"]*)"', a))
+def text_boxes(svg: str):
+    out = []
+    for m in TEXT_RX.finditer(svg):
+        a, s = m.group(1), re.sub(r"<[^>]+>", "", m.group(2)).strip()
+        if not s: continue
+        g = lambda k, d=None: (ATTR(a, k).group(1) if ATTR(a, k) else d)
+        try: x, y, size = float(g("x", 0)), float(g("y", 0)), float(g("font-size", 16))
+        except ValueError: continue
+        fill = (g("fill", "#000") or "#000").lower(); op = float(g("opacity", 1) or 1)
+        if op < 0.2 or size < 4: continue                                        # invisible helper text
+        bold = "bold" in (g("font-weight", "") or ""); w = float(g("textLength", 0) or 0) or len(s) * size * (0.54 if bold else 0.48)
+        anc = g("text-anchor", "start"); x0 = x - (w / 2 if anc == "middle" else w if anc == "end" else 0)
+        out.append({"s": s[:40], "x0": x0, "x1": x0 + w, "y0": y - size * 0.72, "y1": y + size * 0.2, "size": size, "fill": fill})
+    return out
+
+def collisions(svg: str, answer="#d62828"):
+    T = [t for t in text_boxes(svg) if t["fill"] not in (answer, "#fff", "#ffffff", "white")]   # red answers sit on purpose
+    bad = []
+    for i in range(len(T)):
+        for j in range(i + 1, len(T)):
+            a, b = T[i], T[j]
+            ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"]); iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+            if ix <= 0 or iy <= 0: continue
+            small = min((a["x1"] - a["x0"]) * (a["y1"] - a["y0"]), (b["x1"] - b["x0"]) * (b["y1"] - b["y0"]))
+            if ix * iy > 0.25 * small: bad.append(f"'{a['s']}' / '{b['s']}'")
+    return bad
+
+def broken_images(svg: str):
+    import base64, io
+    from PIL import Image
+    bad = []
+    for i, m in enumerate(re.finditer(r"href='data:image/[a-z]+;base64,([^']*)'", svg)):
+        try:
+            im = Image.open(io.BytesIO(base64.b64decode(m.group(1)))); im.load()
+            if im.width < 8 or im.height < 8: bad.append(f"image {i+1} is {im.size}")
+            elif im.mode in ("RGBA", "LA") and im.getchannel("A").getextrema()[1] == 0: bad.append(f"image {i+1} is fully transparent")
+            elif im.convert("L").getextrema()[0] > 250 and im.mode not in ("RGBA", "LA"): bad.append(f"image {i+1} is blank white")
+        except Exception as e: bad.append(f"image {i+1} does not open ({e.__class__.__name__})")
+    for m in re.finditer(r"href='(?!data:)([^']+)'", svg): bad.append(f"external image link {m.group(1)[:60]}")
+    return bad
+
+# ------------------------------------------------------------------ the run
+def page_kind(n, meta):
+    if n == 1: return "cover"
+    if n in (2, 3): return "front"
+    if n == meta["DIV"]: return "divider"
+    if n > meta["DIV"]: return "key"
+    return "activity"
+
+def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png):
+    from PIL import Image
+    im = Image.open(png).convert("RGB"); W, H = im.size; kind = page_kind(n, meta); R = []
+    ok = lambda name, c, detail="": R.append({"check": name, "ok": bool(c), "detail": detail})
+    flat = text.replace("\n", " ")
+    ok("© line", STUDIO in flat, "" if STUDIO in flat else f"'© {STUDIO}' not found in the page text")
+    ok("page number", re.search(rf"(^|\s){n}(\s|$)", text) is not None, "" if re.search(rf"(^|\s){n}(\s|$)", text) else f"number {n} not found")
+    bi = broken_images(svg); ok("images open", not bi, "; ".join(bi[:5]))
+    if kind != "cover":
+        m = int(0.25 * DPI); band = Image.new("L", (W, H), 255)
+        from PIL import ImageDraw; ImageDraw.Draw(band).rectangle((m, m, W - m, H - m), fill=0)
+        if kind == "key": ImageDraw.Draw(band).rectangle((int(W * .38), 0, int(W * .62), int(46 / 96 * DPI)), fill=0)   # the ANSWER KEY tag sits on purpose at the top
+        from PIL import ImageChops
+        ink = _thr(_L(im), hi=200); out = _count(ImageChops.multiply(ink, band))
+        ok("inside margins", out < 40, f"{out} px of ink within 0.25in of the edge" if out >= 40 else "")
+        frac = _count(ink) / (W * H); ok("not near-empty", frac > 0.012 or kind == "divider" and frac > 0.004, f"ink covers {frac:.1%} of the page")
+        col = collisions(svg); ok("no text collisions", not col, "; ".join(col[:4]))
+    if kind == "key":
+        act_p = next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None)
+        a = acts_by_page.get(act_p, {}); A = Image.open(pages_png[act_p - 1]).convert("RGB")
+        from PIL import ImageChops, ImageDraw
+        keep = Image.new("L", (W, H), 255); d = ImageDraw.Draw(keep)
+        d.rectangle((0, 0, W, int(50 * SVG2PX)), fill=0); d.rectangle((int(700 * SVG2PX), int(1000 * SVG2PX), W, H), fill=0)   # key tag + page number
+        dA = ImageChops.multiply(dark_mask(A), keep).filter(__import__("PIL.ImageFilter", fromlist=["x"]).MinFilter(3))       # solid print only
+        covered = ImageChops.lighter(_thr(_L(im), hi=120), color_mask(im, 60)).filter(__import__("PIL.ImageFilter", fromlist=["x"]).MaxFilter(5))
+        nA = max(1, _count(dA)); lost = _count(ImageChops.multiply(dA, ImageChops.invert(covered)))
+        ok("key is a copy of its activity", lost / nA < 0.03, f"{lost / nA:.1%} of activity p{act_p}'s print is missing on the key")
+        redK = _count(red_mask(im)); redA = _count(red_mask(A)); colK = _count(color_mask(im)); colA = _count(color_mask(A))
+        is_color = a.get("type") == "color_by_code"
+        ok("key has answers", (colK - colA) > 0.02 * W * H if is_color else (redK - redA) > 150,
+           f"{redK - redA} new red px" + (f", {colK - colA} new colored px" if is_color else ""))
+        hidden = _count(ImageChops.multiply(dark_mask(A, 60).filter(__import__("PIL.ImageFilter", fromlist=["x"]).MinFilter(3)), red_mask(im)))
+        ok("answers do not hide printed text", hidden / nA < 0.06, f"{hidden / nA:.1%} of the printed marks are painted over in red" if hidden / nA >= 0.06 else "")
+        if is_color:
+            box = (int(60 * SVG2PX), int(240 * SVG2PX), int(756 * SVG2PX), int(990 * SVG2PX))
+            holes = uncolored_holes(im, box); ok("coloring key fully colored", len(holes) == 0, f"{len(holes)} uncolored area(s) inside the picture, largest {max(holes) if holes else 0} px")
+    return kind, R
+
+VISION_HINT = {
+    "cover": "cover photo: page sits flat on its sheet, title band and strip readable, nothing cropped",
+    "front": "text readable, nothing overlapping or cut off, table numbers right",
+    "divider": "divider text and pictures centred, nothing cut off",
+    "activity": "every picture/number/letter readable, nothing overlaps or runs off, pictures big enough, the task is doable and has one right answer",
+    "key": "the same page as its activity with correct answers in the right places; coloring fully colored; answers do not hide letters",
+}
+
+def run(build_dir: Path, draft_pdf: Path, svgs: list[str], meta: dict, content: dict) -> dict:
+    from pypdf import PdfReader
+    from .common import pdf_pages_to_png
+    b = Path(build_dir); qd = b / "qa"; pdir = qd / "pages"; pdir.mkdir(parents=True, exist_ok=True)
+    for old in pdir.glob("p-*.png"): old.unlink()
+    pngs = pdf_pages_to_png(draft_pdf, pdir, DPI, "p")
+    texts = [p.extract_text() or "" for p in PdfReader(str(draft_pdf)).pages]
+    acts_by_page = {p: content["activities"][i] for i, (p, *_) in enumerate(meta["TOC"])}
+    prev = {}
+    if report_path(b).exists():
+        try: prev = {e["n"]: e for e in json.loads(report_path(b).read_text())["pages"]}
+        except Exception: prev = {}
+    entries = []
+    for i, png in enumerate(pngs):
+        n = i + 1; kind, R = auto_checks(n, png, svgs[i], texts[i], meta, acts_by_page, pngs); h = sha(png)
+        v = (prev.get(n) or {}).get("vision")
+        if v and v.get("sha") != h: v = None                                        # page changed: look again
+        title = acts_by_page.get(n, {}).get("title") if kind == "activity" else None
+        if kind == "key":
+            ap = next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None); title = f"key for p{ap} {acts_by_page.get(ap, {}).get('title', '')}"
+        e = {"n": n, "kind": kind, "title": title, "png": str(png.relative_to(b)), "sha": h, "auto": R,
+             "auto_ok": all(r["ok"] for r in R), "look_for": VISION_HINT[kind], "vision": v}
+        e["ok"] = e["auto_ok"] and bool(v) and v.get("verdict") == "pass"; entries.append(e)
+    rep = {"slug": meta["slug"], "checked_at": now(), "draft_pdf": str(Path(draft_pdf).relative_to(b)), "draft_sha": sha(draft_pdf),
+           "pages_total": len(entries), "auto_failed": [e["n"] for e in entries if not e["auto_ok"]],
+           "awaiting_vision": [e["n"] for e in entries if not e["vision"]],
+           "vision_failed": [e["n"] for e in entries if e["vision"] and e["vision"].get("verdict") != "pass"], "pages": entries}
+    rep["status"] = "pass" if all(e["ok"] for e in entries) else ("fail" if rep["auto_failed"] or rep["vision_failed"] else "awaiting_vision")
+    _write(b, rep); return rep
+
+def _write(b: Path, rep: dict):
+    import os, tempfile
+    p = report_path(b); p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f: json.dump(rep, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, p)
+    oid = rep.get("order_id") or (json.loads((b / "meta.json").read_text()).get("order_id") if (b / "meta.json").exists() else None)
+    if oid: sync_progress(oid, rep)
+
+def sync_progress(oid: str, rep: dict):
+    """Mirror the page check into orders/<id>.progress.json (ids c1..cN) for the Control Center bar."""
+    from . import progress as P
+    try: d = P.load(oid)
+    except Exception: return
+    have = {p["id"]: p for p in d["pages"]}
+    for e in rep["pages"]:
+        pid = f"c{e['n']}"; st = "done" if e["ok"] else ("pending" if e["auto_ok"] else "check")
+        if pid in have: have[pid]["status"] = st
+        else: d["pages"].append({"id": pid, "label": f"Check page {e['n']}", "status": st}); have[pid] = d["pages"][-1]
+    done = sum(1 for e in rep["pages"] if e["ok"])
+    d["current_step"] = "5b Page check"; d["current_item"] = f"page check {done}/{rep['pages_total']} passed" + (f", waiting for a look at {len(rep['awaiting_vision'])}" if rep["awaiting_vision"] else "")
+    P.save(oid, d)
+
+def verdict(build_dir: Path, items: list[tuple[int, str, str]], by="hermes"):
+    b = Path(build_dir); rep = json.loads(report_path(b).read_text()); E = {e["n"]: e for e in rep["pages"]}
+    for n, v, note in items:
+        if n not in E: raise SystemExit(f"page {n} is not in the report (1..{len(E)})")
+        if v not in ("pass", "fail"): raise SystemExit("verdict must be pass or fail")
+        if len((note or "").strip()) < MIN_NOTE: raise SystemExit(f"page {n}: write what you saw (at least {MIN_NOTE} characters)")
+        e = E[n]
+        if sha(b / e["png"]) != e["sha"]: raise SystemExit(f"page {n}: the image changed since the check; rebuild first")
+        e["vision"] = {"verdict": v, "note": note.strip(), "sha": e["sha"], "by": by, "at": now()}
+        e["ok"] = e["auto_ok"] and v == "pass"
+    rep["awaiting_vision"] = [e["n"] for e in rep["pages"] if not e["vision"]]
+    rep["vision_failed"] = [e["n"] for e in rep["pages"] if e["vision"] and e["vision"]["verdict"] != "pass"]
+    rep["status"] = "pass" if all(e["ok"] for e in rep["pages"]) else ("fail" if rep["auto_failed"] or rep["vision_failed"] else "awaiting_vision")
+    _write(b, rep); return rep
+
+def summary(rep) -> str:
+    L = [f"page check: {rep['status'].upper()}  ({sum(e['ok'] for e in rep['pages'])}/{rep['pages_total']} pages passed)"]
+    for e in rep["pages"]:
+        bad = [f"{r['check']}: {r['detail']}" for r in e["auto"] if not r["ok"]]
+        if bad: L.append(f"  p{e['n']} AUTO FAIL  " + " | ".join(bad))
+        elif e["vision"] and e["vision"]["verdict"] != "pass": L.append(f"  p{e['n']} VISION FAIL  {e['vision']['note']}")
+    if rep["awaiting_vision"]: L.append(f"  waiting for a written look (verdict) at pages: {rep['awaiting_vision']}  (images in qa/pages/)")
+    return "\n".join(L)
+
+def main():
+    ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
+    s = sp.add_parser("show"); s.add_argument("build")
+    v = sp.add_parser("verdict"); v.add_argument("build"); v.add_argument("page", nargs="?"); v.add_argument("verdict", nargs="?"); v.add_argument("note", nargs="?")
+    v.add_argument("--file", help='JSON {"7": ["pass", "note"], ...}'); v.add_argument("--by", default="hermes")
+    g = ap.parse_args(); b = Path(g.build)
+    if g.cmd == "show": print(summary(json.loads(report_path(b).read_text()))); return
+    items = []
+    if g.file:
+        for k, (vv, note) in json.loads(Path(g.file).read_text(encoding="utf-8")).items(): items.append((int(k), vv, note))
+    else:
+        if not (g.page and g.verdict): raise SystemExit("usage: verdict <build> <page> pass|fail \"what you saw\"")
+        items.append((int(g.page), g.verdict, g.note or ""))
+    rep = verdict(b, items, g.by); print(summary(rep))
+    if rep["status"] == "pass": print("all pages passed: run `tools/ow packet ...` again to assemble the final PDF")
+
+if __name__ == "__main__": main()

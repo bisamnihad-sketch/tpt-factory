@@ -1,0 +1,652 @@
+{
+ "_readme": "What every past product already contains. Check new content with `tools/ow activity_log check`; add a product with `record` only after Yassine approves it. 'skill' is the learning target; avoid repeating the same skill+type for an overlapping grade band unless the theme/format is clearly new.",
+ "products": [
+  {
+   "slug": "snow-day-1st",
+   "theme": "snow day",
+   "grades": [
+    "1st"
+   ],
+   "activities": [
+    {
+     "title": "Short Vowel Sort",
+     "skill": "Short Vowel Sort",
+     "type": "sort"
+    },
+    {
+     "title": "Magic e Snowflakes",
+     "skill": "CVCe",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Digraph Sort",
+     "skill": "Digraph Sort",
+     "type": "sort"
+    },
+    {
+     "title": "Snowy Blends",
+     "skill": "Snowy Blends",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Sight Word Sentences",
+     "skill": "Sight Word Sentences",
+     "type": "sentences"
+    },
+    {
+     "title": "Snow Day! (Read) decodable passage",
+     "skill": "Snow Day! (Read) decodable passage",
+     "type": "reading"
+    },
+    {
+     "title": "Snow Day! Questions",
+     "skill": "comprehension",
+     "type": "comprehension"
+    },
+    {
+     "title": "ABC Order",
+     "skill": "ABC Order",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Fix the Sentence",
+     "skill": "Fix the Sentence",
+     "type": "sentences"
+    },
+    {
+     "title": "Build a Sentence",
+     "skill": "Build a Sentence",
+     "type": "sentences"
+    },
+    {
+     "title": "My Snow Day",
+     "skill": "writing prompt",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowball Addition within 20",
+     "skill": "Snowball Addition within 20",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowball Subtraction",
+     "skill": "Snowball Subtraction",
+     "type": "trace"
+    },
+    {
+     "title": "Missing Mittens",
+     "skill": "missing addends",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowman Fact Families",
+     "skill": "Snowman Fact Families",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snow Day Word Problems",
+     "skill": "Snow Day Word Problems",
+     "type": "word_problems"
+    },
+    {
+     "title": "Tens & Ones",
+     "skill": "Tens & Ones",
+     "type": "custom_svg"
+    },
+    {
+     "title": "10 More, 10 Less",
+     "skill": "10 More, 10 Less",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Compare the Snowballs",
+     "skill": ">, <, =",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Measure It!",
+     "skill": "non-standard length",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snow Day Clocks",
+     "skill": "half hour",
+     "type": "clocks"
+    },
+    {
+     "title": "Snow Day Graph",
+     "skill": "Snow Day Graph",
+     "type": "graph"
+    },
+    {
+     "title": "Color by Sum",
+     "skill": "Color by Sum",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "nov-early-finisher-1st-2nd",
+   "theme": "november / fall",
+   "grades": [
+    "1st",
+    "2nd"
+   ],
+   "activities": [
+    {
+     "title": "Turkey Addition",
+     "skill": "Turkey Addition",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Short or Long?",
+     "skill": "vowels",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Falling Leaf Subtraction",
+     "skill": "Falling Leaf Subtraction",
+     "type": "trace"
+    },
+    {
+     "title": "Noun or Verb?",
+     "skill": "Noun or Verb?",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Tens & Ones",
+     "skill": "Tens & Ones",
+     "type": "custom_svg"
+    },
+    {
+     "title": "ABC Order",
+     "skill": "ABC Order",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Pumpkin Skip Counting",
+     "skill": "Pumpkin Skip Counting",
+     "type": "count"
+    },
+    {
+     "title": "Fall Word Search",
+     "skill": "Fall Word Search",
+     "type": "word_search"
+    },
+    {
+     "title": "Compare the Pies",
+     "skill": "Compare the Pies",
+     "type": "custom_svg"
+    },
+    {
+     "title": "The Pumpkin Patch",
+     "skill": "comprehension",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Turkey Time",
+     "skill": "hour and half hour",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Fix the Sentence",
+     "skill": "Fix the Sentence",
+     "type": "sentences"
+    },
+    {
+     "title": "Fall Market Money",
+     "skill": "coins",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Sight Word Sentences",
+     "skill": "Sight Word Sentences",
+     "type": "sentences"
+    },
+    {
+     "title": "10 More, 10 Less",
+     "skill": "10 More, 10 Less",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Rhyme Time",
+     "skill": "Rhyme Time",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Fall Harvest Word Problems",
+     "skill": "Fall Harvest Word Problems",
+     "type": "word_problems"
+    },
+    {
+     "title": "Add -s or -es",
+     "skill": "Add -s or -es",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Clap the Syllables",
+     "skill": "Clap the Syllables",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Sum",
+     "skill": "Color by Sum",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "snowman-math-k",
+   "theme": "snowman / winter",
+   "grades": [
+    "K"
+   ],
+   "activities": [
+    {
+     "title": "Count the Snowmen",
+     "skill": "Count the Snowmen",
+     "type": "count"
+    },
+    {
+     "title": "Snowball Ten Frames",
+     "skill": "Snowball Ten Frames",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace & Write 0-20",
+     "skill": "Trace & Write 0-20",
+     "type": "trace"
+    },
+    {
+     "title": "Count and Match",
+     "skill": "Count and Match",
+     "type": "match_same"
+    },
+    {
+     "title": "Snowy Dice",
+     "skill": "subitizing",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Mitten Tally Marks",
+     "skill": "Mitten Tally Marks",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color the Mittens",
+     "skill": "Color the Mittens",
+     "type": "custom_svg"
+    },
+    {
+     "title": "More Mittens",
+     "skill": "more/fewer",
+     "type": "custom_svg"
+    },
+    {
+     "title": "One More, One Less",
+     "skill": "One More, One Less",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowball Number Line",
+     "skill": "Snowball Number Line",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Before, After, Between",
+     "skill": "Before, After, Between",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowy Path to 20",
+     "skill": "Snowy Path to 20",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowman Dot-to-Dot",
+     "skill": "Snowman Dot-to-Dot",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowy Shape Count",
+     "skill": "Snowy Shape Count",
+     "type": "count"
+    },
+    {
+     "title": "Snowman Patterns",
+     "skill": "AB/ABB/AAB",
+     "type": "patterns"
+    },
+    {
+     "title": "Where Is the Snowflake?",
+     "skill": "position words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowball Number Bonds",
+     "skill": "Snowball Number Bonds",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Snowman Buttons",
+     "skill": "adding with pictures",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Hat Take-Away",
+     "skill": "Hat Take-Away",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Number 1-5",
+     "skill": "Color by Number 1-5",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-prek",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "PreK"
+   ],
+   "activities": [
+    {
+     "title": "Turkey Number Tracing 1-10",
+     "skill": "Turkey Number Tracing 1-10",
+     "type": "trace"
+    },
+    {
+     "title": "Turkey Feathers",
+     "skill": "count 1-5",
+     "type": "count"
+    },
+    {
+     "title": "Trace the Shapes",
+     "skill": "Trace the Shapes",
+     "type": "trace"
+    },
+    {
+     "title": "Pie Shape Match",
+     "skill": "Pie Shape Match",
+     "type": "match_same"
+    },
+    {
+     "title": "Big and Small",
+     "skill": "Big and Small",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Heavy or Light?",
+     "skill": "Heavy or Light?",
+     "type": "custom_svg"
+    },
+    {
+     "title": "I Spy Fall",
+     "skill": "I Spy Fall",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Draw the Acorns",
+     "skill": "Draw the Acorns",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Which One Is Different?",
+     "skill": "Which One Is Different?",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Find the Match",
+     "skill": "Find the Match",
+     "type": "match_same"
+    },
+    {
+     "title": "Fall Letter Tracing",
+     "skill": "Fall Letter Tracing",
+     "type": "trace"
+    },
+    {
+     "title": "Beginning Sounds",
+     "skill": "Beginning Sounds",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Dab the Letter T",
+     "skill": "Dab the Letter T",
+     "type": "custom_svg"
+    },
+    {
+     "title": "My Name",
+     "skill": "My Name",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Lines",
+     "skill": "pre-writing",
+     "type": "trace"
+    },
+    {
+     "title": "Color by Color Word",
+     "skill": "Color by Color Word",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Match the Pictures",
+     "skill": "Match the Pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Turkey Maze",
+     "skill": "Turkey Maze",
+     "type": "maze"
+    },
+    {
+     "title": "Spot 3 Differences",
+     "skill": "Spot 3 Differences",
+     "type": "custom_svg"
+    },
+    {
+     "title": "First, Next, Last",
+     "skill": "sequencing",
+     "type": "sequence_123"
+    }
+   ]
+  },
+  {
+   "slug": "kinder-january-packet",
+   "theme": "january / winter",
+   "grades": [
+    "K"
+   ],
+   "activities": [
+    {
+     "title": "Beginning Sounds Mittens",
+     "skill": "Beginning Sounds Mittens",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Letter Ww Trace & Write",
+     "skill": "Letter Ww Trace & Write",
+     "type": "trace"
+    },
+    {
+     "title": "Snowflake Letter Match",
+     "skill": "Snowflake Letter Match",
+     "type": "match_same"
+    },
+    {
+     "title": "CVC Cut & Paste",
+     "skill": "CVC Cut & Paste",
+     "type": "custom_svg"
+    },
+    {
+     "title": "-at/-an Read & Match",
+     "skill": "-at/-an Read & Match",
+     "type": "match_same"
+    },
+    {
+     "title": "-op/-ot Read & Color",
+     "skill": "-op/-ot Read & Color",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Word Mapping",
+     "skill": "Word Mapping",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Rhyming Mittens",
+     "skill": "Rhyming Mittens",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Sight Word",
+     "skill": "Color by Sight Word",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Find & Trace: can, go",
+     "skill": "Find & Trace: can, go",
+     "type": "trace"
+    },
+    {
+     "title": "Build a Sentence",
+     "skill": "Build a Sentence",
+     "type": "sentences"
+    },
+    {
+     "title": "Read & Draw",
+     "skill": "Read & Draw",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Syllable Sort",
+     "skill": "Syllable Sort",
+     "type": "sort"
+    },
+    {
+     "title": "New Year Writing",
+     "skill": "New Year Writing",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Count the Snowballs",
+     "skill": "Count the Snowballs",
+     "type": "count"
+    },
+    {
+     "title": "Penguin Ten Frames",
+     "skill": "Penguin Ten Frames",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace 11-20",
+     "skill": "Trace 11-20",
+     "type": "trace"
+    },
+    {
+     "title": "Snowflake Number Line",
+     "skill": "Snowflake Number Line",
+     "type": "custom_svg"
+    },
+    {
+     "title": "More or Less",
+     "skill": "More or Less",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Add to 5",
+     "skill": "Add to 5",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Solve & Color",
+     "skill": "Solve & Color",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Melting Snowmen",
+     "skill": "subtraction",
+     "type": "trace"
+    },
+    {
+     "title": "Winter Shape Hunt",
+     "skill": "Winter Shape Hunt",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Mitten Patterns",
+     "skill": "Mitten Patterns",
+     "type": "patterns"
+    },
+    {
+     "title": "Measure the Snowmen",
+     "skill": "Measure the Snowmen",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Number Penguin",
+     "skill": "Color by Number Penguin",
+     "type": "color_by_code"
+    }
+   ],
+   "note": "user disliked this product; contains a cut-and-paste page (now banned)"
+  },
+  {
+   "slug": "fall-pre-k-centers",
+   "theme": "fall",
+   "grades": [
+    "PreK"
+   ],
+   "activities": [
+    {
+     "title": "Autumn Sounds Anchor Chart",
+     "skill": "Autumn Sounds Anchor Chart",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Fall Numbers 1 to 5",
+     "skill": "Trace the Fall Numbers 1 to 5",
+     "type": "trace"
+    },
+    {
+     "title": "Fall Leaf Letter Hunt",
+     "skill": "Fall Leaf Letter Hunt",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Autumn Harvest Count to 5",
+     "skill": "Autumn Harvest Count to 5",
+     "type": "count"
+    },
+    {
+     "title": "Big and Small Pumpkin Sort",
+     "skill": "cut-and-paste",
+     "type": "sort"
+    },
+    {
+     "title": "Match the Fall Quantity",
+     "skill": "Match the Fall Quantity",
+     "type": "match_same"
+    },
+    {
+     "title": "Autumn AB Patterns",
+     "skill": "Autumn AB Patterns",
+     "type": "patterns"
+    },
+    {
+     "title": "Fall Beginning Sounds Sort",
+     "skill": "Fall Beginning Sounds Sort",
+     "type": "sort"
+    },
+    {
+     "title": "Autumn Nature Count and Graph",
+     "skill": "Autumn Nature Count and Graph",
+     "type": "count"
+    }
+   ],
+   "note": "breaks current rules, see products/fall-pre-k-centers/REVIEW.md"
+  }
+ ]
+}

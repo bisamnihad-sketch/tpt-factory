@@ -1,0 +1,27 @@
+{
+  "_readme": "Field selectors for the TPT upload form, used by scripts/tpt_upload.py --fill. This file starts empty on purpose: TPT's page structure is not something to guess at. Run `python tools/scripts/tpt_upload.py --codegen --url <the new product page>` to record the real flow, then copy the selectors out of the generated script into here.",
+
+  "_keys_used": [
+    "title",
+    "description",
+    "tags",
+    "price",
+    "upload_file",
+    "upload_thumbnail",
+    "upload_preview"
+  ],
+
+  "_examples": {
+    "title": "input[name='title']",
+    "description": "textarea[name='description']",
+    "upload_file": "input[type='file'][name='resource']"
+  },
+
+  "title": null,
+  "description": null,
+  "tags": null,
+  "price": null,
+  "upload_file": null,
+  "upload_thumbnail": null,
+  "upload_preview": null
+}

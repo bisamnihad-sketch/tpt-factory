@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{PRODUCT_TITLE}}</title>
+
+  <!--
+    brand.css is generated from tools/config/brand.json by build_product.py and lands
+    next to this file. It defines every color, font, and margin as a CSS variable.
+    Never write a hex code or a font name on this page. Use the variables.
+  -->
+  <link rel="stylesheet" href="brand.css">
+  <link rel="stylesheet" href="page.css">
+</head>
+<body>
+
+  <!-- Page 1: the cover. This is also the page used for the first thumbnail. -->
+  <section class="page cover">
+    <p class="eyebrow">Oak &amp; Wonder Studio</p>
+    <h1 class="cover-title">{{PRODUCT_TITLE}}</h1>
+    <p class="cover-sub">{{GRADE_BAND}} &middot; {{SET_DESCRIPTION}}</p>
+    <img class="cover-art" src="{{COVER_ART_PATH}}" alt="">
+    <p class="cover-foot">{{PAGE_COUNT}} pages &middot; no prep &middot; prints in black and white</p>
+  </section>
+
+  <!-- Page 2: a worksheet. Repeat this block for each interior page. -->
+  <section class="page">
+    <header class="page-head">
+      <h2 class="page-title">{{ACTIVITY_TITLE}}</h2>
+      <p class="name-line">Name <span class="rule"></span></p>
+    </header>
+
+    <p class="direction">Trace each letter. Say the sound as you trace.</p>
+
+    <!-- class "grid" is defined in page.css. Change data-columns to reflow. -->
+    <div class="grid" data-columns="2">
+      <!-- repeat .item per problem -->
+      <div class="item">
+        <span class="trace-letter">Aa</span>
+        <span class="trace-rule"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Answer keys always come last, before the copyright page. -->
+  <section class="page">
+    <h2 class="page-title">Answer Key</h2>
+    <ol class="answers">
+      <li>a</li>
+    </ol>
+  </section>
+
+  <!-- The final page of every paid product. Keep this wording, update the year. -->
+  <section class="page legal">
+    <p class="copyright">Copyright &copy; {{YEAR}} Oak &amp; Wonder Studio. All rights reserved.</p>
+    <p class="copyright">This resource is for single classroom or single family use. Redistribution, resale, or posting online in whole or in part is not permitted.</p>
+  </section>
+
+</body>
+</html>

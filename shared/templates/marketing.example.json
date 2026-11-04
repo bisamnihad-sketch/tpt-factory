@@ -1,0 +1,113 @@
+{
+ "pages": 44,
+ "grade": "PREK",
+ "out_dir": "marketing",
+ "thumbs": [
+  {
+   "title": "THANKSGIVING PREK",
+   "strip": "NO PREP MATH & LITERACY PACKET",
+   "panels": [
+    {
+     "scene": "scenes/desk1.png",
+     "pages": [
+      "hi/p-04.png"
+     ],
+     "zoom": 1.25
+    },
+    {
+     "scene": "scenes/desk2.png",
+     "pages": [
+      "hi/p-05.png"
+     ]
+    },
+    {
+     "scene": "scenes/desk3.png",
+     "pages": [
+      "hi/p-09.png"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "WHAT'S INCLUDED",
+   "strip": "MATH • LITERACY • ANSWER KEYS",
+   "panels": [
+    {
+     "scene": "scenes/two1.png",
+     "pages": [
+      "hi/p-02.png",
+      "hi/p-26.png"
+     ],
+     "corners": [
+      [
+       [
+        100,
+        120
+       ],
+       [
+        900,
+        160
+       ],
+       [
+        860,
+        1200
+       ],
+       [
+        60,
+        1160
+       ]
+      ],
+      [
+       [
+        300,
+        300
+       ],
+       [
+        1100,
+        260
+       ],
+       [
+        1150,
+        1300
+       ],
+       [
+        340,
+        1340
+       ]
+      ]
+     ],
+     "zoom": 1.25
+    }
+   ]
+  },
+  {
+   "title": "LOOK INSIDE",
+   "strip": "THANKSGIVING PREK NO PREP PACKET",
+   "panels": []
+  },
+  {
+   "title": "FALL MATH & LITERACY",
+   "strip": "44 PRINT & GO PAGES",
+   "panels": [
+    {
+     "scene": "scenes/desk4.png",
+     "pages": [
+      "hi/sample-01.png"
+     ],
+     "zoom": 1.25
+    }
+   ]
+  }
+ ],
+ "cover": {
+  "title": "THANKSGIVING PREK",
+  "strip": "NO PREP MATH & LITERACY PACKET",
+  "panel": {
+   "scene": "scenes/cover.png",
+   "pages": [
+    "hi/p-04.png"
+   ]
+  }
+ },
+ "_note": "corners are optional (auto-detected for one blank sheet); give them for two-sheet scenes, order TL,TR,BR,BL in scene pixels. Thumb 1 MUST show title, grade, NO PREP and a cute character (pick a page whose art has one). Show only real pages."
+}

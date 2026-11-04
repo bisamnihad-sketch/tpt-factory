@@ -1,0 +1,201 @@
+"""Google Drive delivery for finished products.
+
+Uses the owner's own Google account (OAuth, full drive scope) — a service
+account cannot upload into a personal My Drive because it has no storage quota.
+
+Layout:
+    iTpt Workspace/                     <- looked up by name once, id cached in settings
+        Oak & Wonder Studio/            <- one folder per store
+        Store 1/
+        Store 2/
+            <product slug>/             <- one folder per product (-v2, -v3 on rebuild)
+
+Nothing here is shared automatically: a store folder is shared only with the
+Gmail saved on that account, and the workspace folder itself is never shared.
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import time
+from pathlib import Path
+
+from . import db
+
+TOKEN_PATH = "/root/.hermes/google_token.json"
+WORKSPACE_NAME = "iTpt Workspace"
+FOLDER_MIME = "application/vnd.google-apps.folder"
+
+
+class DriveError(RuntimeError):
+    pass
+
+
+def _creds():
+    from google.auth.transport.requests import Request as GReq
+    from google.oauth2.credentials import Credentials
+
+    if not os.path.isfile(TOKEN_PATH):
+        raise DriveError("no Drive token at %s" % TOKEN_PATH)
+    data = json.loads(Path(TOKEN_PATH).read_text())
+    creds = Credentials.from_authorized_user_file(TOKEN_PATH, scopes=data.get("scopes"))
+    if not creds.valid and creds.refresh_token:
+        creds.refresh(GReq())
+        Path(TOKEN_PATH).write_text(creds.to_json())
+        try:
+            os.chmod(TOKEN_PATH, 0o600)
+        except OSError:
+            pass
+    if not creds.valid:
+        raise DriveError("Drive token is not usable; re-authorise the Google account")
+    return creds
+
+
+def service():
+    from googleapiclient.discovery import build
+
+    return build("drive", "v3", credentials=_creds(), cache_discovery=False)
+
+
+# --------------------------------------------------------------------- folders
+def workspace_id(svc=None, refresh: bool = False) -> str:
+    """The 'iTpt Workspace' folder. Found by name once, then kept in settings."""
+    if not refresh:
+        cached = db.setting("drive_workspace_id")
+        if cached:
+            return cached
+    svc = svc or service()
+    q = ("name = '%s' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+         % WORKSPACE_NAME.replace("'", "\\'"))
+    got = svc.files().list(q=q, fields="files(id,name)", pageSize=5).execute().get("files", [])
+    if not got:
+        raise DriveError("no '%s' folder in this Drive" % WORKSPACE_NAME)
+    db.set_setting("drive_workspace_id", got[0]["id"])
+    return got[0]["id"]
+
+
+def find_child_folder(parent_id: str, name: str, svc=None) -> str | None:
+    svc = svc or service()
+    q = ("name = '%s' and '%s' in parents and mimeType = 'application/vnd.google-apps.folder'"
+         " and trashed = false" % (name.replace("'", "\\'"), parent_id))
+    got = svc.files().list(q=q, fields="files(id,name)", pageSize=5).execute().get("files", [])
+    return got[0]["id"] if got else None
+
+
+def create_folder(parent_id: str, name: str, svc=None) -> str:
+    svc = svc or service()
+    meta = {"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]}
+    created = svc.files().create(body=meta, fields="id,name,webViewLink").execute()
+    return created["id"]
+
+
+def ensure_store_folder(store_name: str, svc=None, create: bool = True) -> dict:
+    """(Re)use a store subfolder under iTpt Workspace, creating it when missing."""
+    svc = svc or service()
+    ws = workspace_id(svc)
+    fid = find_child_folder(ws, store_name, svc)
+    if not fid and not create:
+        raise DriveError("no '%s' folder under %s" % (store_name, WORKSPACE_NAME))
+    if not fid:
+        fid = create_folder(ws, store_name, svc)
+    info = svc.files().get(fileId=fid, fields="id,name,webViewLink").execute()
+    return {"id": fid, "name": info["name"], "url": info.get("webViewLink", "")}
+
+
+def unique_product_folder(store_id: str, slug: str, svc=None) -> str:
+    """<slug>, then <slug>-v2, -v3 … — a rebuild never overwrites the last one."""
+    svc = svc or service()
+    base, n = slug, 1
+    while True:
+        name = base if n == 1 else "%s-v%d" % (base, n)
+        if not find_child_folder(store_id, name, svc):
+            return create_folder(store_id, name, svc)
+        n += 1
+
+
+# ------------------------------------------------------------------ sharing
+def share_with(folder_id: str, email: str, role: str = "reader", svc=None) -> dict:
+    """Give one Gmail access to one folder. Returns the permission record."""
+    svc = svc or service()
+    role = "writer" if role in ("writer", "editor", "edit") else "reader"
+    body = {"type": "user", "role": role, "emailAddress": email}
+    perm = svc.permissions().create(fileId=folder_id, body=body, sendNotificationEmail=False,
+                                    fields="id,role,type,emailAddress").execute()
+    # Drive returns an id even for an address it will not actually grant (typos,
+    # aliases). Confirm the permission really exists before telling anyone it does.
+    try:
+        svc.permissions().get(fileId=folder_id, permissionId=perm["id"],
+                              fields="id,role,type,emailAddress").execute()
+    except Exception:
+        raise DriveError("Drive refused to share with %s — check that the address is a real "
+                         "Google account" % email)
+    return perm
+
+
+def permissions_of(folder_id: str, svc=None) -> list[dict]:
+    svc = svc or service()
+    got = svc.permissions().list(fileId=folder_id,
+                                 fields="permissions(id,type,role,emailAddress)").execute()
+    return got.get("permissions", [])
+
+
+def revoke_email(folder_id: str, email: str, svc=None) -> int:
+    svc = svc or service()
+    n = 0
+    for p in permissions_of(folder_id, svc):
+        if (p.get("emailAddress") or "").lower() == (email or "").lower() and p.get("type") == "user":
+            svc.permissions().delete(fileId=folder_id, permissionId=p["id"]).execute()
+            n += 1
+    return n
+
+
+# ----------------------------------------------------------------- uploading
+def upload_file(local_path: str, parent_id: str, name: str | None = None, svc=None,
+                attempts: int = 3) -> dict:
+    from googleapiclient.http import MediaFileUpload
+
+    svc = svc or service()
+    name = name or os.path.basename(local_path)
+    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    last = None
+    for i in range(attempts):
+        try:
+            media = MediaFileUpload(local_path, mimetype=mime,
+                                    resumable=os.path.getsize(local_path) > 8 * 1024 * 1024)
+            return svc.files().create(
+                body={"name": name, "parents": [parent_id]},
+                media_body=media, fields="id,name,size,webViewLink",
+            ).execute()
+        except Exception as e:                      # network blips, quota hiccups
+            last = e
+            time.sleep(1.5 * (i + 1))
+    raise DriveError("upload of %s failed after %d tries: %s" % (name, attempts, last))
+
+
+def deliver_product(user: dict, slug: str, files: list[tuple[str, str]], svc=None,
+                    log=None) -> dict:
+    """Create <store>/<slug[-vN]>/ and upload the given (path, name) pairs."""
+    svc = svc or service()
+    store_name = (user.get("drive_folder_name") or user.get("store_name") or "").strip()
+    if not store_name:
+        raise DriveError("this account has no store folder name")
+    store = ensure_store_folder(store_name, svc)
+    folder_id = unique_product_folder(store["id"], slug, svc)
+    uploaded = []
+    for path, name in files:
+        if not os.path.isfile(path):
+            continue
+        rec = upload_file(path, folder_id, name, svc)
+        uploaded.append({"name": rec.get("name"), "id": rec.get("id"), "size": rec.get("size")})
+        if log:
+            log("uploaded %s (%s bytes)" % (rec.get("name"), rec.get("size")))
+    info = svc.files().get(fileId=folder_id, fields="id,name,webViewLink").execute()
+    if user.get("drive_email"):
+        try:
+            share_with(folder_id, user["drive_email"], user.get("drive_permission") or "reader", svc)
+        except Exception as e:
+            if log:
+                log("share failed: %s" % e)
+    return {"folder_id": folder_id, "folder_url": info.get("webViewLink", ""),
+            "store": store, "files": uploaded}

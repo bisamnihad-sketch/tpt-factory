@@ -1,0 +1,347 @@
+"""Oak & Wonder CORAL marketing set (default style): cover + 4 thumbnails, 1600x1600 (+ -820 preview).
+
+Method (never fake the product): the image model makes a desk photo with BLANK sheets; this
+script finds the sheets (or uses given corners), perspective-warps the REAL page renders onto
+them, multiplies them with the photo's own lighting, adds a light blur + grain, and sets all
+text in code - ONLY in the coral header and the footer, never on the photo.
+
+  tools/ow marketing_coral build/<slug>/marketing-coral.json [out_dir]   (paths in spec are relative to the spec file)
+  Writes cover.png + thumb-1..4.png (1600x1600), *-820.png previews, cover-page.png (1632x2112 PDF page 1),
+  _qa.json (read by tools/ow mqa) and _coral.json.
+
+spec = {"grade_label": "KINDERGARTEN", "pages": 28, "out_dir": "marketing/coral",
+        "assets": [{"name": "cover", "title": "THANKSGIVING|WRITING", "sub": "NO PREP KINDERGARTEN PACKET",
+                    "scene": "scenes/hero.jpg", "pages": ["hi/p-05.png"], "corners": [[[x,y]x4]] (optional)}, ...]}
+HAND (default on): each scene shows a child's hand + pencil/crayon (see shared/prompts/desk_scene_coral_hand_*.txt).
+  The hand/pencil pixels inside the sheets are masked (non-paper = HSV sat >= hand_sat% or V <= hand_lum) and pasted
+  back ON TOP of the warped real page with a soft shadow on the page. Per-asset keys: "hand_side" (right|bottom-right|
+  left|bottom-left|none), "hand_box" [x0,y0,x1,y1] scene px, "hand_sat" (23; use 12 if a cream cuff lies on the sheet),
+  "hand_lum" (110), "hand_exclude" [polygons] to drop the hand's own shadow from the mask, "hand": false to skip.
+  Mask <0.3% or >20% of the sheets -> hand-free fallback (logged, _qa.json "hand": "fallback").
+'|' in a title = line break (use 2 lines for long titles).  Pure Pillow, no numpy/cv2.
+"""
+from __future__ import annotations
+import json, sys, random
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
+
+HERE = Path(__file__).resolve().parent
+FONT = next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf"] if p.exists()), None) or next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf", HERE / "Fredoka-VariableFont_wdth,wght.ttf"] if p.exists()), None)
+W = 1600; MX = 60; FH = 120; FRAMEW = 6
+from . import brand_profile as _BP     # brand values are data, never constants
+
+_BRAND = _BP.active()
+
+
+def _rgb(value, fallback):
+    try:
+        v = (value or "").lstrip("#")
+        return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
+    except Exception:
+        return fallback
+
+
+CORAL = _rgb(_BRAND.get("coral_header"), (222, 82, 52))
+BRICK = _rgb(_BRAND.get("coral_pill"), (160, 48, 26))
+CREAM = _rgb(_BRAND.get("coral_cream"), (255, 244, 224))
+WHITE = (255, 255, 255)
+CHAR = _rgb(_BRAND.get("coral_ink"), (40, 40, 40))
+STUDIO_LABEL = (_BRAND.get("store_name") or "Oak & Wonder Studio").upper()
+TRACK = -0.02; WIDTH = 85; LH = 0.92
+
+def FF(size, weight=700, width=100):
+    f = ImageFont.truetype(str(FONT), size)
+    try:
+        ax = f.get_variation_axes()
+        f.set_variation_by_axes([weight if b"eight" in (a.get("name") or b"") or "eight" in str(a.get("name")) else width for a in ax])
+    except Exception: pass
+    return f
+
+# ---------------------------------------------------------------- geometry
+def _solve(A, b):
+    n = len(b); M = [row[:] + [b[i]] for i, row in enumerate(A)]
+    for c in range(n):
+        p = max(range(c, n), key=lambda r: abs(M[r][c])); M[c], M[p] = M[p], M[c]
+        for r in range(n):
+            if r != c:
+                f = M[r][c] / M[c][c]; M[r] = [x - f * y for x, y in zip(M[r], M[c])]
+    return [M[i][n] / M[i][i] for i in range(n)]
+
+def coeffs(dst, src):
+    A, b = [], []
+    for (x, y), (u, v) in zip(dst, src):
+        A.append([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.append(u)
+        A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); b.append(v)
+    return _solve(A, b)
+
+def find_sheets(scene, n, lum=185, sat=34):
+    """The n largest bright, unsaturated blobs = blank sheets, left to right, each [TL,TR,BR,BL]."""
+    sm = scene.convert("RGB").copy(); sm.thumbnail((400, 400)); w, h = sm.size; px = sm.load(); k = scene.width / w
+    ok = [[(lambda r, g, b: (.299*r+.587*g+.114*b) > lum and max(r, g, b)-min(r, g, b) < sat)(*px[x, y]) for x in range(w)] for y in range(h)]
+    seen = [[False]*w for _ in range(h)]; comps = []
+    for y in range(h):
+        for x in range(w):
+            if ok[y][x] and not seen[y][x]:
+                c = []; st = [(x, y)]; seen[y][x] = True
+                while st:
+                    cx, cy = st.pop(); c.append((cx, cy))
+                    for nx, ny in ((cx+1, cy), (cx-1, cy), (cx, cy+1), (cx, cy-1)):
+                        if 0 <= nx < w and 0 <= ny < h and ok[ny][nx] and not seen[ny][nx]: seen[ny][nx] = True; st.append((nx, ny))
+                comps.append(c)
+    comps = sorted(comps, key=len, reverse=True)[:n]
+    if len(comps) < n or len(comps[-1]) < w*h*0.04: raise SystemExit("could not find the blank sheets - give 'corners' by hand or use another scene")
+    out = []
+    for c in comps:
+        q = [min(c, key=lambda p: p[0]+p[1]), max(c, key=lambda p: p[0]-p[1]), max(c, key=lambda p: p[0]+p[1]), min(c, key=lambda p: p[0]-p[1])]
+        cx = sum(p[0] for p in q)/4; cy = sum(p[1] for p in q)/4
+        out.append([((p[0]-cx)*1.004+cx)*k + k/2, ((p[1]-cy)*1.004+cy)*k + k/2] for p in q)  # grow ~1% to cover the sheet edge
+    out = [list(map(tuple, o)) for o in out]
+    return sorted(out, key=lambda q: q[0][0])
+
+
+# ---- child's hand on top of the real page (default since Nov 2026) ----
+HAND_SIDES = {"right": (0.62, 0.40, 1.0, 1.0), "bottom-right": (0.60, 0.45, 1.0, 1.0), "left": (0.0, 0.40, 0.38, 1.0), "bottom-left": (0.0, 0.45, 0.40, 1.0)}
+def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None):
+    """mask (L) of non-paper pixels inside the sheets (hand, pencil, sleeve), largest blobs only"""
+    hsv = scene.convert("HSV"); _, S, V = hsv.split()
+    paper = ImageChops.multiply(S.point(lambda v: 255 if v < sat_max*255/100*2.55/2.55 else 0), V.point(lambda v: 255 if v > lum_min else 0))
+    inside = Image.new("L", scene.size, 0); d = ImageDraw.Draw(inside)
+    for q in quads: d.polygon([tuple(p) for p in q], fill=255)
+    if box:
+        b = Image.new("L", scene.size, 0); ImageDraw.Draw(b).rectangle(box, fill=255); inside = ImageChops.multiply(inside, b)
+    occ = ImageChops.multiply(inside, ImageChops.invert(paper))
+    if exclude:
+        ex = Image.new('L', scene.size, 255); dx = ImageDraw.Draw(ex)
+        for p in exclude: dx.polygon([tuple(q) for q in p], fill=0)
+        occ = ImageChops.multiply(occ, ex)
+    occ = occ.filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
+    return occ
+
+def hand_mask(scene, quads, asset):
+    """hand+pencil mask in scene px, or None (hand-free fallback) if masking looks wrong"""
+    box = asset.get("hand_box")
+    if not box:
+        fx0, fy0, fx1, fy1 = HAND_SIDES.get(asset.get("hand_side", "bottom-right"), HAND_SIDES["bottom-right"])
+        box = [int(fx0*scene.width), int(fy0*scene.height), int(fx1*scene.width), int(fy1*scene.height)]
+    try:
+        occ = occluder(scene, quads, sat_max=asset.get("hand_sat", 23), lum_min=asset.get("hand_lum", 110), box=box, exclude=asset.get("hand_exclude"))
+    except Exception as e:
+        print(f"  hand mask failed ({e}) - hand-free fallback"); return None
+    inside = Image.new("L", scene.size, 0); d = ImageDraw.Draw(inside)
+    for q in quads: d.polygon([tuple(p) for p in q], fill=255)
+    a_in = sum(inside.histogram()[128:]) or 1; a_occ = sum(occ.histogram()[128:])
+    frac = a_occ / a_in
+    if frac < 0.003 or frac > 0.20:
+        print(f"  hand mask covers {frac:.1%} of the sheets - hand-free fallback (give hand_box/hand_sat or a new scene)"); return None
+    return occ
+
+def composite(scene, sheets, occ=None):
+    """sheets: [(page_img, quad)] -> photo with real pages lit by the scene."""
+    scene = scene.convert("RGB"); sw, sh = scene.size
+    L = scene.convert("L").filter(ImageFilter.GaussianBlur(max(2, sw/400)))
+    out = scene.copy(); ghosts = []; pages_m = Image.new("L", (sw, sh), 0)
+    bright = scene.convert("HSV").split()
+    paper = ImageChops.multiply(scene.convert("L").point(lambda v: 255 if v > 185 else 0), bright[1].point(lambda v: 255 if v < 40 else 0))
+    for page, quad in sheets:
+        page = page.convert("RGB")
+        # The sheet in the photo is a hand-held phone shot: warping the page onto that quad
+        # inherits its tilt and trapezoid, so the printed rows slope inside the frame. Lay the
+        # page flat instead, axis-aligned over the sheet's bounding box, and keep the photo's
+        # lighting and the hand on top. Straight content beats faked perspective.
+        xs = [p[0] for p in quad]; ys = [p[1] for p in quad]
+        bw, bh = max(xs)-min(xs), max(ys)-min(ys)
+        asp = page.width/page.height
+        w_, h_ = max(bw, bh*asp), max(bw, bh*asp)/asp
+        cx_, cy_ = (min(xs)+max(xs))/2.0, (min(ys)+max(ys))/2.0
+        tw_, th_ = int(round(w_)), int(round(h_))
+        # cover the blank sheet in the photo right to its edge, or a 1-2 px white halo shows as
+        # a second paper edge around the printed page
+        bleed = max(2, int(round(tw_*0.006)))
+        tw_ += bleed*2; th_ += bleed*2
+        px0, py0 = int(round(cx_-tw_/2)), int(round(cy_-th_/2))
+        warped = Image.new("RGB", (sw, sh), (255, 255, 255))
+        warped.paste(page.resize((tw_, th_), Image.LANCZOS), (px0, py0))
+        mask = Image.new("L", (sw, sh), 0)
+        ImageDraw.Draw(mask).rectangle([px0, py0, px0+tw_-1, py0+th_-1], fill=255)
+        # lighting: scene brightness under the sheet, normalised so open paper ~ 246
+        a = L.resize((200, int(200*sh/sw))); b = mask.resize(a.size)
+        flat = lambda im: list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
+        vals = sorted(v for v, m in zip(flat(a), flat(b)) if m > 250)
+        ref = vals[int(len(vals)*0.9)] if vals else 240
+        light = L.point(lambda v: min(255, int(v*246/ref)))
+        lit = ImageChops.multiply(warped, Image.merge("RGB", (light, light, light)))
+        lit = lit.filter(ImageFilter.GaussianBlur(0.7))
+        out.paste(lit, (0, 0), mask.filter(ImageFilter.GaussianBlur(0.5))); pages_m = ImageChops.lighter(pages_m, mask)
+        # ghost = blank paper of this sheet still visible just outside the page (share of page area)
+        ring = mask.filter(ImageFilter.MaxFilter(15)); ring = ImageChops.subtract(ring, mask.point(lambda v: 255 if v > 0 else 0))
+        g = ImageChops.multiply(ring, paper).point(lambda v: 255 if v > 128 else 0).histogram()[255]
+        ghosts.append(round(g/max(1, mask.point(lambda v: 255 if v > 128 else 0).histogram()[255]), 4))
+    if occ is not None:   # hand/pencil on top of the page + its soft shadow on the page
+        sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.008)))
+        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(sw/120)), pages_m).point(lambda v: 255-int(v*0.28))
+        out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
+        out.paste(scene, (0, 0), occ.filter(ImageFilter.GaussianBlur(1.0)))
+    noise = Image.effect_noise((sw, sh), 10).convert("RGB")
+    out = Image.blend(out, ImageChops.overlay(out, noise), 0.10)
+    r, g, b = out.split(); out = Image.merge("RGB", (r.point(lambda v: min(255, v+3)), g, b.point(lambda v: max(0, v-3))))
+    composite.ghosts = ghosts
+    return out
+
+def photo_area(scene, sheets_quads, out_h, pad=0.06):
+    """Rectify the desk photo so the first sheet becomes an exact axis-aligned rectangle at the
+    centre of the W x out_h frame. Rotating the photo leaves the printed rows sloping whenever the
+    phone shot has any perspective; a homography makes the paper square to the frame instead."""
+    q = sheets_quads[0]
+    xs = [p[0] for p in q]; ys = [p[1] for p in q]
+    asp = (max(xs)-min(xs))/max(1.0, (max(ys)-min(ys)))
+    h = out_h*(1-2*pad); w = h*asp
+    if w > W*(1-2*pad): w = W*(1-2*pad); h = w/asp
+    x0, y0 = (W-w)/2.0, (out_h-h)/2.0
+    dst = [(x0, y0), (x0+w, y0), (x0+w, y0+h), (x0, y0+h)]
+    cf = coeffs(dst, q)                                   # output coords -> scene coords
+    fill = scene.resize((1, 1)).getpixel((0, 0))
+    im = scene.transform((W, out_h), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)
+    a_, b_, c_, d_, e_, f_, g_, h_ = cf                   # output -> scene homography
+    det = a_*(e_-f_*h_) - b_*(d_-f_*g_) + c_*(d_*h_-e_*g_)
+    Mi = [[(e_-f_*h_)/det, (c_*h_-b_)/det, (b_*f_-c_*e_)/det],
+          [(f_*g_-d_)/det, (a_-c_*g_)/det, (c_*d_-a_*f_)/det],
+          [(d_*h_-e_*g_)/det, (b_*g_-a_*h_)/det, (a_*e_-b_*d_)/det]]
+    def fwd(p):                                           # scene -> output, for the other sheets
+        x = Mi[0][0]*p[0]+Mi[0][1]*p[1]+Mi[0][2]
+        y = Mi[1][0]*p[0]+Mi[1][1]*p[1]+Mi[1][2]
+        z = Mi[2][0]*p[0]+Mi[2][1]*p[1]+Mi[2][2]
+        return (x/z, y/z)
+    return im, [[fwd(p) for p in qq] for qq in sheets_quads]
+
+# ---------------------------------------------------------------- type
+def tw(t, f): return sum(f.getlength(ch) for ch in t) + TRACK*f.size*(len(t)-1)
+def fit_title(lines, maxw, maxh):
+    s = 330
+    while s > 40:
+        f = FF(s, 700, WIDTH); cap = f.getbbox("H")[3]-f.getbbox("H")[1]
+        if max(tw(l, f) for l in lines) <= maxw and cap+(len(lines)-1)*s*LH <= maxh: return f
+        s -= 2
+    return FF(40, 700, WIDTH)
+def fitw(t, maxw, s, w=700):
+    while s > 12:
+        f = FF(s, w)
+        if f.getlength(t) <= maxw: return f
+        s -= 1
+    return FF(12, w)
+def spaced(d, xy, t, f, fill, sp, anchor):
+    width = sum(f.getlength(c) for c in t)+sp*(len(t)-1); x, y = xy
+    x = x if anchor == "l" else x-width
+    for c in t: d.text((x, y), c, font=f, fill=fill, anchor="lm"); x += f.getlength(c)+sp
+
+def centred_page(scene, quad, page, out_w, out_h, fill=0.86):
+    """The niche scene stays (wood, pumpkins, crayons), but the sheet is ours: zoom the photo around
+    the sheet, then drop one page dead centre with equal margins. The page keeps its own aspect."""
+    asp = page.width/page.height
+    h = out_h*fill; w = h*asp
+    if w > out_w*fill: w = out_w*fill; h = w/asp
+    px0, py0 = (out_w-w)/2.0, (out_h-h)/2.0
+    xs = [p[0] for p in quad]; ys = [p[1] for p in quad]
+    bw, bh = max(xs)-min(xs), max(ys)-min(ys)
+    cx_, cy_ = (min(xs)+max(xs))/2.0, (min(ys)+max(ys))/2.0
+    # one scale for both axes: the photo's sheet must end just inside the printed page, or a white
+    # sliver of the blank sheet shows beside it and reads as a second edge
+    sc = min(0.97*w/bw, 0.97*h/bh)
+    cw, ch = out_w/sc, out_h/sc
+    b = int(max(cw, ch)*0.5)+2
+    fillc = scene.resize((1, 1)).getpixel((0, 0))
+    big = Image.new("RGB", (scene.width+2*b, scene.height+2*b), fillc); big.paste(scene, (b, b))
+    x0, y0 = cx_+b-cw/2, cy_+b-ch/2
+    crop = big.crop((int(round(x0)), int(round(y0)), int(round(x0+cw)), int(round(y0+ch)))).resize((out_w, out_h), Image.LANCZOS)
+    iw, ih = int(round(w)), int(round(h))
+    pg = page.convert("RGB").resize((iw, ih), Image.LANCZOS)
+    L = crop.convert("L").filter(ImageFilter.GaussianBlur(max(2, out_w/300)))
+    vals = sorted(np_flat(L.crop((int(px0), int(py0), int(px0)+iw, int(py0)+ih)).resize((60, 60))))
+    ref = vals[int(len(vals)*0.9)] if vals else 240
+    light = L.point(lambda v: min(255, int(v*246/max(1, ref))))
+    light = Image.blend(light, Image.new("L", light.size, 246), 0.55)   # keep it paper, not shadow
+    pg = ImageChops.multiply(pg, Image.merge("RGB", (light, light, light)))
+    crop.paste(pg, (int(px0), int(py0)))
+    return crop
+
+def np_flat(im):
+    return im.get_flattened_data() if hasattr(im, "get_flattened_data") else list(im.getdata())
+
+def plain_page(page, out_w, out_h, side=0.09, top=0.06):
+    """One white page, dead centre, on a plain table. No photo, no props, no hand: the only way
+    to guarantee the printed content is symmetric with the frame."""
+    bg = Image.new("RGB", (out_w, out_h), (247, 243, 236))
+    h = out_h*(1-2*top); w = h*page.width/page.height
+    if w > out_w*(1-2*side): w = out_w*(1-2*side); h = w*page.height/page.width
+    x0, y0 = int(round((out_w-w)/2)), int(round((out_h-h)/2))
+    sh = Image.new("L", (out_w, out_h), 0)
+    ImageDraw.Draw(sh).rectangle([x0+5, y0+9, x0+int(w)+5, y0+int(h)+9], fill=95)
+    sh = sh.filter(ImageFilter.GaussianBlur(16))
+    bg = Image.composite(Image.new("RGB", bg.size, (146, 136, 116)), bg, sh)
+    bg.paste(page.convert("RGB").resize((int(w), int(h)), Image.LANCZOS), (x0, y0))
+    return bg
+
+def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, final=None):
+    lines = asset["title"].split("|"); HB = 470 if len(lines) > 1 else 410
+    c = Image.new("RGBA", (W, H), CORAL); d = ImageDraw.Draw(c)
+    ft = fit_title(lines, W-2*MX, HB-212)
+    fs = fitw(asset["sub"], W-2*MX-220, 74); bs = d.textbbox((0, 0), asset["sub"], font=fs)
+    ph = 40; gap = 34+ph//2
+    T = Image.new("RGBA", (W, int(HB*1.6)), (0, 0, 0, 0)); dt = ImageDraw.Draw(T)
+    for i, l in enumerate(lines):
+        x = W/2-tw(l, ft)/2; y = 40+i*ft.size*LH
+        for ch in l: dt.text((x, y), ch, font=ft, fill=WHITE); x += ft.getlength(ch)+TRACK*ft.size
+    bb = T.getbbox(); T = T.crop((0, bb[1], W, bb[3]))
+    th = T.height+gap+(bs[3]-bs[1])+ph; y = (HB-th)/2
+    c.alpha_composite(T, (0, int(y))); d = ImageDraw.Draw(c)
+    sy = y+T.height+gap; pw = (bs[2]-bs[0])+2*56; pt = sy-ph/2; hh = (bs[3]-bs[1])+ph
+    d.rounded_rectangle([W/2-pw/2, pt, W/2+pw/2, pt+hh], hh//2, fill=BRICK)
+    d.text((W/2-(bs[0]+bs[2])/2, sy-bs[1]), asset["sub"], font=fs, fill=CREAM)
+    # photo
+    pgs = [Image.open(base/p) for p in asset["pages"]]
+    asset["_hand"] = "off"
+    if asset.get("plain"):
+        ph_img = plain_page(pgs[0], W, H-FH-HB)
+        composite.ghosts = [0.0]
+    elif asset.get("centred"):
+        scene = Image.open(base/asset["scene"]).convert("RGB")
+        quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
+        ph_img = centred_page(scene, quads[0], pgs[0], W, H-FH-HB)
+        composite.ghosts = [0.0]
+    else:
+        scene = Image.open(base/asset["scene"]).convert("RGB")
+        quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
+        crop, q2 = photo_area(scene, quads, H-FH-HB)
+        occ = None
+        if asset.get("hand", True) and asset.get("hand") is not False and asset.get("hand_side") != "none":
+            hm = hand_mask(scene, quads, asset)
+            if hm is not None:
+                occ, _ = photo_area(hm, quads, H-FH-HB); occ = occ.point(lambda v: 255 if v > 128 else 0); asset["_hand"] = "on"
+            else: asset["_hand"] = "fallback"
+        ph_img = composite(crop, list(zip(pgs, q2)), occ)
+    c.paste(ph_img, (0, HB)); d = ImageDraw.Draw(c)
+    d.rectangle([0, HB-3, W, HB+3], fill=BRICK)
+    bot = H-FH; d.rectangle([0, bot, W/2, H], fill=WHITE); d.rectangle([W/2, bot, W, H], fill=CHAR); d.rectangle([0, bot-3, W/2, bot+2], fill=CHAR)
+    right = f"{grade_label} • {pages} PAGES"; f = fitw(right, W/2-2*MX, 50); fy = bot+FH/2
+    spaced(d, (MX, fy), STUDIO_LABEL, f, CHAR, 2, "l"); spaced(d, (W-MX, fy), right, f, WHITE, 2, "r")
+    d.rectangle([0, 0, W-1, H-1], outline=CHAR, width=FRAMEW)
+    out.mkdir(parents=True, exist_ok=True); c = c.convert("RGB")
+    if final: c.resize(final, Image.LANCZOS).save(out/fname, optimize=True); return None
+    c.save(out/f"{asset['name']}.png", optimize=True); c.resize((820, 820), Image.LANCZOS).save(out/f"{asset['name']}-820.png")
+    return {"asset": asset["name"], "title": asset["title"].replace("|", " "), "sub": asset["sub"], "pages": asset["pages"], "scene": asset.get("scene", ""), "ghost": composite.ghosts, "header_h": HB, "footer_h": FH, "style": "coral", "hand": asset.get("_hand", "off")}
+
+def main():
+    if len(sys.argv) < 2: raise SystemExit(__doc__)
+    sp = Path(sys.argv[1]).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else base/S.get("out_dir", "marketing/coral")
+    random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
+    (out/"_coral.json").write_text(json.dumps({"style": "coral", "assets": rec}, indent=1), encoding="utf-8")
+    # same shape tools/ow mqa reads (marketing/_qa.json)
+    qa = {r["asset"]: {"title": r["title"], "strip": r["sub"], "style": "coral", "header_h": r["header_h"], "hand": r.get("hand", "off"), "panels": [{"scene": r["scene"], "pages": r["pages"], "ghost": r["ghost"]}]} for r in rec}
+    (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
+    cov = next((a for a in S["assets"] if a["name"] == "cover"), None)
+    if cov:   # portrait PDF page 1 (letter, 1632x2112) in the same style: tools/ow packet --cover <out>/cover-page.png
+        build(cov, base, S["grade_label"], S["pages"], out, H=2070, fname="cover-page.png", final=(1632, 2112))
+    for r in rec: print("ok", out/f"{r['asset']}.png")
+    if cov: print("ok", out/"cover-page.png", "(PDF page 1)")
+
+if __name__ == "__main__": main()

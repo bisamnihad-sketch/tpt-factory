@@ -1,0 +1,111 @@
+"""Daily product quotas, counted in the owner's timezone (Africa/Casablanca).
+
+The counter moves when a build is *enqueued*, so a failed build still counts
+against the day; a cancelled or interrupted one is refunded.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from . import db
+
+TZ = ZoneInfo("Africa/Casablanca")
+
+
+def today_key() -> str:
+    return datetime.now(TZ).date().isoformat()
+
+
+def next_reset_iso() -> str:
+    """When today's quota resets (midnight Casablanca), as an ISO timestamp."""
+    now = datetime.now(TZ)
+    nxt = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=TZ)
+    return nxt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _day_row(user_id: str, day: str | None = None) -> dict:
+    d = day or today_key()
+    r = db.row("SELECT * FROM usage WHERE user_id = ? AND day = ?", (user_id, d))
+    if not r:
+        db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
+                   " ON CONFLICT(user_id, day) DO NOTHING", (user_id, d))
+        r = db.row("SELECT * FROM usage WHERE user_id = ? AND day = ?", (user_id, d)) or \
+            {"user_id": user_id, "day": d, "started": 0, "finished": 0, "failed": 0}
+    return r
+
+
+def used_today(user_id: str) -> int:
+    return int(_day_row(user_id)["started"])
+
+
+def used_total(user_id: str) -> int:
+    r = db.row("SELECT COALESCE(SUM(started), 0) n FROM usage WHERE user_id = ?", (user_id,))
+    return int((r or {}).get("n") or 0)
+
+
+def _bump(user_id: str, key: str, n: int = 1) -> None:
+    db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
+               " ON CONFLICT(user_id, day) DO NOTHING", (user_id, today_key()))
+    db.execute("UPDATE usage SET %s = MAX(0, %s + ?) WHERE user_id = ? AND day = ?" % (key, key),
+               (n, user_id, today_key()))
+
+
+def add_started(user_id: str, n: int = 1) -> None:
+    _bump(user_id, "started", n)
+
+
+def add_finished(user_id: str, n: int = 1) -> None:
+    _bump(user_id, "finished", n)
+
+
+def add_failed(user_id: str, n: int = 1) -> None:
+    _bump(user_id, "failed", n)
+
+
+def refund(user_id: str, n: int = 1) -> None:
+    """Give a counted product back (cancel, interrupted build, admin correction)."""
+    _bump(user_id, "started", -abs(int(n or 1)))
+
+
+def try_start(user: dict) -> tuple[bool, str]:
+    """Reserve one product for today in ONE statement.
+
+    check() + add_started() is a check-then-act pair: two threads both read
+    started < limit and both get through. The conditional UPDATE makes the
+    test and the increment the same atomic step.
+    """
+    uid = (user or {}).get("id") or ""
+    if not uid:
+        return False, "no account"
+    day = today_key()
+    db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
+               " ON CONFLICT(user_id, day) DO NOTHING", (uid, day))
+    limit = limit_of(user)
+    if limit < 0:
+        db.execute("UPDATE usage SET started = started + 1 WHERE user_id = ? AND day = ?", (uid, day))
+        return True, ""
+    changed = db.execute("UPDATE usage SET started = started + 1"
+                         " WHERE user_id = ? AND day = ? AND started < ?", (uid, day, limit))
+    if changed:
+        return True, ""
+    noun = "product" if limit == 1 else "products"
+    return False, ("You have used all %d %s for today. The limit resets at midnight "
+                   "(Casablanca time)." % (limit, noun))
+
+
+def limit_of(user: dict) -> int:
+    return int((user or {}).get("daily_limit", 2))
+
+
+def check(user: dict) -> tuple[bool, str]:
+    """(allowed, message). The message is what a seller sees, word for word."""
+    limit = limit_of(user)
+    if limit < 0:
+        return True, ""
+    used = used_today(user["id"])
+    if used >= limit:
+        noun = "product" if limit == 1 else "products"
+        return False, ("You have used all %d %s for today. The limit resets at midnight "
+                       "(Casablanca time)." % (limit, noun))
+    return True, ""

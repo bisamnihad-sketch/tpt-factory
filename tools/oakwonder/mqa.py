@@ -1,0 +1,175 @@
+"""Marketing visual QA (stage 07b, never skipped). Results: build/<slug>/qa/marketing.json.
+
+  tools/ow mqa build/<slug>                                  # automated checks
+  tools/ow mqa verdict build/<slug> thumb-1 pass "title + strip readable, 3 pages flat, no prop on words"
+  tools/ow mqa verdict build/<slug> --file build/<slug>/qa/marketing-verdicts.json
+
+Automated, per asset (cover, thumb-1..4): file present with the right size; title band and
+strip text set; every page sits inside its sheet (no blank 'second sheet' edge, from
+marketing/_qa.json); colored sample pages fully colored; and the HARD RULE that the
+title matches the contents (see title_rule). A written vision verdict per asset is
+required too (props do not cover words, page flat on the sheet, text readable). A
+verdict is tied to the image's SHA-256, so re-rendering an asset clears it.
+"""
+from __future__ import annotations
+import argparse, json, re
+from pathlib import Path
+from .pagecheck import sha, now, uncolored_holes, MIN_NOTE
+
+ASSETS = {"cover.png": (1632, 2112), "thumb-1.png": (1200, 1200), "thumb-2.png": (1200, 1200), "thumb-3.png": (1200, 1200), "thumb-4.png": (1200, 1200)}   # legacy teal style
+CORAL_ASSETS = {f"{n}.png": (1600, 1600) for n in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")}   # DEFAULT coral style
+from . import brand_profile as _BP
+
+_BRAND = _BP.active()
+
+
+def _rgb(value, fallback):
+    """'#RRGGBB' from the brand profile, or the shipped default."""
+    v = str(value or "").strip().lstrip("#")
+    if len(v) == 6:
+        try: return tuple(int(v[i:i + 2], 16) for i in (0, 2, 4))
+        except ValueError: pass
+    return fallback
+
+
+# QA must grade against the brand the build actually rendered with, not the studio's
+# colours: a tenant cover is correct when its band matches THAT store's band.
+CORAL, CHAR = _rgb(_BRAND.get("coral_header"), (222, 82, 52)), _rgb(_BRAND.get("coral_ink"), (40, 40, 40))
+STUDIO_LABEL = (_BRAND.get("store_name") or "Oak & Wonder Studio").upper()
+LOOK_FOR_CORAL = "coral header: white title + cream subtitle in brick pill, readable and spelled right; NO text or stickers on the photo; each page flat and inside its sheet; no prop cut by the footer; footer white '%s' left / charcoal grade + pages right; thin charcoal frame; CHILD'S HAND (default): hand + pencil/crayon sit ON TOP of the page with a soft shadow (no page lines showing through the hand, no blank paper wedge or halo at its edge), exactly 5 fingers + natural grip, no face, covers only a small corner - never the title, header, subtitle or red answers on a key page; cuff not cut awkwardly by the footer; pose differs from the other 4 assets"
+def _near(a, b, t=18): return all(abs(x - y) <= t for x, y in zip(a[:3], b[:3]))
+def coral_style_checks(im, hb, fh=120):
+    """Pixel checks for the coral template. Returns [(name, ok, detail)]."""
+    im = im.convert("RGB"); W, H = im.size; R = []
+    hdr = [im.getpixel((x, 14)) for x in (30, W // 2, W - 30)] + [im.getpixel((20, hb // 2)), im.getpixel((W - 20, hb // 2))]
+    R.append(("coral header %s" % "#%02X%02X%02X" % CORAL, all(_near(p, CORAL) for p in hdr), f"header samples {hdr[:3]}"))
+    y = H - fh // 2; L = im.getpixel((14, y)); Rr = im.getpixel((W - 14, y))
+    R.append(("footer white left / charcoal right", _near(L, (255, 255, 255), 6) and _near(Rr, CHAR, 10), f"left {L}, right {Rr}"))
+    R.append(("thin charcoal frame", all(_near(im.getpixel(p), CHAR, 25) for p in ((2, H // 2), (W - 3, H // 2), (W // 2, 2), (W // 2, H - 3))), ""))
+    return R
+GHOST_MAX = 0.025     # share of the page area; a visible second-sheet edge measures >= 3%, edge antialiasing ~1-2%
+LOOK_FOR = "title band + yellow strip readable and spelled right; each page flat and inside its sheet (no second sheet edge); no prop covers words on the page; colored art fully colored; bottom bar '%s'"
+
+# HARD RULE: what a title promises must be what most of the packet is.
+CLAIMS = [
+    (r"word ?search", "word searches", lambda a: a.get("type") == "word_search" or "search" in (a.get("title", "") + a.get("skill", "")).lower()),
+    (r"colou?r(ing)? (pages?|packet|book)|color by", "coloring pages", lambda a: a.get("type") == "color_by_code" or "color" in a.get("title", "").lower()),
+    (r"\bmazes?\b", "mazes", lambda a: a.get("type") == "maze" or "maze" in a.get("title", "").lower()),
+    (r"tracing|handwriting", "tracing pages", lambda a: a.get("type", "").startswith("trace") or "trac" in a.get("title", "").lower()),
+    (r"\bmath\b", "math pages", lambda a: a.get("kind") == "math"),
+    (r"literacy|phonics|reading", "literacy pages", lambda a: a.get("kind") == "literacy"),
+]
+def title_rule(content: dict, texts: list[str], share=0.5, both=0.3) -> list[str]:
+    """Every claim a title makes must cover >= 50% of activities (>= 30% each when it names
+    two things, e.g. 'Math & Literacy'). Returns problems ([] = OK)."""
+    acts = content.get("activities", []); n = max(1, len(acts)); bad = []
+    for t in [x for x in texts if x]:
+        hits = [(lab, f) for rx, lab, f in CLAIMS if re.search(rx, t, re.I)]
+        need = share if len(hits) <= 1 else both
+        for lab, f in hits:
+            k = sum(1 for a in acts if f(a))
+            if k / n < need: bad.append(f"'{t}' promises {lab}, but only {k} of {n} activities are {lab} (needs {need:.0%}). Rename it or rebalance the activities.")
+    return bad
+
+def listing_title(md: str) -> str:
+    m = re.search(r"\*\*Title\*\*\s*\n+\s*(.+)", md) or re.search(r"^#\s+(?!Listing)(.+)$", md, re.M)
+    return m.group(1).strip() if m else ""
+
+def run(build_dir: Path) -> dict:
+    from PIL import Image
+    b = Path(build_dir); m = b / "marketing"; content = json.loads((b / "content.json").read_text(encoding="utf-8"))
+    spec = json.loads((b / "marketing.json").read_text(encoding="utf-8")) if (b / "marketing.json").exists() else {}; pq = json.loads((m / "_qa.json").read_text()) if (m / "_qa.json").exists() else {}
+    md = (b / "listing.md").read_text(encoding="utf-8") if (b / "listing.md").exists() else ""
+    prev = {}
+    p = b / "qa" / "marketing.json"
+    if p.exists():
+        try: prev = {a["asset"]: a for a in json.loads(p.read_text())["assets"]}
+        except Exception: prev = {}
+    texts_all = [content.get("title", ""), listing_title(md)] + [x for t in spec.get("thumbs", []) for x in (t.get("title"), t.get("strip"))] + [spec.get("cover", {}).get("title"), spec.get("cover", {}).get("strip")]
+    if any((v or {}).get("style") == "coral" for v in pq.values()):
+        texts_all = [content.get("title", ""), listing_title(md)] + [x for v in pq.values() for x in (v.get("title"), v.get("strip"))]
+    rule = title_rule(content, texts_all)
+    out = []; coral = any((v or {}).get("style") == "coral" for v in pq.values())
+    for f, size in (CORAL_ASSETS if coral else ASSETS).items():
+        key = f[:-4]; R = []; ok = lambda name, c, d="": R.append({"check": name, "ok": bool(c), "detail": d})
+        fp = m / f; exists = fp.is_file(); ok("file present", exists, "" if exists else f"marketing/{f} missing")
+        q = pq.get(key, {}); h = sha(fp) if exists else None
+        if exists:
+            im = Image.open(fp); ok("size", im.size == size and fp.stat().st_size < 4_000_000, f"{im.size}, {fp.stat().st_size // 1024} KB")
+            lo, hi = im.convert("L").getextrema(); ok("not blank", hi - lo > 60, f"brightness range {lo}-{hi}")
+            if coral:
+                for n_, c_, d_ in coral_style_checks(im, int(pq.get(key, {}).get("header_h", 410))): ok(n_, c_, d_)
+        ok("title band text", bool((q.get("title") or "").strip()), q.get("title", "") or "no title text recorded (rebuild with tools/ow marketing)")
+        ok("strip text", bool((q.get("strip") or "").strip()), q.get("strip", "") or "no strip text recorded")
+        gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]
+        badg = [f"{s} {g:.1%}" for s, g in gh if g > GHOST_MAX]
+        ok("pages sit inside their sheets", bool(gh) and not badg, ("blank sheet edge visible: " + ", ".join(badg)) if badg else ("" if gh else "no panel data (rebuild with tools/ow marketing)"))
+        holes = []
+        for pp in q.get("panels", []):
+            for pg in pp.get("pages", []):
+                if "sample" in pg and (b / pg).exists():
+                    im2 = Image.open(b / pg); W, H = im2.size; k = W / 816
+                    holes += uncolored_holes(im2.resize((850, 1100)), (int(62), int(250), int(788), int(1030)))
+        ok("colored art fully colored", not holes, f"{len(holes)} uncolored area(s) in the colored sample" if holes else "")
+        ok("title matches contents (hard rule)", not rule, " | ".join(rule))
+        v = (prev.get(key) or {}).get("vision")
+        if v and v.get("sha") != h: v = None
+        e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": (LOOK_FOR_CORAL if coral else LOOK_FOR) % STUDIO_LABEL, "style": "coral" if coral else "teal", "vision": v}
+        e["ok"] = e["auto_ok"] and bool(v) and v["verdict"] == "pass"; out.append(e)
+    rep = {"slug": content.get("slug"), "checked_at": now(), "title_rule": rule, "assets": out}
+    _status(rep); _write(b, rep); return rep
+
+def _status(rep):
+    rep["awaiting_vision"] = [a["asset"] for a in rep["assets"] if not a["vision"]]
+    rep["status"] = "pass" if all(a["ok"] for a in rep["assets"]) else ("fail" if any(not a["auto_ok"] or (a["vision"] and a["vision"]["verdict"] != "pass") for a in rep["assets"]) else "awaiting_vision")
+
+def _write(b: Path, rep: dict):
+    p = b / "qa" / "marketing.json"; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
+    meta = json.loads((b / "meta.json").read_text()) if (b / "meta.json").exists() else {}
+    if meta.get("order_id"):
+        from . import progress as P
+        try:
+            d = P.load(meta["order_id"]); have = {x["id"]: x for x in d["pages"]}
+            for a in rep["assets"]:
+                pid = f"mq-{a['asset']}"; st = "done" if a["ok"] else ("pending" if a["auto_ok"] else "check")
+                if pid in have: have[pid]["status"] = st
+                else: d["pages"].append({"id": pid, "label": f"Marketing check {a['asset']}", "status": st})
+            d["current_step"] = "7b Marketing check"; d["current_item"] = f"marketing check {sum(a['ok'] for a in rep['assets'])}/5 passed"; P.save(meta["order_id"], d)
+        except Exception: pass
+
+def verdict(build_dir: Path, items, by="hermes"):
+    b = Path(build_dir); rep = json.loads((b / "qa" / "marketing.json").read_text()); E = {a["asset"]: a for a in rep["assets"]}
+    for k, v, note in items:
+        k = k.replace(".png", "")
+        if k not in E: raise SystemExit(f"{k}: not an asset ({', '.join(E)})")
+        if v not in ("pass", "fail") or len((note or "").strip()) < MIN_NOTE: raise SystemExit(f"{k}: give pass|fail and what you saw (>= {MIN_NOTE} chars)")
+        a = E[k]
+        if not a["sha"] or sha(b / a["file"]) != a["sha"]: raise SystemExit(f"{k}: the image changed since the check; run `tools/ow mqa {b}` first")
+        a["vision"] = {"verdict": v, "note": note.strip(), "sha": a["sha"], "by": by, "at": now()}; a["ok"] = a["auto_ok"] and v == "pass"
+    _status(rep); _write(b, rep); return rep
+
+def summary(rep) -> str:
+    L = [f"marketing check: {rep['status'].upper()}  ({sum(a['ok'] for a in rep['assets'])}/5 assets passed)"]
+    for a in rep["assets"]:
+        bad = [f"{r['check']}: {r['detail']}" for r in a["auto"] if not r["ok"]]
+        if bad: L.append(f"  {a['asset']} AUTO FAIL  " + " | ".join(bad))
+        elif a["vision"] and a["vision"]["verdict"] != "pass": L.append(f"  {a['asset']} VISION FAIL  {a['vision']['note']}")
+    if rep["awaiting_vision"]: L.append(f"  waiting for a written look (verdict) at: {rep['awaiting_vision']}")
+    return "\n".join(L)
+
+def main():
+    import sys
+    ap = argparse.ArgumentParser(); ap.add_argument("build"); ap.add_argument("rest", nargs="*")
+    ap.add_argument("--file"); ap.add_argument("--by", default="hermes")
+    a = ap.parse_args()
+    if a.build == "verdict":
+        b = Path(a.rest[0]); items = []
+        if a.file: items = [(k, v[0], v[1]) for k, v in json.loads(Path(a.file).read_text(encoding="utf-8")).items()]
+        else:
+            if len(a.rest) < 4: raise SystemExit('usage: mqa verdict build/<slug> thumb-1 pass "what you saw"')
+            items = [(a.rest[1], a.rest[2], a.rest[3])]
+        rep = verdict(b, items, a.by)
+    else: rep = run(Path(a.build))
+    print(summary(rep)); sys.exit(0 if rep["status"] == "pass" else 3)
+
+if __name__ == "__main__": main()

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Oak & Wonder build kit runner:   tools/ow <module> [args]
+#   e.g.  tools/ow packet build/my-slug/content.json --out build/my-slug
+# Modules: research, text, art, packet, marketing_coral (DEFAULT style), marketing (legacy teal), mqa, qa, activity_log, selftest
+set -euo pipefail
+WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$WORKSPACE"
+export PYTHONPATH="$WORKSPACE/tools${PYTHONPATH:+:$PYTHONPATH}"
+mod="$1"; shift
+exec "$WORKSPACE/tools/py" -m "oakwonder.$mod" "$@"

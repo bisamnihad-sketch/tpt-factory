@@ -1,0 +1,27 @@
+{
+  "_readme": "Example listing file, written by stage 05 to products/[slug]/listing.json and read by tools/scripts/tpt_upload.py. Copy the shape, not the values.",
+
+  "slug": "woodland-alphabet-tracing-k",
+  "title": "Woodland Alphabet Tracing Worksheets for PreK and K | 26 No-Prep Letter Pages",
+  "description": "A calm, nature-inspired letter tracing set for PreK and Kindergarten. This resource includes 26 no-prep pages, one for each letter of the alphabet, with large traceable letterforms and a woodland illustration to color.\n\nWHAT IS INCLUDED\n26 letter tracing pages, one per letter\n26 matching beginning-sound picture prompts\n2 answer key pages for the picture prompts\n1 terms of use page\n\nSKILLS COVERED\nLetter formation for A through Z\nBeginning sound recognition\nFine motor control through tracing\n\nHOW TO USE\nPrint pages 2 through 27 single sided. Pages 28 and 29 are answer keys. Every page is designed to print clearly in black and white, so a color printer is not required.\n\nPLEASE NOTE\nThis is a tracing and handwriting resource. It does not include a full phonics curriculum, and it does not include editable files.\n\nTERMS OF USE\nCopyright (c) 2026 {STORE_NAME}. All rights reserved. This resource is for single classroom or single family use. Redistribution, resale, or posting online in whole or in part is not permitted.",
+  "tags": [
+    "alphabet tracing",
+    "letter tracing",
+    "prek worksheets",
+    "kindergarten handwriting",
+    "woodland classroom",
+    "no prep printables",
+    "fine motor practice",
+    "beginning sounds"
+  ],
+  "price": 3.5,
+  "grade_levels": ["PreK", "Kindergarten"],
+  "resource_types": ["Worksheets", "Printables"],
+  "page_count": 29,
+  "files": {
+    "a4": "woodland-alphabet-tracing-k-a4.pdf",
+    "letter": "woodland-alphabet-tracing-k-letter.pdf"
+  },
+  "thumbnail": "woodland-alphabet-tracing-k-cover.png",
+  "preview": "woodland-alphabet-tracing-k-preview.pdf"
+}

@@ -1,0 +1,18 @@
+You are writing the activity content for one Oak & Wonder Studio printable packet for US teachers.
+
+BRIEF (term, grades, theme, page count):
+{BRIEF}
+
+ACTIVITIES ALREADY SOLD (do not repeat the same skill + activity type for an overlapping grade band; use new skills or a clearly new format):
+{ACTIVITY_LOG}
+
+RULES
+- Exactly activity_pages activities (default 20), one page each, black and white, no prep: pencil and crayons only.
+- No cutting, no gluing, no crafts, nothing digital. No religious, holiday-religious, alcohol, adult, weapon or violent content, no LGBTQ/pride themes, no brands, logos, characters or trademarks.
+- Age-appropriate words and numbers for the grade. Every activity must have ONE clear correct answer (or a clearly colored key for coloring pages) that a teacher can check.
+- Pictures: name each picture you need with a short id (e.g. "turkey", "acorn") and a one-line description. Pictures are simple single objects or small scenes.
+- Balance math and literacy (about half each for PreK-1st), and vary the activity types.
+- Use only these activity types: trace_numbers, count_and_circle, count_and_write, match_same, maze, color_by_code, sequence_123, trace_words, custom_svg (custom_svg needs base_svg + answer_svg).
+- Write short titles (max 4 words) and one-line directions a young child can follow.
+
+Return ONLY valid JSON in the shape of shared/templates/content.example.json, plus an "art_plan" list of {"name","subject","kind"}.

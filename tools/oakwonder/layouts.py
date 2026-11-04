@@ -365,7 +365,7 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
         qa[a["name"]] = {"title": a["title"].replace("|", " "), "strip": a["sub"], "style": "signature", "template": S.template,
                          "hand": a.get("_hand", "off"), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"], "ghost": getattr(MC.composite, "ghosts", [])}]}
         if a["name"] == "cover":
-            cp = MC.cover_page_asset(spec, a)          # never the same interior page as the cover
+            cp = MC.cover_page_asset(spec, a, base)          # never the same interior page as the cover
             im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
             im2.resize((1632, 2112), Image.LANCZOS).save(out / "cover-page.png", optimize=True)
             qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "signature",

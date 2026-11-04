@@ -91,6 +91,7 @@ def listing_title(md: str) -> str:
     m = re.search(r"\*\*Title\*\*\s*\n+\s*(.+)", md) or re.search(r"^#\s+(?!Listing)(.+)$", md, re.M)
     return m.group(1).strip() if m else ""
 
+FRAME_MAX = 0.02   # >2% of a page's box outside the panel = content cut off
 def run(build_dir: Path) -> dict:
     from PIL import Image
     b = Path(build_dir); m = b / "marketing"; content = json.loads((b / "content.json").read_text(encoding="utf-8"))
@@ -123,6 +124,13 @@ def run(build_dir: Path) -> dict:
         gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]
         badg = [f"{s} {g:.1%}" for s, g in gh if g > GHOST_MAX]
         ok("pages sit inside their sheets", bool(gh) and not badg, ("blank sheet edge visible: " + ", ".join(badg)) if badg else ("" if gh else "no panel data (rebuild with tools/ow marketing)"))
+        fr = q.get("frame")
+        if fr is not None and q.get("style") in ("coral", "signature"):
+            badf = [f"page {i+1} {v:.0%} off-frame" for i, v in enumerate(fr) if v > FRAME_MAX]
+            ok("pages fully in frame (not cut by edge or band)", not badf, ", ".join(badf) or (f"{len(fr)} page(s) fully visible" if fr else "no photo panel"))
+        if q.get("hand_expected"):
+            hs = q.get("hand", "off")
+            ok("child's hand present (brand hand on)", hs == "on", {"on": "scene metadata says hand", "expected-missing": "HAND EXPECTED BUT NOT PRESENT: scene was generated without a hand (regenerate with desk_scene_coral_hand_*)", "expected-unverified": "hand expected; scene has no metadata - check the photo by eye", "fallback": "hand expected but no hand found in the scene"}.get(hs, hs))
         holes = []
         for pp in q.get("panels", []):
             for pg in pp.get("pages", []):

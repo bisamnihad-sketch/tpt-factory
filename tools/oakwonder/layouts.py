@@ -227,14 +227,15 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     sx = w / (u[1][0] - u[0][0]); sy = h / (u[2][1] - u[1][1])
     q2 = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q] for q in quads]
     occ = None
+    asset["_frame"] = MC.frame_check(q2, pw, ph, box)
     want_hand = (S is None or S.s.get("hand", True)) and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
-    if want_hand:
+    asset["_hand_expected"] = want_hand
+    hm = None
+    if want_hand and MC.scene_hand(base, asset) is not False:
         hm = MC.hand_mask(scene, quads, asset)
         if hm is not None:
             occ = hm.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC).point(lambda v: 255 if v > 128 else 0)
-            asset["_hand"] = "on"
-        else:
-            asset["_hand"] = "fallback"
+    asset["_hand"] = MC.hand_status(base, asset, want_hand, hm is not None)
     out = MC.composite(im, list(zip(pgs, q2)), occ)
     return out
 
@@ -350,7 +351,9 @@ RENDER = {"band-top": t_band_top, "band-bottom": t_band_bottom, "split-side": t_
 def render(asset, base, S: Style, grade_label, pages, H=W):
     right = f"{grade_label} • {pages} PAGES"
     random.seed(1)
-    c = RENDER[S.template](dict(asset), base, S, H, right)
+    ac = dict(asset); c = RENDER[S.template](ac, base, S, H, right)
+    for k in ("_hand", "_hand_expected", "_frame"):      # photo() records these on the copy
+        if k in ac: asset[k] = ac[k]
     if S.s.get("frame", True):
         ImageDraw.Draw(c).rectangle([0, 0, W - 1, H - 1], outline=S.ink, width=6)
     return c
@@ -363,13 +366,13 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
         im = render(a, base, S, spec["grade_label"], spec["pages"])
         im.save(out / f"{a['name']}.png", optimize=True); im.resize((820, 820), Image.LANCZOS).save(out / f"{a['name']}-820.png")
         qa[a["name"]] = {"title": a["title"].replace("|", " "), "strip": a["sub"], "style": "signature", "template": S.template,
-                         "hand": a.get("_hand", "off"), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"], "ghost": getattr(MC.composite, "ghosts", [])}]}
+                         "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"], "ghost": getattr(MC.composite, "ghosts", [])}]}
         if a["name"] == "cover":
             cp = MC.cover_page_asset(spec, a, base)          # never the same interior page as the cover
-            im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
+            cp = dict(cp); im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
             im2.resize((1632, 2112), Image.LANCZOS).save(out / "cover-page.png", optimize=True)
             qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "signature",
-                                "template": S.template, "pages": cp["pages"], "cover_pages": a["pages"]}
+                                "template": S.template, "pages": cp["pages"], "cover_pages": a["pages"], "hand": cp.get("_hand", "off"), "hand_expected": cp.get("_hand_expected", False), "frame": cp.get("_frame", [])}
     (out / "_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     (out / "_coral.json").write_text(json.dumps({"style": "signature", "template": S.template, "assets": list(qa)}, indent=1), encoding="utf-8")
     return S

@@ -266,6 +266,34 @@ def composite(scene, sheets, occ=None):
     composite.ghosts = ghosts
     return out
 
+def frame_check(quads, w, h, box=None):
+    """Share of each page's bounding box that falls outside the visible panel (canvas edge or band).
+    box = (x0, y0, x1, y1) of the visible area inside the panel (default: the whole panel)."""
+    x0b, y0b, x1b, y1b = box or (0, 0, w, h); res = []
+    for q in quads:
+        xs = [p[0] for p in q]; ys = [p[1] for p in q]
+        a = max(1.0, (max(xs)-min(xs))*(max(ys)-min(ys)))
+        ix = max(0.0, min(max(xs), x1b) - max(min(xs), x0b)); iy = max(0.0, min(max(ys), y1b) - max(min(ys), y0b))
+        res.append(round(1 - ix*iy/a, 4))
+    return res
+
+def scene_hand(base, asset):
+    """What the desk photo really contains: True/False from scenes/<name>.meta.json (written by
+    oakwonder.art), None when the scene predates metadata (unknown)."""
+    sc = asset.get("scene") or ""
+    if not sc: return None
+    mp = (Path(base) / sc).with_suffix(".meta.json")
+    try: return bool(json.loads(mp.read_text(encoding="utf-8")).get("hand"))
+    except Exception: return None
+
+def hand_status(base, asset, want, mask_found):
+    """Honest hand status: on | expected-missing | expected-unverified | fallback | off."""
+    if not want: return "off"
+    sh = scene_hand(base, asset)
+    if sh is False: return "expected-missing"
+    if not mask_found: return "fallback"
+    return "on" if sh else "expected-unverified"
+
 def photo_area(scene, sheets_quads, out_h, pad=0.06):
     """Rectified desk photo that keeps EVERY sheet fully in frame (Nov 2026 crop fix):
     the first sheet is squared to the frame; if the other sheets would then run off the
@@ -407,12 +435,15 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         scene = Image.open(base/asset["scene"]).convert("RGB")
         quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
         crop, q2 = photo_area(scene, quads, H-FH-HB)
-        occ = None
-        if asset.get("hand", True) and asset.get("hand") is not False and asset.get("hand_side") != "none":
+        occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)
+        want = _BRAND.get("hand", True) is not False and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
+        asset["_hand_expected"] = want
+        if want and scene_hand(base, asset) is not False:
             hm = hand_mask(scene, quads, asset)
             if hm is not None:
-                occ, _ = photo_area(hm, quads, H-FH-HB); occ = occ.point(lambda v: 255 if v > 128 else 0); asset["_hand"] = "on"
-            else: asset["_hand"] = "fallback"
+                occ, _ = photo_area(hm, quads, H-FH-HB); occ = occ.point(lambda v: 255 if v > 128 else 0)
+            asset["_hand"] = hand_status(base, asset, want, hm is not None)
+        else: asset["_hand"] = hand_status(base, asset, want, False)
         ph_img = composite(crop, list(zip(pgs, q2)), occ)
     c.paste(ph_img, (0, HB)); d = ImageDraw.Draw(c)
     d.rectangle([0, HB-3, W, HB+3], fill=BRICK)
@@ -423,7 +454,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
     out.mkdir(parents=True, exist_ok=True); c = c.convert("RGB")
     if final: c.resize(final, Image.LANCZOS).save(out/fname, optimize=True); return None
     c.save(out/f"{asset['name']}.png", optimize=True); c.resize((820, 820), Image.LANCZOS).save(out/f"{asset['name']}-820.png")
-    return {"asset": asset["name"], "title": asset["title"].replace("|", " "), "sub": asset["sub"], "pages": asset["pages"], "scene": asset.get("scene", ""), "ghost": composite.ghosts, "header_h": HB, "footer_h": FH, "style": "coral", "hand": asset.get("_hand", "off")}
+    return {"asset": asset["name"], "title": asset["title"].replace("|", " "), "sub": asset["sub"], "pages": asset["pages"], "scene": asset.get("scene", ""), "ghost": composite.ghosts, "header_h": HB, "footer_h": FH, "style": "coral", "hand": asset.get("_hand", "off"), "hand_expected": asset.get("_hand_expected", False), "frame": asset.get("_frame", [])}
 
 def cover_page_asset(spec: dict, cov: dict, base=None) -> dict:
     """The portrait PDF page 1 must NOT repeat the cover's interior page (owner, Nov 2026).
@@ -469,14 +500,14 @@ def main():
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
     (out/"_coral.json").write_text(json.dumps({"style": "coral", "assets": rec}, indent=1), encoding="utf-8")
     # same shape tools/ow mqa reads (marketing/_qa.json)
-    qa = {r["asset"]: {"title": r["title"], "strip": r["sub"], "style": "coral", "header_h": r["header_h"], "hand": r.get("hand", "off"), "panels": [{"scene": r["scene"], "pages": r["pages"], "ghost": r["ghost"]}]} for r in rec}
+    qa = {r["asset"]: {"title": r["title"], "strip": r["sub"], "style": "coral", "header_h": r["header_h"], "hand": r.get("hand", "off"), "hand_expected": r.get("hand_expected", False), "frame": r.get("frame", []), "panels": [{"scene": r["scene"], "pages": r["pages"], "ghost": r["ghost"]}]} for r in rec}
     (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     cov = next((a for a in S["assets"] if a["name"] == "cover"), None)
     if cov:   # portrait PDF page 1 (letter, 1632x2112) in the same style: tools/ow packet --cover <out>/cover-page.png
         cp = cover_page_asset(S, cov, base)
         build(cp, base, S["grade_label"], S["pages"], out, H=2070, fname="cover-page.png", final=(1632, 2112))
         qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "coral", "pages": cp["pages"],
-                            "cover_pages": cov["pages"], "hand": cp.get("_hand", "off")}
+                            "cover_pages": cov["pages"], "hand": cp.get("_hand", "off"), "hand_expected": cp.get("_hand_expected", False), "frame": cp.get("_frame", [])}
         (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     for r in rec: print("ok", out/f"{r['asset']}.png")
     if cov: print("ok", out/"cover-page.png", "(PDF page 1)")

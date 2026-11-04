@@ -998,6 +998,25 @@ def pid_alive(pid):
         out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
         return "hermes" in out
     except Exception: return True
+def build_prompt(c, oid, user=None):
+    """The exact Hermes prompt for an order (no side effects; also used by dry runs)."""
+    prompt = c["prompt"].replace("{id}", oid)
+    hand = True
+    if user and (user.get("role") != "owner"):
+        bf = brand_file(user)
+        try: prof = BP.load(bf) or {}
+        except Exception: prof = {}
+        store = prof.get("store_name") or user.get("store_name") or "My Store"
+        hand = (prof.get("signature") or {}).get("hand", prof.get("hand", True)) is not False
+        prompt = prompt.replace("Oak & Wonder Studio", store)
+        prompt += (" BRAND: this product is for the store \"%s\", not Oak & Wonder Studio. "
+                   "Every page footer, cover, thumbnail and listing must say \u00a9 %s. "
+                   "The brand profile is %s (also in $OAK_BRAND); use its colors and fonts and never the Oak & Wonder coral defaults." % (store, store, bf))
+    if hand:
+        prompt += (" DESK PHOTOS: the brand has the child's hand ON - every desk scene in art_plan.json uses a "
+                   "desk_scene_coral_hand_* template (tools/ow art maps the others automatically); never set \"hand\": false.")
+    return prompt
+
 def hermes_start(o, user=None):
     c = hcfg(); proj = WS.project_root(user) if user else project_dir(c)
     od = os.path.join(proj, "orders"); os.makedirs(os.path.join(od, "logs"), exist_ok=True)
@@ -1012,15 +1031,7 @@ def hermes_start(o, user=None):
     for ext in (".done.json", ".failed.json"):
         f = os.path.join(od, oid + ext)
         if os.path.exists(f): os.replace(f, f + ".old")
-    prompt = c["prompt"].replace("{id}", oid)
-    if user and (user.get("role") != "owner"):
-        bf = brand_file(user)
-        try: store = (BP.load(bf) or {}).get("store_name") or user.get("store_name") or "My Store"
-        except Exception: store = user.get("store_name") or "My Store"
-        prompt = prompt.replace("Oak & Wonder Studio", store)
-        prompt += (" BRAND: this product is for the store \"%s\", not Oak & Wonder Studio. "
-                   "Every page footer, cover, thumbnail and listing must say \u00a9 %s. "
-                   "The brand profile is %s (also in $OAK_BRAND); use its colors and fonts and never the Oak & Wonder coral defaults." % (store, store, bf))
+    prompt = build_prompt(c, oid, user)
     pf = os.path.join(od, oid + ".prompt.txt")
     with open(pf, "w", encoding="utf-8") as f: f.write(prompt)
     args = [exe] + [a.replace("{project}", proj).replace("{prompt_file}", pf).replace("{prompt}", prompt).replace("{id}", oid) for a in c["args"]]

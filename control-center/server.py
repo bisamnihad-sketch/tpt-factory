@@ -818,6 +818,9 @@ def _finish_build(b, status=None, reason=""):
         _set_order(user, oid, status="Hermes done", hermes_finished=now, hermes_result=result)
     elif status == "failed":
         LIM.add_failed(b["user_id"])
+        # Owner policy 2026-11-04: failed builds (restart, no result, agent failure,
+        # time cap) do not count against the daily limit.
+        LIM.refund(b["user_id"])
         _set_order(user, oid, status="Hermes failed", hermes_finished=now,
                    hermes_result={"reason": reason or "failed"})
     else:
@@ -888,8 +891,29 @@ def queue_recover():
         if pid and pid_alive(pid):
             continue
         # _finish_build reads done.json/failed.json and writes the verdict once.
-        # No refund here: a build interrupted by a restart still counts (owner policy).
-        _finish_build(b, None)
+        # done.json wins; otherwise failed + refunded (inside _finish_build).
+        _finish_build(b, None, "server restarted while this build was running")
+    reconcile_late_done()
+
+
+def reconcile_late_done():
+    """A build marked failed whose done.json appeared later (finished after a
+    restart/re-run) is corrected to done, once."""
+    try:
+        rows = SDB.rows("SELECT * FROM builds WHERE status='failed'")
+    except Exception:
+        rows = []
+    for b in rows:
+        b = dict(b); user = SU.get(b["user_id"]) or {}
+        if not user: continue
+        done = os.path.join(WS.project_root(user), "orders", b["id"] + ".done.json")
+        if os.path.exists(done):
+            BU.mark(b["id"], status="done", error="")
+            # failed path refunded 'started' and bumped 'failed'; undo both.
+            try: LIM._bump(b["user_id"], "failed", -1); LIM.add_started(b["user_id"]); LIM.add_finished(b["user_id"])
+            except Exception: pass
+            try: _set_order(user, b["id"], status="Hermes done", hermes_result=rj(done, {}) or {})
+            except Exception: pass
 
 
 def build_worker():

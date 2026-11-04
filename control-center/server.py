@@ -488,6 +488,10 @@ MAX_BODY = 256 * 1024
 
 class _BadBody(Exception):
     """A request body refused before it is read."""
+
+
+class _BadRequest(Exception):
+    """Malformed input from the client: answered with a 400, not a traceback."""
 def drive_sync_account(u, actor_id, ip):
     """Make sure the account's store folder exists and is shared with its Gmail."""
     name = (u.get("drive_folder_name") or u.get("store_name") or "").strip()
@@ -979,7 +983,9 @@ class H(BaseHTTPRequestHandler):
         except (TypeError, ValueError): raise _BadBody("bad Content-Length")
         if n < 0: raise _BadBody("bad Content-Length")
         if n > MAX_BODY: raise _BadBody("request body too large")
-        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+        if not n: return {}
+        try: return json.loads(self.rfile.read(n) or b"{}")
+        except (ValueError, UnicodeDecodeError): raise _BadRequest("request body is not valid JSON")
     # ---------------------------------------------------------------- auth
     def auth_login(self, d):
         _locked, _secs = SA.ip_locked(AW.client_ip(self))
@@ -1155,6 +1161,9 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         try: return self._do_GET()
         except _BadBody as e: return self.send(413, {"error": str(e)})
+        except (_BadRequest, ValueError) as e:
+            try: return self.send(400, {"error": str(e)[:200] if isinstance(e, _BadRequest) else "bad request"})
+            except Exception: return None
         except Exception as e:
             try: print("GET failed:", repr(e), flush=True)
             except Exception: pass
@@ -1386,6 +1395,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, o)
             self.send(404, {"error": "not found"})
         except _BadBody as e: self.send(413, {"error": str(e)})
+        except (_BadRequest, ValueError) as e:
+            try: return self.send(400, {"error": str(e)[:200] if isinstance(e, _BadRequest) else "bad request"})
+            except Exception: return None
         except Exception as e:
             try: print("POST failed:", repr(e), flush=True)
             except Exception: pass

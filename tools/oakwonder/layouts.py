@@ -250,9 +250,10 @@ def flat_pages(asset, base, pw, ph, bg, pad=0.07):
     for i, p in enumerate(pgs):
         sh = Image.new("L", c.size, 0); ImageDraw.Draw(sh).rectangle([x + 10, y + 16, x + w + 10, y + h + 16], fill=110)
         sh = sh.filter(ImageFilter.GaussianBlur(18))
-        c = Image.composite(Image.new("RGB", c.size, (60, 60, 60)), c, sh)
+        # shadow = the background colour darkened (multiply-like), never a flat grey
+        sc = tuple(int(v * 0.55) for v in (bg if isinstance(bg, tuple) else rgb(bg)))
+        c = Image.composite(Image.new("RGB", c.size, sc), c, sh)
         c.paste(p.resize((int(w), int(h)), Image.LANCZOS), (int(x), int(y)))
-        ImageDraw.Draw(c).rectangle([x, y, x + w, y + h], outline=(205, 205, 205), width=2)
         x += w + gap
     return c
 

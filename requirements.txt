@@ -2,3 +2,4 @@
 #   .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m playwright install chromium
 # oakwonder tools need only these; no numpy/scipy (all image work is pure Pillow).
 -r tools/requirements.txt
+numpy>=2.0

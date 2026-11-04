@@ -169,55 +169,100 @@ def hand_mask(scene, quads, asset):
         print(f"  hand mask covers {frac:.1%} of the sheets - hand-free fallback (give hand_box/hand_sat or a new scene)"); return None
     return occ
 
+def _quad_mask(size, quad, ss=4):
+    """anti-aliased polygon mask (supersampled)"""
+    w, h = size
+    m = Image.new("L", (w*ss, h*ss), 0)
+    ImageDraw.Draw(m).polygon([(p[0]*ss, p[1]*ss) for p in quad], fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+def _masked_blur(im, m, r):
+    """blur im using only pixels where m is on (normalised convolution): desk colour never
+    bleeds into the paper's light map, which is what turned page edges grey."""
+    mb = m.filter(ImageFilter.GaussianBlur(r))
+    num = ImageChops.multiply(im, Image.merge("RGB", (m, m, m))).filter(ImageFilter.GaussianBlur(r))
+    import numpy as _np
+    n = _np.asarray(num, dtype=_np.float32); d = _np.asarray(mb, dtype=_np.float32)[..., None]
+    return _np.where(d > 1, n * 255.0 / _np.maximum(d, 1), 0)
+
 def composite(scene, sheets, occ=None):
-    """sheets: [(page_img, quad)] -> photo with real pages lit by the scene."""
+    """sheets: [(page_img, quad)] -> photo with the real pages lying on the desk.
+
+    Nov 2026 rework (owner: "grey shadow with a light blue behind the interiors"):
+    the old code laid each page axis-aligned over the tilted sheet's bounding box and
+    multiplied it by the scene's GREY luminance, so every corner that covered desk came
+    out as a flat grey/blue-grey wedge with wood grain in it. Now the page is warped onto
+    the sheet's real quad (natural perspective, the scene's own shadows stay around it),
+    lit by a COLOUR light map taken only from paper pixels (warm white of the scene, no
+    grey), with a warm desk-coloured contact shadow, faint edge occlusion and a gentle
+    curl/lift gradient. Content stays sharp.
+    """
+    import numpy as np
     scene = scene.convert("RGB"); sw, sh = scene.size
-    L = scene.convert("L").filter(ImageFilter.GaussianBlur(max(2, sw/400)))
-    out = scene.copy(); ghosts = []; pages_m = Image.new("L", (sw, sh), 0)
-    bright = scene.convert("HSV").split()
-    paper = ImageChops.multiply(scene.convert("L").point(lambda v: 255 if v > 185 else 0), bright[1].point(lambda v: 255 if v < 40 else 0))
+    S = np.asarray(scene, dtype=np.float32)
+    out = S.copy(); ghosts = []; pages_m = Image.new("L", (sw, sh), 0)
+    hsv = scene.convert("HSV").split()
+    paper = ImageChops.multiply(scene.convert("L").point(lambda v: 255 if v > 185 else 0), hsv[1].point(lambda v: 255 if v < 40 else 0))
     for page, quad in sheets:
         page = page.convert("RGB")
-        # The sheet in the photo is a hand-held phone shot: warping the page onto that quad
-        # inherits its tilt and trapezoid, so the printed rows slope inside the frame. Lay the
-        # page flat instead, axis-aligned over the sheet's bounding box, and keep the photo's
-        # lighting and the hand on top. Straight content beats faked perspective.
-        xs = [p[0] for p in quad]; ys = [p[1] for p in quad]
-        bw, bh = max(xs)-min(xs), max(ys)-min(ys)
-        asp = page.width/page.height
-        w_, h_ = max(bw, bh*asp), max(bw, bh*asp)/asp
-        cx_, cy_ = (min(xs)+max(xs))/2.0, (min(ys)+max(ys))/2.0
-        tw_, th_ = int(round(w_)), int(round(h_))
-        # cover the blank sheet in the photo right to its edge, or a 1-2 px white halo shows as
-        # a second paper edge around the printed page
-        bleed = max(2, int(round(tw_*0.006)))
-        tw_ += bleed*2; th_ += bleed*2
-        px0, py0 = int(round(cx_-tw_/2)), int(round(cy_-th_/2))
-        warped = Image.new("RGB", (sw, sh), (255, 255, 255))
-        warped.paste(page.resize((tw_, th_), Image.LANCZOS), (px0, py0))
-        mask = Image.new("L", (sw, sh), 0)
-        ImageDraw.Draw(mask).rectangle([px0, py0, px0+tw_-1, py0+th_-1], fill=255)
-        # lighting: scene brightness under the sheet, normalised so open paper ~ 246
-        a = L.resize((200, int(200*sh/sw))); b = mask.resize(a.size)
-        flat = lambda im: list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
-        vals = sorted(v for v, m in zip(flat(a), flat(b)) if m > 250)
-        ref = vals[int(len(vals)*0.9)] if vals else 240
-        light = L.point(lambda v: min(255, int(v*246/ref)))
-        lit = ImageChops.multiply(warped, Image.merge("RGB", (light, light, light)))
-        lit = lit.filter(ImageFilter.GaussianBlur(0.7))
-        out.paste(lit, (0, 0), mask.filter(ImageFilter.GaussianBlur(0.5))); pages_m = ImageChops.lighter(pages_m, mask)
-        # ghost = blank paper of this sheet still visible just outside the page (share of page area)
-        ring = mask.filter(ImageFilter.MaxFilter(15)); ring = ImageChops.subtract(ring, mask.point(lambda v: 255 if v > 0 else 0))
+        quad = [tuple(map(float, p)) for p in quad]
+        pw_, ph_ = page.size
+        # supersample the page once so the perspective resample stays crisp
+        k = max(1.0, 1.6 * max(abs(quad[1][0]-quad[0][0]), abs(quad[2][1]-quad[1][1])) / max(pw_, ph_))
+        if k > 1.0:
+            page = page.resize((int(pw_*k), int(ph_*k)), Image.LANCZOS); pw_, ph_ = page.size
+        cf = coeffs(quad, [(0, 0), (pw_, 0), (pw_, ph_), (0, ph_)])
+        warped = page.transform((sw, sh), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=(255, 255, 255))
+        mask = _quad_mask((sw, sh), quad).filter(ImageFilter.GaussianBlur(0.6))
+        mb = mask.point(lambda v: 255 if v > 250 else 0)
+        # --- colour light map from the blank sheet only (eroded so its edge never counts)
+        core = mb.filter(ImageFilter.MinFilter(max(3, (sw // 200) | 1)))
+        r = max(4, sw / 90)
+        light = _masked_blur(scene, core, r)
+        cm = np.asarray(core) > 128
+        if cm.sum() < 50: cm = np.asarray(mb) > 128
+        ref = np.percentile(S[cm], 90, axis=0)                     # brightest open paper colour
+        # target paper white: the scene's paper hue, lifted to clean warm white
+        tgt = ref / max(ref.max(), 1) * 249.0
+        tgt = 0.4 * tgt + 0.6 * np.array([252.0, 249.0, 242.0])
+        lum = light.mean(axis=2, keepdims=True); refl = ref.mean()
+        rel = np.clip(lum / max(refl, 1), 0.0, 1.08)
+        med = float(np.median(rel[cm])) or 1.0
+        rel = np.clip(rel / med, 0.0, 1.04)                        # open paper = clean white, not grey
+        rel = 0.6 * rel + 0.4                                     # keep the shading, drop blotches
+        # curl/lift: the far edge from the light catches a touch more shade
+        yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
+        x0, x1 = min(p[0] for p in quad), max(p[0] for p in quad)
+        y0, y1 = min(p[1] for p in quad), max(p[1] for p in quad)
+        u = np.clip((xx - x0) / max(1, x1 - x0), 0, 1); v = np.clip((yy - y0) / max(1, y1 - y0), 0, 1)
+        curl = 1.0 - 0.035 * (u * v) ** 2 - 0.012 * v
+        # ambient occlusion: a faint darkening right at the paper edge where it meets the desk
+        edge = np.asarray(mb.filter(ImageFilter.MinFilter(max(3, (sw // 300) | 1))).filter(ImageFilter.GaussianBlur(max(2, sw / 500))), dtype=np.float32) / 255
+        ao = 0.94 + 0.06 * edge
+        lit = np.asarray(warped, dtype=np.float32) / 255.0 * tgt * rel * curl[..., None] * ao[..., None]
+        lit = np.clip(lit, 0, 255)
+        # --- contact shadow on the desk: desk colour, darkened (multiply), tight and soft,
+        # offset away from the light (light from upper-left)
+        off = Image.new("L", (sw, sh), 0); off.paste(mb, (int(round(sw*0.0025)), int(round(sw*0.004))))
+        cs = np.asarray(off.filter(ImageFilter.GaussianBlur(max(2, sw/260))), dtype=np.float32) / 255
+        wide = np.asarray(mb.filter(ImageFilter.GaussianBlur(max(4, sw/90))), dtype=np.float32) / 255
+        shade = np.clip(0.42 * cs + 0.12 * wide, 0, 0.45)[..., None]
+        warm = np.array([0.80, 0.72, 0.64], dtype=np.float32)          # multiply-like, warm on wood
+        out = out * (1 - shade + shade * warm)
+        m = (np.asarray(mask, dtype=np.float32) / 255)[..., None]
+        out = out * (1 - m) + lit * m
+        pages_m = ImageChops.lighter(pages_m, mask)
+        ring = mask.filter(ImageFilter.MaxFilter(15)); ring = ImageChops.subtract(ring, mb)
         g = ImageChops.multiply(ring, paper).point(lambda v: 255 if v > 128 else 0).histogram()[255]
-        ghosts.append(round(g/max(1, mask.point(lambda v: 255 if v > 128 else 0).histogram()[255]), 4))
+        ghosts.append(round(g / max(1, mb.histogram()[255]), 4))
+    out = Image.fromarray(np.clip(out, 0, 255).astype("uint8"))
     if occ is not None:   # hand/pencil on top of the page + its soft shadow on the page
         sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.008)))
         sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(sw/120)), pages_m).point(lambda v: 255-int(v*0.28))
         out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
         out.paste(scene, (0, 0), occ.filter(ImageFilter.GaussianBlur(1.0)))
     noise = Image.effect_noise((sw, sh), 10).convert("RGB")
-    out = Image.blend(out, ImageChops.overlay(out, noise), 0.10)
-    r, g, b = out.split(); out = Image.merge("RGB", (r.point(lambda v: min(255, v+3)), g, b.point(lambda v: max(0, v-3))))
+    out = Image.blend(out, ImageChops.overlay(out, noise), 0.06)
     composite.ghosts = ghosts
     return out
 

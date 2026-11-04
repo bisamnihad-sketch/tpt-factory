@@ -141,7 +141,7 @@ def draw_title(c, box, lines, S, fill, align="center", start=320):
     c.paste(Image.new("RGB", T.size, fill), (int(x0), ty), T)
     return ty + T.height
 
-def badge(c, cx, cy, text, S, maxw, size=70, anchor="center"):
+def badge(c, cx, cy, text, S, maxw, size=70, anchor="center", behind=None):
     d = ImageDraw.Draw(c); style = S.s.get("badge", "pill")
     s = size
     while s > 18 and S.bf(s).getlength(text) > maxw - 110: s -= 2
@@ -150,7 +150,9 @@ def badge(c, cx, cy, text, S, maxw, size=70, anchor="center"):
     x0 = cx - pw / 2 if anchor == "center" else cx
     y0 = cy - ph / 2
     if style == "none":
-        d.text((x0 + 50 - bb[0], y0 + 23 - bb[1]), text, font=f, fill=S.title_on_bg if anchor != "center" else S.accent); return y0 + ph
+        bk = behind or S.bg
+        col = S.accent if contrast(S.accent, bk) >= 3 else on(bk, S.ink, (255, 255, 255))
+        d.text(((x0 + 50 if anchor == "center" else x0) - bb[0], y0 + 23 - bb[1]), text, font=f, fill=col); return y0 + ph
     if style == "pill": d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], ph // 2, fill=S.accent)
     elif style == "box": d.rectangle([x0, y0, x0 + pw, y0 + ph], fill=S.accent)
     else:  # ribbon
@@ -198,12 +200,30 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     bw, bh = bx1 - bx0, by1 - by0
     h = bh; w = h * asp
     if w > bw: w = bw; h = w / asp
+    uw, uh = u[1][0] - u[0][0], u[2][1] - u[1][1]
+    k = w / uw
+    kmin = max(pw / scene.width, ph / scene.height)   # below this the scene can't cover the panel
     x0, y0 = bx0 + (bw - w) / 2, by0 + (bh - h) / 2
+    # keep the panel's window inside the scene (no empty fill at the edges)
+    sx0 = u[0][0] - x0 / k; sy0 = u[0][1] - y0 / k
+    if k >= kmin:
+        sx0 = min(max(sx0, 0), scene.width - pw / k); sy0 = min(max(sy0, 0), scene.height - ph / k)
+    x0 = (u[0][0] - sx0) * k; y0 = (u[0][1] - sy0) * k
     dst = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
     cf = MC.coeffs(dst, u)
     # the scene is scaled (not cropped) around the sheets; keep the margins photographic
     fill = scene.resize((1, 1)).getpixel((0, 0))
     im = scene.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)
+    if k < kmin:  # sheets need the room: fill the uncovered edges with a soft blurred copy of the desk
+        valid = Image.new("L", scene.size, 255).transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BILINEAR, fillcolor=0)
+        # same view, zoomed until it covers the panel (centred on the sheets), then blurred
+        cx, cy = x0 + w / 2, y0 + h / 2; ucx, ucy = (u[0][0] + u[1][0]) / 2, (u[0][1] + u[2][1]) / 2
+        z = kmin * 1.02
+        sx = min(max(ucx - cx / z, 0), scene.width - pw / z); sy = min(max(ucy - cy / z, 0), scene.height - ph / z)
+        bgim = scene.crop((int(sx), int(sy), int(sx + pw / z), int(sy + ph / z))).resize((int(pw), int(ph)), Image.BILINEAR)
+        bgim = bgim.filter(ImageFilter.GaussianBlur(10))
+        bgim = Image.blend(bgim, Image.new("RGB", bgim.size, (0, 0, 0)), 0.12)
+        im = Image.composite(im, bgim, valid.filter(ImageFilter.GaussianBlur(3)))
     sx = w / (u[1][0] - u[0][0]); sy = h / (u[2][1] - u[1][1])
     q2 = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q] for q in quads]
     occ = None
@@ -250,7 +270,7 @@ def t_band_top(asset, base, S, H, right):
     lines = _title_lines(asset, S); HB = 480 if len(lines) > 1 else 410
     c = Image.new("RGB", (W, H), S.primary)
     ty = draw_title(c, (70, 34, W - 70, HB - 150), lines, S, S.title_on_primary)
-    badge(c, W / 2, (ty + HB) / 2 + 4, S.case(asset["sub"]), S, W - 200)
+    badge(c, W / 2, (ty + HB) / 2 + 4, S.case(asset["sub"]), S, W - 200, behind=S.primary)
     c.paste(photo(asset, base, W, H - FH - HB, S=S), (0, HB))
     ImageDraw.Draw(c).rectangle([0, HB - 3, W, HB + 3], fill=S.accent)
     footer(c, H - FH, FH, S, right); return c
@@ -262,16 +282,16 @@ def t_band_bottom(asset, base, S, H, right):
     c.paste(photo(asset, base, W, ph, S=S), (0, 0))
     ImageDraw.Draw(c).rectangle([0, ph - 3, W, ph + 3], fill=S.accent)
     ty = draw_title(c, (70, ph + 40, W - 70, ph + HB - 150), lines, S, S.title_on_primary)
-    badge(c, W / 2, (ty + ph + HB) / 2 + 2, S.case(asset["sub"]), S, W - 200)
+    badge(c, W / 2, (ty + ph + HB) / 2 + 2, S.case(asset["sub"]), S, W - 200, behind=S.primary)
     footer(c, H - FH, FH, S, right); return c
 
 def t_split_side(asset, base, S, H, right):
-    lines = [w for l in _title_lines(asset, S) for w in l.split(" ")] if len(asset["title"]) > 14 else _title_lines(asset, S)
-    PW = int(W * 0.40); c = Image.new("RGB", (W, H), S.primary)
+    lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
+    PW = int(W * (0.30 if len(asset["pages"]) > 1 else 0.40)); c = Image.new("RGB", (W, H), S.primary)
     c.paste(photo(asset, base, W - PW, H - FH, S=S, pad=0.045), (PW, 0))
     ImageDraw.Draw(c).rectangle([PW - 3, 0, PW + 3, H - FH], fill=S.accent)
     top = int((H - FH) * 0.08)
-    ty = draw_title(c, (60, top, PW - 50, int((H - FH) * 0.62)), lines, S, S.title_on_primary, align="left")
+    ty = draw_title(c, (60, top, PW - 50, int((H - FH) * 0.66)), lines, S, S.title_on_primary, align="left", start=420)
     # badge: stacked words fit the panel; wrap the subtitle into up to 3 short lines
     words = S.case(asset["sub"]).split(); rows, cur = [], ""
     fB = S.bf(50)
@@ -282,7 +302,7 @@ def t_split_side(asset, base, S, H, right):
     rows.append(cur)
     y = ty + 70
     for r in rows[:3]:
-        y = badge(c, 60, y + 40, r, S, PW - 110, size=50, anchor="left") + 14
+        y = badge(c, 60, y + 40, r, S, PW - 110, size=50, anchor="left", behind=S.primary) + 14
     footer(c, H - FH, FH, S, right); return c
 
 def t_full_photo_overlay(asset, base, S, H, right):

@@ -192,6 +192,7 @@ confirm the answers are correct and in the right place. If wrong, fix `content.j
 ## 7. Marketing (stage 07) - CORAL style (default)
 
 Set = 5 square assets, 1600x1600 (+ `-820` previews) and `cover-page.png` (portrait 1632x2112, PDF page 1 AND delivered as the portrait cover).
+STORE SIGNATURE (owner 2026-11-04): if the store's brand file has a `"signature"` block (set by the owner in Admin -> Branding), `marketing_coral` renders that store's own layout template (band-top / band-bottom / split-side / full-photo-overlay / frame-border / minimal-clean), palette, title + badge fonts, badge and footer style automatically - write the same marketing-coral.json spec (title `A|B`, sub, scene, pages, hand) and never hand-pick colours or layouts. Never copy another seller's logo, text or artwork. mqa grades signature sets against that store's palette/footer/frame. Oak & Wonder Studio never uses a signature: it stays coral.
 Colours/fonts: Oak & Wonder Studio = coral values below; any other store = its brand file's `header_color`, `strip_color` (pill), `strip_text_color`, `ink_color` (footer/frame) and `heading_font` (marketing_coral.py does this from $OAK_BRAND automatically):
 
 | asset | title (header) | subtitle (pill) | photo |

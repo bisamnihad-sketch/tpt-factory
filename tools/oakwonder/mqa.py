@@ -47,6 +47,22 @@ def coral_style_checks(im, hb, fh=120):
     R.append(("footer white left / charcoal right", _near(L, (255, 255, 255), 6) and _near(Rr, CHAR, 10), f"left {L}, right {Rr}"))
     R.append(("thin charcoal frame", all(_near(im.getpixel(p), CHAR, 25) for p in ((2, H // 2), (W - 3, H // 2), (W // 2, 2), (W // 2, H - 3))), ""))
     return R
+def _hx(h):
+    h = (h or "#000000").lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
+def signature_checks(im, sig, fh=120):
+    """Pixel checks for a store signature template (palette + footer + frame aware)."""
+    im = im.convert("RGB"); W, H = im.size; R = []; c = {**{"primary": "#2E5E8C", "footer_bg": "#1F1F1F", "background": "#FFF8EE", "ink": "#1F1F1F"}, **(sig.get("colors") or {})}
+    small = im.resize((200, 200)); P = _hx(c["primary"])
+    share = sum(1 for px in small.getdata() if _near(px, P, 22)) / 40000
+    R.append(("store main colour %s present" % c["primary"], share >= 0.03 or sig.get("template") == "minimal-clean", f"{share:.1%} of pixels"))
+    y = H - fh // 2; L = im.getpixel((14, y)); Rr = im.getpixel((W - 14, y)); fs = sig.get("footer", "split")
+    want = {"split": ((255, 255, 255), _hx(c["footer_bg"])), "solid": (_hx(c["footer_bg"]),) * 2, "minimal": (_hx(c["background"]),) * 2}[fs]
+    R.append(("footer (%s)" % fs, _near(L, want[0], 12) and _near(Rr, want[1], 12), f"left {L}, right {Rr}"))
+    if sig.get("frame", True):
+        R.append(("thin frame", all(_near(im.getpixel(p), _hx(c["ink"]), 25) for p in ((2, H // 2), (W - 3, H // 2), (W // 2, 2), (W // 2, H - 3))), ""))
+    return R
+LOOK_FOR_SIG = "store signature '%s' template: title + subtitle badge readable and spelled right in the store's colours/fonts; NO text on the photo outside the title area/footer; each real page flat and readable; footer shows the store name '%%s'; no other seller's logo, text or artwork"
 GHOST_MAX = 0.025     # share of the page area; a visible second-sheet edge measures >= 3%, edge antialiasing ~1-2%
 LOOK_FOR = "title band + yellow strip readable and spelled right; each page flat and inside its sheet (no second sheet edge); no prop covers words on the page; colored art fully colored; bottom bar '%s'"
 
@@ -86,10 +102,11 @@ def run(build_dir: Path) -> dict:
         try: prev = {a["asset"]: a for a in json.loads(p.read_text())["assets"]}
         except Exception: prev = {}
     texts_all = [content.get("title", ""), listing_title(md)] + [x for t in spec.get("thumbs", []) for x in (t.get("title"), t.get("strip"))] + [spec.get("cover", {}).get("title"), spec.get("cover", {}).get("strip")]
-    if any((v or {}).get("style") == "coral" for v in pq.values()):
+    if any((v or {}).get("style") in ("coral", "signature") for v in pq.values()):
         texts_all = [content.get("title", ""), listing_title(md)] + [x for v in pq.values() for x in (v.get("title"), v.get("strip"))]
     rule = title_rule(content, texts_all)
-    out = []; coral = any((v or {}).get("style") == "coral" for v in pq.values())
+    out = []; sigm = any((v or {}).get("style") == "signature" for v in pq.values())
+    coral = sigm or any((v or {}).get("style") == "coral" for v in pq.values())
     for f, size in (CORAL_ASSETS if coral else ASSETS).items():
         key = f[:-4]; R = []; ok = lambda name, c, d="": R.append({"check": name, "ok": bool(c), "detail": d})
         fp = m / f; exists = fp.is_file(); ok("file present", exists, "" if exists else f"marketing/{f} missing")
@@ -97,7 +114,9 @@ def run(build_dir: Path) -> dict:
         if exists:
             im = Image.open(fp); ok("size", im.size == size and fp.stat().st_size < 4_000_000, f"{im.size}, {fp.stat().st_size // 1024} KB")
             lo, hi = im.convert("L").getextrema(); ok("not blank", hi - lo > 60, f"brightness range {lo}-{hi}")
-            if coral:
+            if sigm:
+                for n_, c_, d_ in signature_checks(im, SIG or {"template": q.get("template")}): ok(n_, c_, d_)
+            elif coral:
                 for n_, c_, d_ in coral_style_checks(im, int(pq.get(key, {}).get("header_h", 410))): ok(n_, c_, d_)
         ok("title band text", bool((q.get("title") or "").strip()), q.get("title", "") or "no title text recorded (rebuild with tools/ow marketing)")
         ok("strip text", bool((q.get("strip") or "").strip()), q.get("strip", "") or "no strip text recorded")
@@ -114,7 +133,7 @@ def run(build_dir: Path) -> dict:
         ok("title matches contents (hard rule)", not rule, " | ".join(rule))
         v = (prev.get(key) or {}).get("vision")
         if v and v.get("sha") != h: v = None
-        e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": (LOOK_FOR_CORAL if coral else LOOK_FOR) % STUDIO_LABEL, "style": "coral" if coral else "teal", "vision": v}
+        e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": ((LOOK_FOR_SIG % q.get("template", "")) if sigm else (LOOK_FOR_CORAL if coral else LOOK_FOR)) % STUDIO_LABEL, "style": "signature" if sigm else ("coral" if coral else "teal"), "vision": v}
         e["ok"] = e["auto_ok"] and bool(v) and v["verdict"] == "pass"; out.append(e)
     rep = {"slug": content.get("slug"), "checked_at": now(), "title_rule": rule, "assets": out}
     _status(rep); _write(b, rep); return rep

@@ -170,7 +170,9 @@
     "min_px": 750,
     "max_mb": 4,
     "default_canvas_px": 1200,
-    "_tpt_fact": "TPT recommends at least 750 x 750 px, under 4 MB, up to 4 thumbnails per product."
+    "_tpt_fact": "TPT recommends at least 750 x 750 px, under 4 MB, up to 4 thumbnails per product.",
+    "hand": true,
+    "_hand": "Child's hand holding a pencil/crayon is ON by default for every brand; only an admin may switch it off (signature.hand=false + hand_off_by=admin)."
   },
   "oak_wonder": {
     "_readme": "Values used by tools/oakwonder (HERMES_PLAYBOOK.md). Where these conflict with older keys above, these win.",

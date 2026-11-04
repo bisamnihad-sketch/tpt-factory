@@ -86,7 +86,6 @@ ABSTRACT visual system only (never transcribe text, logos or characters). Reply 
  "badge": "pill|box|ribbon|none",
  "footer": "split|solid|minimal",
  "frame": true|false,
- "hand_in_photo": true|false,
  "template": "band-top|band-bottom|split-side|full-photo-overlay|frame-border|minimal-clean",
  "colors_mentioned": ["#RRGGBB", ...],
  "mood": "3-6 words"}
@@ -162,7 +161,7 @@ def analyze(paths, prefs="", use_gemini=True):
            "title_weight": 700,
            "badge": g.get("badge") if g.get("badge") in ("pill", "box", "ribbon", "none") else "pill",
            "footer": g.get("footer") if g.get("footer") in ("split", "solid", "minimal") else "split",
-           "frame": bool(g.get("frame", lk.get("frame", True))), "hand": bool(g.get("hand_in_photo", True)),
+           "frame": bool(g.get("frame", lk.get("frame", True))), "hand": True,  # always on: only an admin may switch the hand off explicitly (Nov 2026)
            "prefs": (prefs or "")[:400], "source": "analyzed", "notes": (g.get("mood") or "")[:120]}
     if cat in ("script", "handwritten") and sig["title_case"] == "upper": sig["title_case"] = "title"
     return {"signature": sig, "gemini": stats, "pixel_look": lk, "font_category": cat}

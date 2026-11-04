@@ -164,6 +164,13 @@ def clean_signature(raw) -> dict:
     for k in ("frame", "hand"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
+    # the child's hand is ON unless an admin explicitly switched it off (bool False)
+    # and only an explicit admin switch-off sticks: a False from the analyzer (or any
+    # other source) is reset to True.
+    if raw.get("hand") is False and raw.get("hand_off_by") == "admin":
+        out["hand"] = False; out["hand_off_by"] = "admin"
+    else:
+        out["hand"] = True
     for k, n in (("prefs", 400), ("source", 40), ("notes", 600)):
         if isinstance(raw.get(k), str) and raw[k].strip():
             out[k] = raw[k].strip()[:n]

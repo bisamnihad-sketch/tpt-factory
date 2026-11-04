@@ -754,6 +754,12 @@ def style_save(u, d, actor, ip):
     if not sig:
         return 400, {"error": "pick a layout template first"}
     sig["source"] = sig.get("source") or "admin"
+    # the hand is on by default; an admin unticking it here is the only way to turn it off
+    raw_sig = (d or {}).get("signature") or {}
+    if raw_sig.get("hand") is False:
+        sig["hand"] = False; sig["hand_off_by"] = "admin"
+    else:
+        sig["hand"] = True; sig.pop("hand_off_by", None)
     prof = brand_get(u); prof["signature"] = sig
     saved = brand_save(u, prof)
     SA.audit("brand_signature_saved", actor["id"], u["email"], "%s %s %s" % (

@@ -138,8 +138,6 @@
       firstLoad = false;
     }
 
-    OW.data.fillTermList(rows);
-
     paintTopMeta();
     renderTerms();
     if (OW.orders && typeof OW.orders.onTerms === "function") OW.orders.onTerms(rows);

@@ -277,6 +277,17 @@ select.field {
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
   background-position: right 12px center, right 8px center; background-size: 4px 4px, 4px 4px; background-repeat: no-repeat;
 }
+/* the term is chosen in Discover, so it shows as a value, not an input */
+.picked {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 34px; padding: 7px 8px 7px 11px;
+  border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface-2);
+}
+.picked-term {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 13px/1.3 var(--mono); color: var(--ink);
+}
+.picked-term.none { font-family: var(--font); font-weight: 400; color: var(--ink-4); }
 .field-narrow { width: 92px; }
 .field-sm { height: 28px; font-size: 12px; }
 .field-xs { height: 26px; font-size: 11.5px; width: 68px; }

@@ -50,10 +50,16 @@
     const o = cur();
     const ok = Boolean(o.term && o.grades.length && o.pages > 0);
 
+    // the term itself is picked in Discover; this row only displays it
+    const termEl = $("#otermv");
+    termEl.textContent = o.term || "No term chosen yet";
+    termEl.classList.toggle("none", !o.term);
+    $("#otodisc").textContent = o.term ? "Change term →" : "Choose in Discover →";
+
     const preview = $("#otext");
     preview.textContent = ok
       ? orderText(o.term, o.grades, o.pages) + (o.notes ? " · notes: " + o.notes : "")
-      : "Pick a term, at least one grade and a page count.";
+      : (o.term ? "Choose at least one grade and a page count." : "Pick a term in Discover, then grades and pages.");
     preview.classList.toggle("empty", !ok);
 
     const hit = hitFor(o.term);
@@ -89,7 +95,8 @@
 
   async function submitForm() {
     const o = cur();
-    if (!o.term || !o.grades.length || !o.pages) return;
+    if (!o.term) return toast("Choose a term in Discover first", "warn");
+    if (!o.grades.length || !o.pages) return toast("Pick at least one grade and a page count", "warn");
     const hit = hitFor(o.term);
     if (hit && hit.verdict === "NO-GO") {
       const go = await OW.confirm({
@@ -441,15 +448,10 @@
     document.addEventListener("ow:panel", e => {
       if (e.detail !== "orders") return;
       if (!orders().some(o => o.status === "Building (Hermes)")) loadQueue().catch(() => {});
-      // the picker must not depend on the Terms panel having been opened first
-      if (OW.data) OW.data.loadTerms().then(d => OW.data.fillTermList(d.rows || [])).catch(() => {});
     });
 
     renderForm();
     return (async () => {
-      // init() runs when the panel first opens, which is after its ow:panel event,
-      // so the picker is filled here as well as on later opens.
-      if (OW.data) OW.data.loadTerms().then(d => OW.data.fillTermList(d.rows || [])).catch(() => {});
       await ensureWebhook();
       await loadQueue();
     })();
@@ -460,7 +462,7 @@
     load: loadQueue,
     refresh: renderOrders,
     setTerm,
-    onTerms: rows => { OW.data.fillTermList(rows); renderForm(); },
+    onTerms: () => renderForm(),
     ensureWebhook,
     orderText,
   };

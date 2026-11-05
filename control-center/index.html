@@ -220,14 +220,13 @@
         <div class="card form-card">
           <div class="form-grid">
             <div class="field-wrap span2">
-              <label class="label" for="oterm">Term</label>
-              <input id="oterm" class="field" list="tlist" placeholder="Pick a term or type your own" autocomplete="off">
-              <datalist id="tlist"></datalist>
-              <div class="inline">
-                <p class="hint" id="owarn"></p>
-                <span class="spacer"></span>
-                <button type="button" class="btn btn-ghost btn-sm" id="otodisc">Not sure? Compare in Discover →</button>
+              <span class="label" id="oterm-l">Term <span class="opt">chosen in Discover</span></span>
+              <div class="picked">
+                <input id="oterm" type="hidden">
+                <span class="picked-term none" id="otermv">No term chosen yet</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="otodisc">Choose in Discover →</button>
               </div>
+              <p class="hint" id="owarn"></p>
             </div>
             <div class="field-wrap">
               <label class="label" for="opages">Activity pages</label>

@@ -191,16 +191,7 @@
     }).catch(e => { termsCache.promise = null; throw e; });
     return termsCache.promise;
   }
-  // One writer for the order form's autocomplete list, so it does not depend on
-  // which panel happened to load first.
-  function fillTermList(rows) {
-    const dl = document.getElementById("tlist");
-    if (!dl) return;
-    const list = (rows || []).filter(r => r && !r.blocked);
-    dl.innerHTML = list.map(r => `<option value="${esc(r.term)}"></option>`).join("");
-    termsCache.list = list.length;
-  }
-  const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; }, fillTermList };
+  const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; } };
 
   /* ------------------------------------------------------------ panels */
   const TABS = ["discover", "terms", "orders", "products"];

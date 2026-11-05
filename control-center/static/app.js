@@ -194,6 +194,8 @@
     if (tab) tab.hidden = me.role !== "owner";
     const stab = $("#tabsettings");
     if (stab) stab.hidden = me.role !== "owner";
+    const pull = $("#tspull");                 // owner-only research tools
+    if (pull) pull.hidden = me.role !== "owner";
 
     const acct = $("#acct");
     if (acct) acct.hidden = false;
@@ -230,6 +232,9 @@
         await api("/api/auth/password", "POST", { current: cur, new: a });
         toast("Password saved.", "ok");
         if (OW.me) OW.me.must_change_password = false;
+        // every request made before this point was refused with 403, so the
+        // panels are still empty: boot again now that the account is unlocked
+        if (forced) setTimeout(() => location.reload(), 500);
       } catch (e) {
         toast(e.message, "error");
         if (forced) return changePassword(true);

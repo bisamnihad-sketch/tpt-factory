@@ -272,7 +272,7 @@
     clearTimeout(pollTimer);
     const building = orders().filter(o => ACTIVE.includes(o.status));
     if (!building.length) return;
-    pollTimer = setTimeout(pollHermes, building.some(o => !o.hermes_progress) ? 400 : 5000);
+    pollTimer = setTimeout(pollHermes, building.some(o => !o.hermes_progress) ? 2000 : 5000);
   }
 
   /* ------------------------------------------------------------ actions */

@@ -368,6 +368,7 @@
   }
 
   async function openExplore(keyword, opts = {}) {
+    if (OW.me && OW.me.role !== "owner") { OW.toast("Explore is owner-only.", "warn"); return; }
     const kw = String(keyword || "").trim().toLowerCase();
     if (!kw) return;
     if (opts.fresh === true) EX.trail = [kw];

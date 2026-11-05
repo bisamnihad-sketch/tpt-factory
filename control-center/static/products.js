@@ -288,7 +288,8 @@
     }
 
     const closeBtn = $("#pdet-close") || $("#pdetx");
-    if (closeBtn) { closeBtn.addEventListener("click", closeDetail); closeBtn.focus(); }
+    if (closeBtn) { closeBtn.focus(); }
+    $$("#pdet-close, #pdetx").forEach(b => b.addEventListener("click", closeDetail));
     $$("[data-lbm]", body).forEach(b => b.addEventListener("click", () => lightbox(mkList, Math.max(0, mkList.findIndex(m => m.cap === b.dataset.lbm)))));
     $$("[data-lbp]", body).forEach(b => b.addEventListener("click", () => lightbox(pg, +b.dataset.lbp)));
   }

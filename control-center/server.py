@@ -1052,7 +1052,15 @@ def hermes_start(o, user=None):
     for k in ("hermes_result", "hermes_finished"): o.pop(k, None)
     return {"ok": True, "pid": pr.pid, "command": args}
 def hermes_check(o, user=None):
-    if not o.get("hermes_pid"): return {"state": "none"}
+    if not o.get("hermes_pid"):
+        # A build that lost its pid (dashboard restart, dropped queue row) can
+        # never resolve; say so instead of leaving the UI polling "none" forever.
+        if o.get("status") == "Building (Hermes)":
+            o["status"] = "Hermes failed"
+            o["hermes_result"] = {"reason": "no build process was recorded for this order (the dashboard "
+                                            "restarted while it was building); queue it again"}
+            return {"state": "Hermes failed", "alive": False, "pid": None, "result": o["hermes_result"]}
+        return {"state": "none"}
     od = os.path.join(WS.project_root(user), "orders") if user else orders_dir(); oid = o["id"]; done = os.path.join(od, oid + ".done.json"); fail = os.path.join(od, oid + ".failed.json")
     alive = pid_alive(o["hermes_pid"]); now = datetime.now().astimezone().isoformat(timespec="seconds")
     if os.path.exists(fail) or os.path.exists(done):
@@ -1771,13 +1779,13 @@ class H(BaseHTTPRequestHandler):
             if m:
                 code, out = product_post(user, m.group(1), m.group(2), d); return self.send(code, out)
             if p in ("/api/explore", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
-                if not is_local(self): return self.send(403, {"error": "localhost only"})
+                if not is_local(self): return self.send(403, {"error": "owner only"})
                 if p == "/api/explore": code, out = explore(d.get("keyword"), bool(d.get("refresh")))
                 elif p == "/api/explore/forget": code, out = explore_forget(d.get("keyword"))
                 else: code, out = mine_set(d.get("term"), d.get("from"), p.endswith("/promote"))
                 return self.send(code, out)
             if p == "/api/terms/topsearches/pull":
-                if not is_local(self): return self.send(403, {"error": "localhost only"})
+                if not is_local(self): return self.send(403, {"error": "owner only"})
                 code, out = top_pull_popular(); return self.send(code, out)
             m = re.match(r"^/api/terms/queue/(start|pause|resume|stop|interval)$", p)
             if m: code, out = queue_cmd(m.group(1), d); return self.send(code, out)

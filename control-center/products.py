@@ -66,11 +66,11 @@ def pdf_pages(p):
 
 def parse_listing_md(t):
     out = {}
-    m = re.search(r"\*\*Title[^*]*\*\*\s*:?\s*(.+)", t)
+    m = re.search(r"\*\*(?:SEO\s+)?Title[^*]*\*\*\s*:?\s*(.+)", t, re.I)
     if m:
         v = m.group(1).strip()
         if not v or v.startswith("**"):
-            m2 = re.search(r"\*\*Title[^*]*\*\*\s*\n+\s*(.+)", t); v = m2.group(1).strip() if m2 else ""
+            m2 = re.search(r"\*\*(?:SEO\s+)?Title[^*]*\*\*\s*\n+\s*(.+)", t, re.I); v = m2.group(1).strip() if m2 else ""
         out["title"] = v.strip("* ")
     m = re.search(r"\*\*Price[^*]*\*\*\s*:?\s*\$?\s*([\d.]+)", t)
     if m: out["price"] = float(m.group(1))
@@ -79,7 +79,11 @@ def parse_listing_md(t):
     m = re.search(r"(?:^##+\s*(?:Tags|Keywords)|\*\*(?:Tags|Keywords)[^*]*\*\*)\s*:?\s*\n?(.*?)(?=\n##+\s|\n\*\*|\Z)", t, re.S | re.M | re.I)
     if m: out["tags"] = [x.strip(" -*") for x in re.split(r"[,\n]", m.group(1)) if x.strip(" -*")]
     m = re.search(r"\*\*Grade[^*]*\*\*\s*:?\s*(.+)", t)
-    if m: out["grade_levels"] = [x.strip() for x in re.split(r"[,/]", m.group(1)) if x.strip()]
+    if m:
+        out["grades"] = [x.strip() for x in re.split(r"[,/]", m.group(1)) if x.strip()]
+        out["grade_levels"] = out["grades"]
+    m = re.search(r"\*\*Subjects?[^*]*\*\*\s*:?\s*(.+)", t)
+    if m: out["subjects"] = [x.strip() for x in re.split(r",", m.group(1)) if x.strip()]
     return out
 
 def _pick(files, *pats):

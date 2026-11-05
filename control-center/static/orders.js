@@ -408,6 +408,7 @@
       OW.copy($("#otext").textContent);
     });
     $("#ocancel").addEventListener("click", () => { resetForm(); toast("Edit cancelled", "info"); });
+    $("#otodisc").addEventListener("click", () => OW.showPanel("discover"));
 
     $("#qb").addEventListener("click", e => {
       const btn = e.target.closest("button");
@@ -438,13 +439,17 @@
     });
 
     document.addEventListener("ow:panel", e => {
-      if (e.detail === "orders" && !orders().some(o => o.status === "Building (Hermes)")) {
-        loadQueue().catch(() => {});
-      }
+      if (e.detail !== "orders") return;
+      if (!orders().some(o => o.status === "Building (Hermes)")) loadQueue().catch(() => {});
+      // the picker must not depend on the Terms panel having been opened first
+      if (OW.data) OW.data.loadTerms().then(d => OW.data.fillTermList(d.rows || [])).catch(() => {});
     });
 
     renderForm();
     return (async () => {
+      // init() runs when the panel first opens, which is after its ow:panel event,
+      // so the picker is filled here as well as on later opens.
+      if (OW.data) OW.data.loadTerms().then(d => OW.data.fillTermList(d.rows || [])).catch(() => {});
       await ensureWebhook();
       await loadQueue();
     })();
@@ -455,7 +460,7 @@
     load: loadQueue,
     refresh: renderOrders,
     setTerm,
-    onTerms: () => renderForm(),
+    onTerms: rows => { OW.data.fillTermList(rows); renderForm(); },
     ensureWebhook,
     orderText,
   };

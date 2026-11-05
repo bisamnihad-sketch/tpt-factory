@@ -138,7 +138,7 @@
       firstLoad = false;
     }
 
-    $("#tlist").innerHTML = rows.filter(r => !r.blocked).map(r => `<option value="${esc(r.term)}"></option>`).join("");
+    OW.data.fillTermList(rows);
 
     paintTopMeta();
     renderTerms();

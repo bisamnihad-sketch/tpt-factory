@@ -167,7 +167,7 @@
       + '<div class="cell c-conf d-conf' + (conf != null && conf < 50 ? " low" : "") + '" data-label="Confidence" title="' + esc(confTip(r)) + '">' + (conf == null ? "—" : conf + "%") + "</div>"
       + '<div class="cell c-sales d-sales" data-label="Sales (est)">' + salesCell(r) + "</div>"
       + '<div class="cell c-act d-act">'
-      + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '"') + ">Add to Queue</button>"
+      + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">Add to Queue</button>"
       + '<button type="button" class="btn btn-sm" data-s="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Use as an exact-phrase seed for TPT suggestions">Use as Seed</button>'
       + "</div></div>";
   }
@@ -306,7 +306,7 @@
     $("#discRows").addEventListener("click", e => {
       const q = e.target.closest("[data-q]");
       if (q) {
-        if (OW.orders && typeof OW.orders.setTerm === "function") OW.orders.setTerm(q.dataset.q);
+        if (OW.orders && typeof OW.orders.setTerm === "function") OW.orders.setTerm(q.dataset.q, q.dataset.g);
         OW.showPanel("orders");
         return;
       }

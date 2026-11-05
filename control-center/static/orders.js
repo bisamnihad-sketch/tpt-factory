@@ -71,9 +71,10 @@
     $("#ocancel").hidden = !editId;
   }
 
-  function setTerm(term) {
+  function setTerm(term, grade) {
     editId = null;
     $("#oterm").value = term || "";
+    if (grade && GRADES.includes(grade)) selected = { [grade]: true };
     renderForm();
   }
 

@@ -10,53 +10,74 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
+/* Same tokens as the console: deep slate ground, one amber accent. */
 :root{
-  --bg:#f6f1e7; --panel:#fbf6ec; --panel-2:#fff; --line:#ddd2c0; --line-2:#cfc2ac;
-  --ink:#2a2622; --mut:#574f47; --dim:#8a7f70; --accent:#c45c38; --accent-d:#a34a2c;
-  --danger:#b42318; --danger-bg:#fdecec;
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --sans:Charter,Georgia,"Iowan Old Style",serif;
+  color-scheme:dark;
+  --ground:#070b12; --surface:#0d1420; --surface-2:#111a28; --surface-3:#16212f;
+  --line:#1d2938; --line-2:#27364a;
+  --ink:#e8eef7; --ink-2:#a9b8ca; --ink-3:#7386a0; --ink-4:#5a6b82;
+  --accent:#f2a93b; --accent-2:#ffc266; --accent-ink:#1a1206;
+  --accent-soft:rgba(242,169,59,.13); --accent-line:rgba(242,169,59,.34);
+  --danger:#f4766b; --danger-soft:rgba(244,118,107,.13); --danger-line:rgba(244,118,107,.32);
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 }
 html[data-theme="light"]{
-  --bg:#f6f1e7; --panel:#fbf6ec; --panel-2:#fff; --line:#ddd2c0; --line-2:#cfc2ac;
-  --ink:#2a2622; --mut:#574f47; --dim:#8a7f70;
+  color-scheme:light;
+  --ground:#f4f6f9; --surface:#fff; --surface-2:#f7f9fc; --surface-3:#eef2f7;
+  --line:#e2e8f0; --line-2:#d3dbe6;
+  --ink:#0f172a; --ink-2:#445267; --ink-3:#64748b; --ink-4:#8494a8;
+  --accent:#b4751a; --accent-2:#8f5c12; --accent-ink:#fffaf0;
+  --accent-soft:rgba(180,117,26,.1); --accent-line:rgba(180,117,26,.3);
+  --danger:#b3261e; --danger-soft:rgba(179,38,30,.09); --danger-line:rgba(179,38,30,.26);
 }
 *{box-sizing:border-box}
 html,body{height:100%}
 body{
-  margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans);
-  display:grid; place-items:center; padding:24px;
-  background-image:none;
+  margin:0; display:grid; place-items:center; padding:24px;
+  background:var(--ground); color:var(--ink);
+  font:400 14px/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased;
 }
 .card{
-  width:100%; max-width:396px; background:var(--panel); border:1px solid var(--line);
-  border-radius:16px; padding:30px 28px 24px; box-shadow:0 24px 60px rgba(2,6,23,.45);
+  width:100%; max-width:392px; padding:28px 26px 22px;
+  background:var(--surface); border:1px solid var(--line); border-radius:16px;
+  box-shadow:0 24px 70px rgba(2,6,16,.6);
 }
-.brand{display:flex; align-items:center; gap:10px; margin-bottom:22px}
-.dot{width:30px;height:30px;border-radius:9px;background:linear-gradient(140deg,#14878C,#0d5c60);
-  display:grid;place-items:center;color:#fff;font:700 13px/1 var(--mono)}
-.brand b{font-size:14.5px; letter-spacing:.02em}
-.brand span{display:block; font-size:11px; color:var(--dim); font-family:var(--mono);
-  letter-spacing:.08em; text-transform:uppercase; margin-top:2px}
-h1{font-size:21px; margin:0 0 4px; letter-spacing:-.01em}
-p.sub{margin:0 0 20px; color:var(--mut); font-size:13px}
-label{display:block; font-size:11px; font-family:var(--mono); text-transform:uppercase;
-  letter-spacing:.09em; color:var(--dim); margin:0 0 6px}
+.brand{display:flex; align-items:center; gap:11px; margin-bottom:24px; padding-bottom:18px; border-bottom:1px solid var(--line)}
+.dot{
+  width:38px;height:38px;border-radius:11px;display:grid;place-items:center;
+  background:linear-gradient(150deg,var(--accent),var(--accent-2)); color:var(--accent-ink);
+  font:700 13px/1 var(--mono);
+}
+.brand b{font-size:13.5px; font-weight:650; letter-spacing:-.01em}
+.brand span{display:block; margin-top:2px; font:500 10.5px/1.4 var(--mono);
+  letter-spacing:.08em; text-transform:uppercase; color:var(--ink-4)}
+h1{font-size:20px; margin:0 0 5px; letter-spacing:-.02em; font-weight:600}
+p.sub{margin:0 0 20px; color:var(--ink-3); font-size:13px}
+label{display:block; margin:0 0 6px; font:600 10px/1 var(--mono);
+  letter-spacing:.1em; text-transform:uppercase; color:var(--ink-4)}
 input{
-  width:100%; min-height:44px; padding:11px 12px; border-radius:9px; border:1px solid var(--line-2);
-  background:var(--panel-2); color:var(--ink); font:14px/1.3 var(--sans); margin-bottom:14px;
+  width:100%; min-height:42px; padding:10px 12px; margin-bottom:14px;
+  border-radius:8px; border:1px solid var(--line-3); background:var(--surface-3); color:var(--ink);
+  font:400 14px/1.3 var(--sans);
+  transition:border-color .14s ease, box-shadow .14s ease;
 }
-input:focus{outline:2px solid transparent; border-color:var(--accent); box-shadow:0 0 0 3px rgba(59,130,246,.22)}
+input::placeholder{color:var(--ink-4)}
+input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
 button{
-  width:100%; min-height:44px; padding:11px 14px; border-radius:9px; border:0; cursor:pointer;
-  background:var(--accent); color:#fff; font:600 14px/1 var(--sans);
+  width:100%; min-height:42px; padding:11px 14px; border:1px solid var(--accent); border-radius:8px;
+  cursor:pointer; background:var(--accent); color:var(--accent-ink);
+  font:650 13.5px/1 var(--sans);
+  transition:background .14s ease, transform .08s ease;
 }
-button:hover{background:var(--accent-d)}
-button:disabled{opacity:.65; cursor:default}
-.err{display:none; margin:0 0 14px; padding:9px 11px; border-radius:8px; font-size:12.5px;
-  background:var(--danger-bg); color:var(--danger); border:1px solid rgba(248,113,113,.3)}
+button:hover{background:var(--accent-2); border-color:var(--accent-2)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.6; cursor:default; transform:none}
+.err{display:none; margin:0 0 14px; padding:10px 12px; border-radius:8px; font-size:12.5px;
+  background:var(--danger-soft); color:var(--danger); border:1px solid var(--danger-line)}
 .err.on{display:block}
-.foot{margin:18px 0 0; font-size:11.5px; color:var(--dim); text-align:center; line-height:1.6}
+.foot{margin:18px 0 0; text-align:center; font-size:11.5px; line-height:1.6; color:var(--ink-4)}
 </style>
 </head>
 <body>
@@ -70,9 +91,9 @@ button:disabled{opacity:.65; cursor:default}
   <div id="err" class="err" role="alert"></div>
   <form id="f" autocomplete="on">
     <label for="email">Email</label>
-    <input id="email" name="email" type="email" autocomplete="username" spellcheck="false" required>
+    <input id="email" name="email" type="email" autocomplete="username" spellcheck="false" placeholder="you@studio.example" required>
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <input id="password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
     <button id="go" type="submit">Sign in</button>
   </form>
   <p class="foot">Forgot your password? Ask the studio owner to reset it.</p>

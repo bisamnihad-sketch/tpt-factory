@@ -176,6 +176,23 @@
     return "btn-" + variant;
   }
 
+  /* ------------------------------------------------------------ data
+     One in-flight /api/terms request shared by Discover and Search terms: the
+     payload is ~335 KB, so a second copy on every load is pure waste. */
+  const termsCache = { at: 0, promise: null, data: null };
+  function loadTerms(force) {
+    const fresh = termsCache.data && Date.now() - termsCache.at < 60000;
+    if (fresh && !force) return Promise.resolve(termsCache.data);
+    if (termsCache.promise && !force) return termsCache.promise;
+    termsCache.promise = api("/api/terms").then(d => {
+      termsCache.data = d; termsCache.at = Date.now(); termsCache.promise = null;
+      OW.state.terms = d;
+      return d;
+    }).catch(e => { termsCache.promise = null; throw e; });
+    return termsCache.promise;
+  }
+  const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; } };
+
   /* ------------------------------------------------------------ panels */
   const TABS = ["discover", "terms", "orders", "products"];
 
@@ -286,6 +303,7 @@
     $$(".tab").forEach(b => { b.addEventListener("click", () => showPanel(b.dataset.t)); });
     wireAccount();
     await whoami();
+    document.dispatchEvent(new CustomEvent("ow:me", { detail: OW.me || null }));
 
     let start = store.get("ow.panel", "discover");
     const hash = (location.hash || "").replace("#", "");
@@ -293,30 +311,39 @@
     if (!TABS.includes(start)) start = "discover";
     showPanel(start);
 
-    const modules = [
-      ["discover", OW.discover],
-      ["terms", OW.terms],
-      ["orders", OW.orders],
-      ["products", OW.products],
-    ];
-    const missing = modules.filter(([, m]) => !m || typeof m.init !== "function");
+    // Panels boot the first time they are opened: one screen of work per view
+    // instead of six, and the DOM stays small.
+    const missing = PANEL_MODULES().filter(([, m]) => !m || typeof m.init !== "function");
     if (missing.length) toast("A UI module failed to load: " + missing.map(([n]) => n).join(", "), "error");
-    modules.forEach(([name, m]) => {
-      if (!m || typeof m.init !== "function") return;
-      try {
-        const out = m.init();
-        if (out && typeof out.catch === "function") out.catch(x => toast(cap(name) + " failed to load: " + x.message, "error"));
-      } catch (x) {
-        toast(cap(name) + " failed to load: " + x.message, "error");
-      }
-    });
+    initPanel(start);
+    document.addEventListener("ow:panel", e => initPanel(e.detail));
+  }
+  const PANEL_MODULES = () => [
+    ["discover", OW.discover],
+    ["terms", OW.terms],
+    ["orders", OW.orders],
+    ["products", OW.products],
+  ];
+  const started = new Set();
+  function initPanel(name) {
+    if (started.has(name)) return;
+    const entry = PANEL_MODULES().find(([n]) => n === name);
+    const m = entry && entry[1];
+    if (!m || typeof m.init !== "function") return;
+    started.add(name);
+    try {
+      const out = m.init();
+      if (out && typeof out.catch === "function") out.catch(x => toast(cap(name) + " failed to load: " + x.message, "error"));
+    } catch (x) {
+      toast(cap(name) + " failed to load: " + x.message, "error");
+    }
   }
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
   /* ------------------------------------------------------------ export */
   Object.assign(OW, {
     $, $$, esc, api, toast, copy, modal, confirm: confirmOpts, btnClass,
-    fmt, shortDate, dur, gradeClass, debounce, store, showPanel, imgFail,
+    fmt, shortDate, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
     state: OW.state || { terms: null, orders: [], products: null, webhook: null, queue: null },
     GRADES: ["PreK", "K", "1st", "2nd"],
   });

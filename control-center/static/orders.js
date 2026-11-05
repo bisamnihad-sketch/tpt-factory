@@ -114,6 +114,8 @@
   function pbar(o) {
     const p = o.hermes_progress;
     if (!p || p.mode === "error") return "";
+    // a stopped build keeps its last progress numbers; showing them reads as live
+    if (o.status === "Hermes stopped" || o.status === "Cancelled") return "";
     const state = p.state === "done" ? "is-done" : p.state === "failed" ? "is-failed" : "is-building";
     const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
     let html = `<div class="prog ${state}">
@@ -169,11 +171,12 @@
     const mode = modeFor(o);
     if (building) {
       return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Stop Hermes</button>
-        <span class="hint">Running on this Mac.</span>`;
+        <span class="hint">Running on the studio server.</span>`;
     }
     if (mode === "hermes") {
-      return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">Build with Hermes</button>
-        <span class="hint">Runs the build here, on this Mac.</span>`;
+      const again = /^Hermes (stopped|failed|done)$/.test(o.status || "");
+      return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : "Build with Hermes"}</button>
+        <span class="hint">Runs the build on the studio server.</span>`;
     }
     if (webhook().configured) {
       return `<button type="button" class="btn btn-primary btn-sm" data-x="${esc(o.id)}">Send to Rossini</button>
@@ -377,6 +380,12 @@
 
   async function ensureWebhook(force) {
     if (!force && OW.state.webhook) return OW.state.webhook;
+    // The webhook belongs to the studio owner; asking as a seller only earns a 403.
+    if (!OW.me || OW.me.role !== "owner") {
+      OW.state.webhook = { configured: false, url: "", key_saved: false };
+      renderOrders();
+      return OW.state.webhook;
+    }
     try { OW.state.webhook = await api("/api/webhook"); } catch (e) { /* keep previous */ }
     renderOrders();
     return OW.state.webhook;

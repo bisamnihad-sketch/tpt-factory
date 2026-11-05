@@ -61,10 +61,10 @@
         title="${esc(r.check_failed ? "Last try: " + r.check_failed : "No TpT data yet. Press Check to read this term from TpT.")}">Not checked</a>`;
     }
     const tip = [r.reason, r.checked ? "checked " + r.checked : "", r.sample ? "page-1 sample " + r.sample : "", r.source].filter(Boolean).join(" · ");
-    const label = r.verdict === "NO-GO" ? nogoLabel(r) : r.verdict;
+    // the reason lives in the tooltip: the cell stays one line so rows keep one height
     const hard = r.reason && /hard rule/.test(r.reason) ? " (blocked)" : "";
-    return `<span class="badge badge-${VERDICT_CLASS[r.verdict] || "neutral"}" title="${esc(tip)}">${esc(label)}${hard}</span>`
-      + (r.stale ? `<span class="stale" title="Older than its cache window (3 days seasonal, 7 days otherwise)">stale</span>` : "");
+    return `<span class="badge badge-${VERDICT_CLASS[r.verdict] || "neutral"}" title="${esc(tip)}">${esc(r.verdict)}${hard}</span>`
+      + (r.stale ? `<span class="badge badge-warn" title="Older than its cache window (3 days seasonal, 7 days otherwise)">stale</span>` : "");
   }
 
   function needsCheck(r) {
@@ -109,7 +109,7 @@
       <div class="cell c-source" data-label="Source">${sourceCell(r)}</div>
       <div class="cell c-rank num" data-label="Rank">#${esc(r.rank)}</div>
       <div class="cell c-results num" data-label="Results">${r.total != null ? r.total.toLocaleString() : "—"}</div>
-      <div class="cell c-reviews num" data-label="Med. reviews">${r.med_reviews != null ? esc(r.med_reviews) : "—"}</div>
+      <div class="cell c-reviews num" data-label="Med. reviews">${r.med_reviews != null ? (+r.med_reviews).toLocaleString() : "—"}</div>
       <div class="cell c-price num" data-label="Med. price">${r.med_price != null ? "$" + (+r.med_price).toFixed(2) : "—"}</div>
       <div class="cell c-score" data-label="Score">${scoreCell(r)}</div>
       <div class="cell c-act">${rowActions(r)}</div>
@@ -118,12 +118,12 @@
 
   /* ------------------------------------------------------------ load + render */
   async function loadTerms() {
-    const data = await api("/api/terms");
+    const data = await (OW.data ? OW.data.loadTerms(true) : api("/api/terms"));
     OW.state.terms = data;
     const rows = data.rows || [];
 
     $("#pulled").textContent = data.pulled ? "Latest pull: " + fmt(data.pulled) + " · " + rows.length + " terms" : "No pull yet";
-    $("#sub").textContent = data.pulled ? "PreK–2nd printable packets · pulled " + fmt(data.pulled) : "PreK–2nd printable packets · no pull yet";
+
 
     const seeds = [...new Set(rows.map(r => r.seed))].filter(Boolean).sort((a, b) => a.localeCompare(b));
     const keepSeed = firstLoad ? "__top" : $("#seed").value;

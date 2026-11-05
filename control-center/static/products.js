@@ -4,6 +4,12 @@
    row actions. */
 (function () {
   const OW = window.OW;
+
+  // CSP blocks inline onerror attributes, so image fallbacks are wired here.
+  document.addEventListener("error", e => {
+    const img = e.target;
+    if (img && img.tagName === "IMG" && img.hasAttribute("data-img")) OW.imgFail(img);
+  }, true);
   const { $, $$, esc, api, toast, fmt, shortDate, gradeClass, GRADES, store } = OW;
 
   const PNUM = new Set(["pages", "activities"]);
@@ -28,7 +34,7 @@
   function qaBadge(v) {
     if (v === true) return `<span class="badge badge-ok">Passed</span>`;
     if (v === false) return `<span class="badge badge-danger">Failed</span>`;
-    return `<span class="badge badge-neutral">—</span>`;
+    return `<span class="pill pill-off">Not run</span>`;
   }
   function qaPill(st) {
     if (st === "pass") return `<span class="badge badge-ok">Passed</span>`;
@@ -45,7 +51,7 @@
   function prodRow(p) {
     const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 160) : purl(p, p.thumb)) : "";
     const img = p.thumb
-      ? `<img class="pthumb" loading="lazy" alt="" src="${tsrc}" onerror="window.OW.imgFail(this)">`
+      ? `<img class="pthumb" loading="lazy" alt="" src="${tsrc}" data-img> `
       : `<div class="pthumb none">no image</div>`;
     const ak = p.activities != null ? `${p.activities} / ${p.keys ?? "—"}` : "—";
     const tone = STATUS_TONE[p.status] || "neutral";
@@ -189,7 +195,7 @@
 
     const tile = (a, big) => a.file
       ? `<button type="button" class="mtile${big ? " big" : ""}" data-lbm="${esc(a.kind)}" title="Open ${esc(a.kind)}">
-          <img alt="${esc(a.kind)}" loading="lazy" src="${aurl(p, a.file, big ? 480 : 320)}" onerror="window.OW.imgFail(this)">
+          <img alt="${esc(a.kind)}" loading="lazy" src="${aurl(p, a.file, big ? 480 : 320)}" data-img>
           <span>${esc(a.kind)}${mstat[a.kind] ? (mstat[a.kind].ok ? " ✓" : " ✕") : ""}</span>
         </button>`
       : `<div class="mtile miss${big ? " big" : ""}"><b>${esc(a.kind)}</b><span>missing</span></div>`;
@@ -230,7 +236,7 @@
           ${pg.map((x, i) => {
             const e = pstat[i + 1];
             return `<button type="button" class="pg${e ? (e.ok ? " ok" : " bad") : ""}" data-lbp="${i}" title="Page ${i + 1}${e && e.note ? ": " + esc(e.note) : ""}">
-              <img loading="lazy" alt="Page ${i + 1}" src="${aurl(p, r.pages[i], 160)}" onerror="window.OW.imgFail(this)"><span>${i + 1}</span></button>`;
+              <img loading="lazy" alt="Page ${i + 1}" src="${aurl(p, r.pages[i], 160)}" data-img><span>${i + 1}</span></button>`;
           }).join("") || `<div class="muted small">No PDF in this folder.</div>`}
         </div>
       </section>

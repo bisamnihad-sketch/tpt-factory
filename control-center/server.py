@@ -2,7 +2,7 @@
 """Oak & Wonder Studio Control Center - stdlib only."""
 import urllib.parse
 import sys
-import base64, hashlib, io, json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error
+import base64, gzip, hashlib, io, json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error
 import ipaddress, socket
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from datetime import datetime
@@ -1364,9 +1364,21 @@ class H(BaseHTTPRequestHandler):
 
     def send(self, code, obj, ctype="application/json", headers=None):
         b = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+        # JSON and text answers are highly repetitive; gzip cuts the 335 KB terms
+        # payload to roughly a tenth and the stylesheets by ~80% on the wire.
+        encoded = None
+        if (len(b) >= 1024 and (ctype.startswith("application/json") or ctype.startswith("text/")
+                                or ctype in ("application/javascript", "text/css"))
+                and "gzip" in (self.headers.get("Accept-Encoding") or "")):
+            try:
+                b = gzip.compress(b, 6); encoded = "gzip"
+            except Exception:
+                encoded = None
         self.send_response(code); self.send_header("Content-Type", ctype + "; charset=utf-8"); self.cors()
         for k, v in self.SECURITY_HEADERS.items(): self.send_header(k, v)
         for k, v in (headers or {}).items(): self.send_header(k, v)
+        if encoded: self.send_header("Content-Encoding", encoded)
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if getattr(self, "command", "GET") != "HEAD":

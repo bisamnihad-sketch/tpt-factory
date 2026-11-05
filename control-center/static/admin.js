@@ -357,6 +357,16 @@
   }
 
   OW.admin = { load, open: load };
-  document.addEventListener("DOMContentLoaded", wire);
-  document.addEventListener("ow:tab", e => { if (e.detail === "admin") load(); });
+  let booted = false;
+  function bootAdmin() {
+    // Every user payload is owner-only: a seller must not even ask.
+    if (booted || !OW.me || OW.me.role !== "owner") return;
+    booted = true;
+    wire();      // wire() already re-loads when the admin panel is opened
+    load();
+  }
+  // whoami resolves after DOMContentLoaded, so wait for the panel event too
+  document.addEventListener("ow:me", bootAdmin);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootAdmin);
+  else bootAdmin();
 })();

@@ -97,7 +97,7 @@
     if (needsCheck(r)) {
       out.push(`<button type="button" class="btn btn-sm btn-ghost" data-c="${esc(r.term)}"${queued(r.term) ? " disabled" : ""}>${esc(checkLabel(r))}</button>`);
     }
-    if (!r.blocked) out.push(`<button type="button" class="btn btn-sm" data-t="${esc(r.term)}">Order</button>`);
+    // ordering lives in Discover only; this panel verifies demand
     return out.join("");
   }
 
@@ -422,12 +422,7 @@
         return;
       }
       if (btn.hasAttribute("data-c")) { startQueue([btn.dataset.c]); return; }
-      if (btn.hasAttribute("data-t")) {
-        if (inDrawer) closeExplore();
-        OW.orders.setTerm(btn.dataset.t);
-        OW.showPanel("orders");
-        return;
-      }
+
       if (btn.hasAttribute("data-mine")) {
         try {
           await api("/api/explore/promote", "POST", { term: btn.dataset.mine, from: EX.data ? EX.data.keyword : "" });

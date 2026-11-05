@@ -177,7 +177,7 @@
   }
 
   /* ------------------------------------------------------------ panels */
-  const TABS = ["terms", "orders", "products"];
+  const TABS = ["discover", "terms", "orders", "products"];
 
   /* Who is signed in: shows the account block, unlocks the Admin tab for the
      owner, and forces a password change when the account still has a temp one. */
@@ -287,13 +287,14 @@
     wireAccount();
     await whoami();
 
-    let start = store.get("ow.panel", "terms");
+    let start = store.get("ow.panel", "discover");
     const hash = (location.hash || "").replace("#", "");
     if (TABS.includes(hash)) start = hash;
-    if (!TABS.includes(start)) start = "terms";
+    if (!TABS.includes(start)) start = "discover";
     showPanel(start);
 
     const modules = [
+      ["discover", OW.discover],
       ["terms", OW.terms],
       ["orders", OW.orders],
       ["products", OW.products],

@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/console.css?v=console-8">
 <link rel="stylesheet" href="/static/editorial.css?v=editorial-5">
+<link rel="stylesheet" href="/static/discover.css?v=disc-1">
 </head>
 <body class="editorial">
 
@@ -31,16 +32,20 @@
     </div>
 
     <nav class="rail-nav" role="tablist" aria-label="Sections">
-      <button type="button" class="tab on" data-t="terms" role="tab" aria-selected="true" aria-controls="terms" aria-label="Search terms">
+      <button type="button" class="tab on" data-t="discover" role="tab" aria-selected="true" aria-controls="discover" aria-label="Discover">
         <span class="step-n">1</span>
+        <span class="step-copy"><span class="step-kicker">Find demand</span><span class="step-name">Discover</span></span>
+      </button>
+      <button type="button" class="tab" data-t="terms" role="tab" aria-selected="false" aria-controls="terms" aria-label="Search terms">
+        <span class="step-n">2</span>
         <span class="step-copy"><span class="step-kicker">Pick a term</span><span class="step-name">Search terms</span></span>
       </button>
       <button type="button" class="tab" data-t="orders" role="tab" aria-selected="false" aria-controls="orders" aria-label="Orders">
-        <span class="step-n">2</span>
+        <span class="step-n">3</span>
         <span class="step-copy"><span class="step-kicker">Set the order</span><span class="step-name">Orders</span></span>
       </button>
       <button type="button" class="tab" data-t="products" role="tab" aria-selected="false" aria-controls="products" aria-label="Products">
-        <span class="step-n">3</span>
+        <span class="step-n">4</span>
         <span class="step-copy"><span class="step-kicker">Watch the build</span><span class="step-name">Products</span></span>
       </button>
       <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Settings" hidden>
@@ -72,8 +77,60 @@
   <div class="shell">
     <main id="main">
 
+      <!-- ======================================================== discover -->
+      <section id="discover" class="panel on" role="tabpanel" aria-label="Discover">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Live market research</p>
+            <h1>Discover product demand</h1>
+            <p class="lede">TPT's own suggestion order, enriched with the market signals your term checks already collected. Live mode keeps TPT's ranking exactly; curated mode ranks the same rows by opportunity score.</p>
+          </div>
+          <div class="head-actions">
+            <p class="muted small mono" id="discScan">Loading…</p>
+            <button type="button" class="btn btn-secondary" id="discRefresh">Refresh live data</button>
+            <button type="button" class="btn btn-primary" id="discBest">Find best opportunity</button>
+          </div>
+        </div>
+
+        <div class="disc-shell">
+          <div class="disc-command" aria-label="Research controls">
+            <div class="seg" id="discModes" role="group" aria-label="Discover mode">
+              <button type="button" data-m="live" class="on" aria-pressed="true">TPT live</button>
+              <button type="button" data-m="opportunities" aria-pressed="false">Curated opportunities</button>
+            </div>
+            <div class="disc-search">
+              <input id="discTerm" class="field" type="text" placeholder="Search an exact buyer phrase" aria-label="Search a term" autocomplete="off">
+              <button type="button" class="btn btn-primary" id="discSearch">Search</button>
+              <button type="button" class="btn btn-secondary" id="discTopList">Top list</button>
+              <button type="button" class="btn btn-ghost" id="discPull" title="Ask TpT's suggestion service for its empty-box popular list">Pull popular now</button>
+            </div>
+            <div class="disc-seedtrail">Seed <b id="discSeedLabel">TPT top suggestions</b></div>
+          </div>
+
+          <div class="disc-results">
+            <div class="disc-results-head">
+              <div>
+                <h2 id="discTitle">TPT Live Suggestions</h2>
+                <p id="discCopyLive" class="disc-modecopy">Exact TPT provider rank. Market signals enrich rows but never change their order.</p>
+                <p id="discCopyOpp" class="disc-modecopy" hidden>A calibrated working list: demand, competition, listing depth and evidence quality, ranked by score.</p>
+              </div>
+              <span class="muted small mono" id="discCount"></span>
+            </div>
+
+            <div class="disc-table-card">
+              <div class="thead-disc" id="discThead"></div>
+              <div class="tlist" id="discRows" aria-live="polite">
+                <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+            <div class="d-more" id="discMore"></div>
+            <p class="disc-note">Confidence = page-1 sample depth × freshness. Sales (est) needs a sampled Top-10 audit this workspace does not run yet, so it stays blank instead of guessing.</p>
+          </div>
+        </div>
+      </section>
+
       <!-- ======================================================== terms -->
-      <section id="terms" class="panel on" role="tabpanel" aria-label="Search terms">
+      <section id="terms" class="panel" role="tabpanel" aria-label="Search terms">
         <div class="page-head">
           <div class="page-title">
             <p class="kicker">TpT research</p>
@@ -418,6 +475,7 @@
 
 <script defer src="/static/theme-toggle.js"></script>
 <script defer src="/static/app.js"></script>
+<script defer src="/static/discover.js"></script>
 <script defer src="/static/terms.js"></script>
 <script defer src="/static/admin.js"></script>
 <script defer src="/static/orders.js"></script>

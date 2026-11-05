@@ -178,8 +178,13 @@
     const shown = rows.slice(0, S.page);
     const list = $("#discRows");
     if (!rows.length) {
-      list.innerHTML = '<div class="empty"><strong>No rows match</strong><span>“' + esc(S.q || "") + "” is not in the Discover data. You can still start an order with it.</span>"
-        + (S.q ? '<button type="button" class="btn btn-primary btn-sm" data-create="' + esc(S.q) + '">Create order for “' + esc(S.q) + '”</button>' : "")
+      const q = S.pendingNew || S.q || "";
+      list.innerHTML = '<div class="empty"><strong>No rows match</strong><span>'
+        + (q ? "“" + esc(q) + "” is not in the Discover data."
+             + (S.pendingNew ? " You can still start an order with it." : " Press Search to start an order with it.")
+             : "No TPT top searches captured yet.")
+        + "</span>"
+        + (S.pendingNew ? '<button type="button" class="btn btn-primary btn-sm" data-create="' + esc(S.pendingNew) + '">Create order for “' + esc(S.pendingNew) + '”</button>' : "")
         + "</div>";
     } else if (S.pendingNew) {
       list.innerHTML = '<div class="notice">No row matches “' + esc(S.pendingNew) + '”. '
@@ -223,12 +228,24 @@
 
   // The search box filters the Discover data, and it is also where a phrase that
   // is not in the data enters the flow: it starts an order directly.
-  function applySearch(phrase) {
+  function applySearch(phrase, explicit) {
     const p = (phrase || "").trim();
     S.q = p.toLowerCase();
     S.page = PAGE;
     S.best = "";
-    S.pendingNew = p && !(S.raw || []).some(r => r.term === p.toLowerCase()) ? p : "";
+    // only an explicit Search/Enter offers to start an order for a missing phrase
+    const known = (S.raw || []).some(r => r.term === p.toLowerCase());
+    S.pendingNew = explicit && p && !known ? p : "";
+    render();
+  }
+
+  // typing only narrows the table; the trailing debounce must not wipe an
+  // explicit Search that ran a moment earlier
+  function filterOnly() {
+    const v = $("#discTerm").value.trim();
+    S.q = v.toLowerCase();
+    S.page = PAGE;
+    if (S.pendingNew && S.pendingNew.toLowerCase() !== S.q) S.pendingNew = "";
     render();
   }
 
@@ -263,6 +280,10 @@
       S.mode = b.dataset.m;
       S.page = PAGE;
       S.best = "";
+      // a leftover search would filter the other view down to nothing
+      S.q = "";
+      S.pendingNew = "";
+      $("#discTerm").value = "";
       render();
     });
 
@@ -274,10 +295,10 @@
 
 
     $("#discBest").addEventListener("click", findBest);
-    $("#discSearch").addEventListener("click", () => applySearch($("#discTerm").value));
-    $("#discTopList").addEventListener("click", () => { S.mode = "live"; S.page = PAGE; $("#discTerm").value = ""; applySearch(""); });
-    $("#discTerm").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applySearch($("#discTerm").value); } });
-    $("#discTerm").addEventListener("input", debounce(() => applySearch($("#discTerm").value), 160));
+    $("#discSearch").addEventListener("click", () => applySearch($("#discTerm").value, true));
+    $("#discTopList").addEventListener("click", () => { S.mode = "live"; S.page = PAGE; $("#discTerm").value = ""; applySearch("", false); });
+    $("#discTerm").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applySearch($("#discTerm").value, true); } });
+    $("#discTerm").addEventListener("input", debounce(filterOnly, 160));
 
     $("#discThead").addEventListener("click", e => {
       const b = e.target.closest("[data-sort]");

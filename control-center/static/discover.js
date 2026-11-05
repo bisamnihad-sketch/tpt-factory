@@ -124,6 +124,7 @@
     $("#discTitle").textContent = live ? "TPT Live Suggestions" : "Curated Opportunities";
     $("#discCopyLive").hidden = !live;
     $("#discCopyOpp").hidden = live;
+    $("#discSeedLabel").textContent = S.seed ? "seeded “" + S.seed + "”" : "TPT top suggestions";
     $$("#discModes button").forEach(b => {
       const on = b.dataset.m === S.mode;
       b.classList.toggle("on", on);
@@ -169,6 +170,7 @@
       + '<div class="cell c-sales d-sales" data-label="Sales (est)">' + salesCell(r) + "</div>"
       + '<div class="cell c-act d-act">'
       + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">Add to Queue</button>"
+      + '<button type="button" class="btn btn-sm btn-ghost" data-seed="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Search TpT for what it suggests for this phrase">Seed</button>'
       + "</div></div>";
   }
 
@@ -249,6 +251,32 @@
     render();
   }
 
+  // Seed = run this phrase through TpT's suggestion service and show what comes
+  // back in the table (owner only: it reads TpT live).
+  async function runSeed(phrase) {
+    const p = String(phrase || "").trim();
+    if (!p) return;
+    if (OW.me && OW.me.role !== "owner") return toast("Seeding a search is owner-only.", "warn");
+    $("#discRows").innerHTML = '<div class="empty"><span>Asking TpT for “' + esc(p) + "”…</span></div>";
+    try {
+      const d = await api("/api/explore", "POST", { keyword: p });
+      S.seed = p;
+      S.seedRows = d.rows || [];
+      S.mode = "live";
+      S.page = PAGE;
+      S.q = "";
+      S.pendingNew = "";
+      $("#discTerm").value = p;
+      if (!S.seedRows.length) toast("TPT returned no suggestions for that phrase.", "info");
+      else toast("Seeded “" + p + "”: " + S.seedRows.length + " suggestions", "ok");
+      render();
+    } catch (e) {
+      toast(e.message, "error");
+      S.seed = ""; S.seedRows = null;
+      render();
+    }
+  }
+
   function createOrder(term) {
     const p = String(term || "").trim();
     if (!p) return;
@@ -283,6 +311,8 @@
       // a leftover search would filter the other view down to nothing
       S.q = "";
       S.pendingNew = "";
+      S.seed = "";
+      S.seedRows = null;
       $("#discTerm").value = "";
       render();
     });
@@ -296,7 +326,10 @@
 
     $("#discBest").addEventListener("click", findBest);
     $("#discSearch").addEventListener("click", () => applySearch($("#discTerm").value, true));
-    $("#discTopList").addEventListener("click", () => { S.mode = "live"; S.page = PAGE; $("#discTerm").value = ""; applySearch("", false); });
+    $("#discTopList").addEventListener("click", () => {
+      S.mode = "live"; S.page = PAGE; S.seed = ""; S.seedRows = null;
+      $("#discTerm").value = ""; applySearch("", false);
+    });
     $("#discTerm").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applySearch($("#discTerm").value, true); } });
     $("#discTerm").addEventListener("input", debounce(filterOnly, 160));
 
@@ -318,6 +351,8 @@
       }
       const mk = e.target.closest("[data-create]");
       if (mk) { createOrder(mk.dataset.create); return; }
+      const sd = e.target.closest("[data-seed]");
+      if (sd) { runSeed(sd.dataset.seed); return; }
     });
 
     $("#discMore").addEventListener("click", e => {

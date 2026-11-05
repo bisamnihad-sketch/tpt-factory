@@ -149,6 +149,16 @@
     ].join("");
   }
 
+  // a row with no verdict (or a stale one) can be read from TpT right here
+  function checkBtn(r) {
+    if (!OW.checks || !OW.checks.needsCheck(r)) return "";
+    const label = OW.checks.checkLabel(r);
+    const busy = label !== "Check" && label !== "Retry";
+    return '<button type="button" class="btn btn-sm btn-ghost icon-btn" data-chk="' + esc(r.term) + '"'
+      + (busy ? " disabled" : "") + ' title="' + esc(label + " “" + r.term + "” in TpT") + '"'
+      + ' aria-label="' + esc(label + " " + r.term) + '">' + (busy ? "…" : "⟳") + "</button>";
+  }
+
   function rowHtml(r, i) {
     const live = S.mode === "live";
     const rank = r.rank || i + 1;
@@ -168,7 +178,8 @@
       + '<div class="cell c-sales d-sales" data-label="Sales (est)">' + salesCell(r) + "</div>"
       + '<div class="cell c-act d-act">'
       + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">Add to Queue</button>"
-      + '<button type="button" class="btn btn-sm" data-s="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Use as an exact-phrase seed for TPT suggestions">Use as Seed</button>'
+      + '<button type="button" class="btn btn-sm btn-ghost" data-s="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Use as an exact-phrase seed for TPT suggestions">Seed</button>'
+      + checkBtn(r)
       + "</div></div>";
   }
 
@@ -192,12 +203,12 @@
   }
 
   /* ------------------------------------------------------------ data */
-  async function load() {
+  async function load(force) {
     if (S.loading) return;
     S.loading = true;
     $("#discRows").innerHTML = '<div class="empty"><span>Loading TPT suggestions…</span></div>';
     try {
-      const d = await (OW.data ? OW.data.loadTerms() : api("/api/terms"));
+      const d = await (OW.data ? OW.data.loadTerms(Boolean(force)) : api("/api/terms"));
       S.raw = d.rows || [];
       S.pulled = d.pulled || null;
       S.loadedAt = Date.now();
@@ -310,6 +321,8 @@
         OW.showPanel("orders");
         return;
       }
+      const c = e.target.closest("[data-chk]");
+      if (c) { if (OW.checks) OW.checks.start([c.dataset.chk]); return; }
       const s = e.target.closest("[data-s]");
       if (s) runSeed(s.dataset.s);
     });
@@ -325,8 +338,15 @@
 
   function init() {
     wire();
+    if (OW.checks) OW.checks.init();
     return load();
   }
 
-  OW.discover = { init, load, render };
+  OW.discover = {
+    init,
+    load: force => load(force),
+    render,
+    rows: () => currentRows(),
+    rowFor: term => (S.raw || []).find(r => r.term === String(term || "").toLowerCase()),
+  };
 })();

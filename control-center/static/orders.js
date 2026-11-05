@@ -40,7 +40,7 @@
   }
 
   function hitFor(term) {
-    return OW.terms && OW.terms.rowFor ? OW.terms.rowFor(term) : null;
+    return OW.discover && OW.discover.rowFor ? OW.discover.rowFor(term) : null;
   }
 
   function renderForm() {

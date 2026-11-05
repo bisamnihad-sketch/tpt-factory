@@ -35,16 +35,12 @@
         <span class="step-n">1</span>
         <span class="step-copy"><span class="step-kicker">Find demand</span><span class="step-name">Discover</span></span>
       </button>
-      <button type="button" class="tab" data-t="terms" role="tab" aria-selected="false" aria-controls="terms" aria-label="Term checks">
-        <span class="step-n">2</span>
-        <span class="step-copy"><span class="step-kicker">Verify demand</span><span class="step-name">Term checks</span></span>
-      </button>
       <button type="button" class="tab" data-t="orders" role="tab" aria-selected="false" aria-controls="orders" aria-label="Orders">
-        <span class="step-n">3</span>
+        <span class="step-n">2</span>
         <span class="step-copy"><span class="step-kicker">Set the order</span><span class="step-name">Orders</span></span>
       </button>
       <button type="button" class="tab" data-t="products" role="tab" aria-selected="false" aria-controls="products" aria-label="Products">
-        <span class="step-n">4</span>
+        <span class="step-n">3</span>
         <span class="step-copy"><span class="step-kicker">Watch the build</span><span class="step-name">Products</span></span>
       </button>
       <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Settings" hidden>
@@ -98,12 +94,28 @@
               <button type="button" data-m="opportunities" aria-pressed="false">Curated opportunities</button>
             </div>
             <div class="disc-search">
-              <input id="discTerm" class="field" type="text" placeholder="Search an exact buyer phrase" aria-label="Search a term" autocomplete="off">
+              <input id="discTerm" class="field" type="text" placeholder="Exact buyer phrase" aria-label="Search a term" autocomplete="off">
               <button type="button" class="btn btn-primary" id="discSearch">Search</button>
               <button type="button" class="btn btn-secondary" id="discTopList">Top list</button>
               <button type="button" class="btn btn-ghost" id="discPull" title="Ask TpT's suggestion service for its empty-box popular list">Pull popular now</button>
             </div>
             <div class="disc-seedtrail">Seed <b id="discSeedLabel">TPT top suggestions</b></div>
+            <div class="inline">
+              <button type="button" class="btn btn-sm btn-ghost" id="discHistory" title="Keywords you pulled from TpT before">Explored</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="discCheck" title="Read every unchecked or stale term from TpT">Check unchecked</button>
+            </div>
+          </div>
+
+          <div class="checkbar" id="checkbar" hidden>
+            <div class="checkbar-main">
+              <span class="checkbar-msg mono" id="qmsg"></span>
+              <div class="qbtns">
+                <button type="button" class="btn btn-sm" id="qpause">Pause</button>
+                <button type="button" class="btn btn-sm btn-primary" id="qresume" hidden>Resume</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="qstop">Stop</button>
+              </div>
+            </div>
+            <div class="qbar" id="qbar" role="progressbar" aria-label="Term check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="qfill"></i></div>
           </div>
 
           <div class="disc-results">
@@ -124,85 +136,6 @@
             </div>
             <div class="d-more" id="discMore"></div>
             <p class="disc-note">Confidence = page-1 sample depth × freshness. Sales (est) needs a sampled Top-10 audit this workspace does not run yet, so it stays blank instead of guessing.</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- ======================================================== terms -->
-      <section id="terms" class="panel" role="tabpanel" aria-label="Term checks">
-        <div class="page-head">
-          <div class="page-title">
-            <p class="kicker">TpT research</p>
-            <h1>Check the demand</h1>
-            <p class="lede">Opens on TpT's top searches: rank is TpT's own top-search order (#1 = most searched, as TpT's search box lists them). Under “All terms”, seed terms follow, ranked by the order TpT suggests them for their seed. Verdicts come from earlier research; unchecked terms say “Not checked”. Run the checks here, then pick what to build in Discover.</p>
-          </div>
-          <div class="head-actions">
-            <p class="muted small" id="pulled">Loading…</p>
-            <button type="button" class="btn btn-primary" id="refresh">Refresh from TpT</button>
-          </div>
-        </div>
-
-        <div class="toolbar">
-          <div class="toolbar-row">
-            <div class="seg" id="viewseg" role="group" aria-label="Term source">
-              <button type="button" data-v="__top" class="on">TpT top searches</button>
-              <button type="button" data-v="">All terms</button>
-            </div>
-            <select id="seed" class="field" aria-label="Source / seed"></select>
-            <input id="q" class="field search" type="search" placeholder="Search terms…" aria-label="Search terms">
-            <label class="switch-field">
-              <input type="checkbox" id="hide" checked>
-              <span class="switch" aria-hidden="true"></span>
-              <span>Hide blocked</span>
-            </label>
-            <label class="inline-field">Sort by
-              <select id="sortsel" class="field" aria-label="Sort by"></select>
-            </label>
-          </div>
-          <div class="toolbar-row toolbar-wrap">
-            <div class="chips" id="gchips" role="group" aria-label="Filter by grade"></div>
-            <span class="muted small mono" id="cnt"></span>
-            <span class="spacer"></span>
-            <button type="button" class="btn btn-secondary btn-sm" id="tspull" title="Asks TpT's search-suggestion service for its empty-box list (what the search box itself loads)">Pull popular now</button>
-            <button type="button" class="btn btn-primary btn-sm" id="checkall">Check all</button>
-          </div>
-          <div class="toolbar-meta">
-            <label class="inline-field" title="Seconds between TpT pages (20–60)">Every
-              <select id="qint" class="field field-xs" aria-label="Seconds between pages"><option>20</option><option selected>25</option><option>30</option><option>45</option><option>60</option></select> s
-            </label>
-            <span class="ts-meta" id="tsmeta"></span>
-          </div>
-        </div>
-
-        <div class="inline-alert" id="tsstatus" hidden></div>
-
-        <div class="checkbar" id="checkbar" hidden>
-          <div class="checkbar-main">
-            <span class="checkbar-msg mono" id="qmsg"></span>
-            <div class="qbtns">
-              <button type="button" class="btn btn-sm" id="qpause">Pause</button>
-              <button type="button" class="btn btn-sm btn-primary" id="qresume" hidden>Resume</button>
-              <button type="button" class="btn btn-sm btn-ghost" id="qstop">Stop</button>
-            </div>
-          </div>
-          <div class="qbar" id="qbar" role="progressbar" aria-label="Term check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="qfill"></i></div>
-        </div>
-
-        <div class="table-card">
-          <div class="tlist-head thead-terms" id="thead-terms">
-            <button type="button" class="sh" data-sort="grade">Grade<i aria-hidden="true"></i></button>
-            <button type="button" class="sh" data-sort="term">Term<i aria-hidden="true"></i></button>
-            <button type="button" class="sh" data-sort="verdict">Verdict<i aria-hidden="true"></i></button>
-            <button type="button" class="sh" data-sort="seed">Source<i aria-hidden="true"></i></button>
-            <button type="button" class="sh num" data-sort="rank">Rank<i aria-hidden="true"></i></button>
-            <button type="button" class="sh num" data-sort="total">Results<i aria-hidden="true"></i></button>
-            <button type="button" class="sh num" data-sort="med_reviews">Med. reviews<i aria-hidden="true"></i></button>
-            <button type="button" class="sh num" data-sort="med_price">Med. price<i aria-hidden="true"></i></button>
-            <button type="button" class="sh num" data-sort="score" title="30% demand (TpT rank) · 30% fewer listings · 20% lighter reviews · 15% specificity · 5% season">Score<i aria-hidden="true"></i></button>
-            <span class="th-actions" aria-hidden="true">Actions</span>
-          </div>
-          <div class="tlist" id="tb" aria-live="polite">
-            <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
           </div>
         </div>
       </section>
@@ -478,7 +411,7 @@
 <script defer src="/static/theme-toggle.js"></script>
 <script defer src="/static/app.js"></script>
 <script defer src="/static/discover.js"></script>
-<script defer src="/static/terms.js"></script>
+<script defer src="/static/checks.js"></script>
 <script defer src="/static/admin.js"></script>
 <script defer src="/static/orders.js"></script>
 <script defer src="/static/products.js"></script>

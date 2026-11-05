@@ -194,7 +194,7 @@
   const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; } };
 
   /* ------------------------------------------------------------ panels */
-  const TABS = ["discover", "terms", "orders", "products"];
+  const TABS = ["discover", "orders", "products"];
 
   /* Who is signed in: shows the account block, unlocks the Admin tab for the
      owner, and forces a password change when the account still has a temp one. */
@@ -269,7 +269,7 @@
     });
   }
   function showPanel(name) {
-    if (!TABS.includes(name)) name = "terms";
+    if (!TABS.includes(name)) name = "discover";
     $$(".tab").forEach(b => {
       const on = b.dataset.t === name;
       b.classList.toggle("on", on);
@@ -320,7 +320,6 @@
   }
   const PANEL_MODULES = () => [
     ["discover", OW.discover],
-    ["terms", OW.terms],
     ["orders", OW.orders],
     ["products", OW.products],
   ];

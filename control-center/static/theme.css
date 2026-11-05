@@ -491,16 +491,7 @@ select.field {
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* ------------------------------------------------------------------ check queue */
-.checkbar {
-  display: flex; flex-direction: column; gap: 9px;
-  padding: 12px; border: 1px solid var(--accent-line); border-radius: var(--r);
-  background: var(--accent-soft);
-}
-.checkbar-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.checkbar-msg { font: 11.5px/1.4 var(--mono); color: var(--ink-2); }
-.qbtns { display: flex; gap: 6px; }
-.qbar { height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
-.qbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+
 
 /* ------------------------------------------------------------------ orders */
 .queue { display: grid; gap: 10px; }
@@ -632,24 +623,6 @@ select.field {
 .lb-nav.next { right: 24px; top: 50%; transform: translateY(-50%); }
 .lb-close { top: 20px; right: 24px; }
 .lb-nav:hover, .lb-close:hover { border-color: var(--accent); color: var(--accent); }
-
-.drawer {
-  position: fixed; top: 0; right: 0; bottom: 0; z-index: 55;
-  width: min(520px, 96vw); display: flex; flex-direction: column;
-  background: var(--surface); border-left: 1px solid var(--line-2);
-  box-shadow: var(--shadow-3); animation: slideIn .22s ease both;
-}
-.drawer[hidden] { display: none; }
-.drawer-head { padding: 18px 18px 12px; border-bottom: 1px solid var(--line); }
-.drawer-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.drawer-title-row h2 { font-size: 17px; }
-.drawer-btns { display: flex; gap: 5px; }
-.ex-crumb { margin-top: 8px; font: 500 10.5px/1.4 var(--mono); color: var(--ink-4); }
-.ex-list { flex: 1 1 auto; overflow-y: auto; padding: 6px 0; }
-.ex-list .trow { grid-template-columns: 44px minmax(0, 1fr) auto; min-width: 0; }
-.drawer-foot { padding: 12px 18px; border-top: 1px solid var(--line); }
-.ex-hist { gap: 5px; }
-.hist-item { font: 500 10.5px/1 var(--mono); }
 
 /* ------------------------------------------------------------------ admin */
 .adm { width: 100%; border-collapse: collapse; font-size: 12.5px; }

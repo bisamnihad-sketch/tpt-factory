@@ -78,7 +78,7 @@
           <div class="page-title">
             <p class="kicker">Live market research</p>
             <h1>Discover product demand</h1>
-            <p class="lede">TPT's own suggestion order, enriched with the market signals your term checks already collected. Live mode keeps TPT's ranking exactly; curated mode ranks the same rows by opportunity score.</p>
+            <p class="lede">TPT's own suggestion order with the market signals already captured for each term. Live mode keeps TPT's ranking exactly; curated mode ranks the same rows by opportunity score. Pick a row, or search any phrase, to start an order.</p>
           </div>
           <div class="head-actions">
             <p class="muted small mono" id="discScan">Loading…</p>
@@ -97,25 +97,8 @@
               <input id="discTerm" class="field" type="text" placeholder="Exact buyer phrase" aria-label="Search a term" autocomplete="off">
               <button type="button" class="btn btn-primary" id="discSearch">Search</button>
               <button type="button" class="btn btn-secondary" id="discTopList">Top list</button>
-              <button type="button" class="btn btn-ghost" id="discPull" title="Ask TpT's suggestion service for its empty-box popular list">Pull popular now</button>
             </div>
-            <div class="disc-seedtrail">Seed <b id="discSeedLabel">TPT top suggestions</b></div>
-            <div class="inline">
-              <button type="button" class="btn btn-sm btn-ghost" id="discHistory" title="Keywords you pulled from TpT before">Explored</button>
-              <button type="button" class="btn btn-sm btn-secondary" id="discCheck" title="Read every unchecked or stale term from TpT">Check unchecked</button>
-            </div>
-          </div>
-
-          <div class="checkbar" id="checkbar" hidden>
-            <div class="checkbar-main">
-              <span class="checkbar-msg mono" id="qmsg"></span>
-              <div class="qbtns">
-                <button type="button" class="btn btn-sm" id="qpause">Pause</button>
-                <button type="button" class="btn btn-sm btn-primary" id="qresume" hidden>Resume</button>
-                <button type="button" class="btn btn-sm btn-ghost" id="qstop">Stop</button>
-              </div>
-            </div>
-            <div class="qbar" id="qbar" role="progressbar" aria-label="Term check progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="qfill"></i></div>
+            <div class="disc-seedtrail">Source <b id="discSeedLabel">TPT top suggestions</b></div>
           </div>
 
           <div class="disc-results">
@@ -356,26 +339,7 @@
 
 <div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 
-<aside class="drawer exdrawer" id="exdrawer" hidden role="dialog" aria-modal="false" aria-labelledby="extitle">
-  <div class="drawer-head">
-    <p class="kicker">Explore · TpT suggestions (not in your main table)</p>
-    <div class="drawer-title-row">
-      <h2 id="extitle"></h2>
-      <div class="drawer-btns">
-        <button type="button" class="btn btn-sm" id="exback" title="Back along the trail">‹ Back</button>
-        <button type="button" class="btn btn-sm" id="exrefresh" title="Ask TpT again for this keyword">Refresh</button>
-        <button type="button" class="btn btn-sm btn-ghost icon-btn" id="exclose" aria-label="Close explore">✕</button>
-      </div>
-    </div>
-    <div class="ex-crumb small" id="excrumb"></div>
-    <div class="muted small" id="exmeta"></div>
-  </div>
-  <div class="ex-list tlist" id="exlist" aria-live="polite"></div>
-  <div class="drawer-foot">
-    <p class="kicker">Explored</p>
-    <div class="chips ex-hist" id="exhist"></div>
-  </div>
-</aside>
+
 
 <div class="detail-wrap" id="pdet" hidden>
   <div class="scrim" data-close="pdet"></div>
@@ -411,7 +375,6 @@
 <script defer src="/static/theme-toggle.js"></script>
 <script defer src="/static/app.js"></script>
 <script defer src="/static/discover.js"></script>
-<script defer src="/static/checks.js"></script>
 <script defer src="/static/admin.js"></script>
 <script defer src="/static/orders.js"></script>
 <script defer src="/static/products.js"></script>

@@ -30,6 +30,7 @@ FONT = next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf"] 
 W = 1600; MX = 60; FH = 120; FRAMEW = 6
 GHOST_TARGET = 0.010   # page must cover its sheet: <=1% of the sheet may show as blank paper
 from . import brand_profile as _BP     # brand values are data, never constants
+from . import scenebank as _SB
 
 _BRAND = _BP.active()
 
@@ -318,12 +319,19 @@ def frame_check(quads, w, h, box=None):
         res.append(round(1 - ix*iy/a, 4))
     return res
 
+def _scene_file(base, asset):
+    """Where this asset's desk photo lives: a local `scenes/x.png` or a bank slot `@bank/<slot>`."""
+    sc = asset.get("scene") or ""
+    if sc.startswith("@bank/"):
+        return _SB.resolve(sc, asset.get("_pack"))
+    return Path(base) / sc
+
 def scene_hand(base, asset):
-    """What the desk photo really contains: True/False from scenes/<name>.meta.json (written by
-    oakwonder.art), None when the scene predates metadata (unknown)."""
+    """What the desk photo really contains: True/False from <scene>.meta.json (written by
+    oakwonder.art or the scene bank), None when the scene predates metadata (unknown)."""
     sc = asset.get("scene") or ""
     if not sc: return None
-    mp = (Path(base) / sc).with_suffix(".meta.json")
+    mp = _scene_file(base, asset).with_suffix(".meta.json")
     try: return bool(json.loads(mp.read_text(encoding="utf-8")).get("hand"))
     except Exception: return None
 
@@ -471,13 +479,15 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         ph_img = plain_page(pgs[0], W, H-FH-HB)
         composite.ghosts = [0.0]
     elif asset.get("centred"):
-        scene = Image.open(base/asset["scene"]).convert("RGB")
-        quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
+        scene = Image.open(_scene_file(base, asset)).convert("RGB")
+        given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
+        quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         ph_img = centred_page(scene, quads[0], pgs[0], W, H-FH-HB)
         composite.ghosts = [0.0]
     else:
-        scene = Image.open(base/asset["scene"]).convert("RGB")
-        quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
+        scene = Image.open(_scene_file(base, asset)).convert("RGB")
+        given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
+        quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         quads = fit_sheets(scene, quads)
         crop, q2 = photo_area(scene, quads, H-FH-HB)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)
@@ -525,10 +535,12 @@ def cover_page_asset(spec: dict, cov: dict, base=None) -> dict:
     if len(cand) >= n: a["pages"] = cand[:n]
     return a
 
-def main():
-    if len(sys.argv) < 2: raise SystemExit(__doc__)
-    sp = Path(sys.argv[1]).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
-    out = Path(sys.argv[2]) if len(sys.argv) > 2 else base/S.get("out_dir", "marketing/coral")
+def render(spec_path, out=None):
+    """Render the set described by a spec file. The one entry point builds call (thumbs.py)."""
+    sp = Path(spec_path).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
+    for _a in S.get("assets", []):          # a bank slot resolves against the spec's pack
+        _a["_pack"] = S.get("pack")
+    out = Path(out) if out else base/S.get("out_dir", "marketing/coral")
     sig = _BRAND.get("signature")
     if not _STUDIO and sig:
         # a seller with a signature look: data-driven layout (Oak & Wonder never takes this path)
@@ -541,7 +553,7 @@ def main():
         for a in S["assets"]:
             if not only or a["name"] in only: print("ok", out/f"{a['name']}.png", "(%s)" % st.template)
         if (out/"cover-page.png").exists(): print("ok", out/"cover-page.png", "(PDF page 1)")
-        return
+        return {"spec": S, "out": out, "rec": [], "qa": {}, "style": st.template}
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
     # The palette the set was rendered with belongs IN the artifact: QA must grade the file it is
     # looking at, not whatever OAK_BRAND happens to be set in the shell that runs the check.
@@ -562,5 +574,10 @@ def main():
         (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     for r in rec: print("ok", out/f"{r['asset']}.png")
     if cov: print("ok", out/"cover-page.png", "(PDF page 1)")
+    return {"spec": S, "out": out, "rec": rec, "qa": qa, "style": "coral"}
+
+def main():
+    if len(sys.argv) < 2: raise SystemExit(__doc__)
+    render(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
 
 if __name__ == "__main__": main()

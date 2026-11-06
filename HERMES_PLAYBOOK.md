@@ -235,30 +235,24 @@ choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys s
   with a soft shadow on the page). No text on the photo, still. Keep the cuff entering from the frame edge, not chopped
   mid-wrist by the footer.
 
-1. **Desk scenes** (image model, `tools/ow art`): add to `art_plan.json` `scenes`, all with `"landscape": true`:
-   - DEFAULT (hand): `{"name": "coral-hero", "template": "desk_scene_coral_hand_single", "props": "...", "hand_side": "bottom-right", "pose": "holding a yellow pencil ... as if writing"}`
-     and per thumb `{"name": "coral-t1", "template": "desk_scene_coral_hand_two", "props": "...", "hand_side": "left", "pose": "pointing with the index finger ..."}`
-     (one scene per asset - pose variants are listed in `shared/prompts/desk_scene_coral_hand_two.txt`).
-   - Hand-free fallback templates (only if a hand scene keeps failing):
-   - `{"name": "coral-hero", "template": "desk_scene_coral_single", "props": "..."}` (cover)
-   - 2-3 x `{"name": "coral-two-a", "template": "desk_scene_coral_two", "props": "..."}` (thumbnails; reuse a scene for 2 thumbs if needed)
-   Prompt text lives in `shared/prompts/desk_scene_coral_*.txt`: warm honey oak desk, soft light from upper left,
-   BLANK white letter sheets (no text), props only at the top corners/sides and NEVER near the bottom edge
-   (the footer covers it), no tape/logos/hands. Look at each scene: all sheet corners visible, paper blank.
-2. Write `build/<slug>/marketing-coral.json` (shape: `shared/templates/marketing-coral.example.json`):
-   `grade_label` (e.g. KINDERGARTEN), `pages` (real page count), and the 5 assets with `scene` + `pages` (real `hi/p-NN.png`).
-   `corners` are optional: blank sheets are found automatically (left to right) and the page quad is
-   grown until the printed page covers the sheet (no white sliver, `ghost` <= 1 %); give them by hand
-   (TL, TR, BR, BL in scene px) only if detection picks up the wrong rectangle entirely.
-   A ghost over 1 % after that, or a page that is not flat, is a photo problem: regenerate the scene.
-   Hand keys per asset in marketing-coral.json (all optional): `"hand_side"` (right|bottom-right|left|bottom-left|none),
-   `"hand_box"` [x0,y0,x1,y1] scene px where the hand is, `"hand_sat"` (23 default; 12 when the cream cuff lies on the sheet),
-   `"hand_lum"` (110; 100 with sat 12), `"hand_exclude"` [polygons] to cut the hand's own soft shadow out of the mask,
-   `"hand": false` to switch it off. Give `corners` by hand for hand scenes (the hand spoils auto detection of that corner).
-   If the mask covers <0.3 % or >20 % of the sheets the script falls back to the hand-free composite and logs it
-   (`_qa.json` `"hand": "fallback"`) - then fix the keys or regenerate the scene.
-3. `tools/ow marketing_coral build/<slug>/marketing-coral.json` -> `marketing/cover.png`, `thumb-1..4.png`,
-   `*-820.png`, `cover-page.png`, `_qa.json`, `_coral.json`. The script warps each real page onto its sheet,
+1. **Desk scenes come from the scene bank - not from the image model.**
+   `tools/ow bank` lists the packs; a pack is five approved photos (`hero`, `two-a`..`two-d`) whose
+   `meta.json` records the hand, the measured sheet corners and the paper's lightness.
+   `tools/ow bank verify <pack>` must say OK. Pick the pack that matches the theme (`autumn`,
+   `neutral`, ...); a themed pack with pumpkins or snowflakes on a mismatched product is wrong.
+   Generate a new scene ONLY when no pack fits: make a five-scene batch with `tools/ow art`
+   (`landscape: true`, hand templates from `shared/prompts/desk_scene_coral_hand_*.txt`), then bank it
+   once - `tools/ow bank add <pack> <slot> <png> --template ... --hand`, `tools/ow bank calibrate <pack>`,
+   `tools/ow bank verify <pack>` - and every later product reuses it. Never hand-set corners for a build.
+2. **The five assets and their spec are generated, not written.** `tools/ow thumbs build/<slug> --pack <pack>`
+   renders cover + thumb-1..4 and runs `mqa` in one go: cover = the first activity page, thumb-1 = the
+   contents page + an activity, thumb-2 = two activities, thumb-3 = an activity + its own key,
+   thumb-4 = the coloured sample + a literacy page. Every page comes from `meta.json` TOC/KEYMAP and
+   every page exists, so a wrong page or a wrong page count is impossible. `--check` prints the spec
+   without rendering; `--out <dir>` renders elsewhere. Read the spec it wrote before you accept it.
+3. What step 2 renders (it calls `tools/ow marketing_coral` for you; run that directly only to re-render a
+   spec you edited) -> `marketing/cover.png`, `thumb-1..4.png`, `*-820.png`, `cover-page.png`, `_qa.json`,
+   `_coral.json`. The script warps each real page onto its sheet,
    lights it with the photo, crops the photo around the sheets (props never cut by the footer), and sets all text.
    Style (fixed in code, do not change per product):
    - Header: the brand `coral_header`, 470 px tall for a 2-line title, 410 px for 1 line; `coral_ink` 6 px line under it.

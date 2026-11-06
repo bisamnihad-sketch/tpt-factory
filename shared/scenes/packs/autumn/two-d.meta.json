@@ -1,0 +1,53 @@
+{
+ "template": "desk_scene_coral_hand_two",
+ "hand": true,
+ "paper": {
+  "share": 0.415,
+  "p10": 226,
+  "p50": 235
+ },
+ "added_at": "2026-11-06T13:45:37",
+ "hand_side": "right",
+ "pose": "resting loosely with a pencil, pausing between words",
+ "sheets": 2,
+ "note": "clean even light, best of the set",
+ "corners": [
+  [
+   [
+    313.2,
+    276.9
+   ],
+   [
+    1126.5,
+    210.7
+   ],
+   [
+    1210.8,
+    1307.0
+   ],
+   [
+    373.5,
+    1379.3
+   ]
+  ],
+  [
+   [
+    1273.2,
+    210.5
+   ],
+   [
+    2092.4,
+    264.7
+   ],
+   [
+    2357.5,
+    1553.9
+   ],
+   [
+    1206.9,
+    1306.9
+   ]
+  ]
+ ],
+ "corners_note": "lum 170 sat 25, ghost after fit 0.5%"
+}

@@ -1,0 +1,22 @@
+{
+ "label": "Autumn desk (approved AraCraft set)",
+ "theme": "autumn",
+ "neutral": false,
+ "slots": {
+  "hero": {
+   "source": "/opt/tpt/workspaces/4768052658ce48c1bb4d6e6fc328be8b/project/build/pumpkin-stem-activities-k2/scenes/hero.png"
+  },
+  "two-a": {
+   "source": "/opt/tpt/workspaces/4768052658ce48c1bb4d6e6fc328be8b/project/build/pumpkin-stem-activities-k2/scenes/two-a.png"
+  },
+  "two-b": {
+   "source": "/opt/tpt/workspaces/4768052658ce48c1bb4d6e6fc328be8b/project/build/pumpkin-stem-activities-k2/scenes/two-b.png"
+  },
+  "two-c": {
+   "source": "/opt/tpt/workspaces/4768052658ce48c1bb4d6e6fc328be8b/project/build/pumpkin-stem-activities-k2/scenes/two-c.png"
+  },
+  "two-d": {
+   "source": "/opt/tpt/workspaces/4768052658ce48c1bb4d6e6fc328be8b/project/build/pumpkin-stem-activities-k2/scenes/two-d.png"
+  }
+ }
+}

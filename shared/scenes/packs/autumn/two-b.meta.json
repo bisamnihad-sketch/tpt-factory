@@ -1,0 +1,53 @@
+{
+ "template": "desk_scene_coral_hand_two",
+ "hand": true,
+ "paper": {
+  "share": 0.459,
+  "p10": 226,
+  "p50": 233
+ },
+ "added_at": "2026-11-06T13:45:37",
+ "hand_side": "bottom-right",
+ "pose": "holding a yellow pencil near the lower-right of the right sheet",
+ "sheets": 2,
+ "note": "soft diagonal glare on the left sheet; tamed by the 7% lighting",
+ "corners": [
+  [
+   [
+    237.3,
+    343.1
+   ],
+   [
+    1104.8,
+    294.9
+   ],
+   [
+    1171.0,
+    1433.4
+   ],
+   [
+    291.5,
+    1487.7
+   ]
+  ],
+  [
+   [
+    1255.4,
+    294.9
+   ],
+   [
+    2122.8,
+    343.1
+   ],
+   [
+    2080.7,
+    1210.5
+   ],
+   [
+    1201.2,
+    1439.5
+   ]
+  ]
+ ],
+ "corners_note": "lum 170 sat 25, ghost after fit 1.0%"
+}

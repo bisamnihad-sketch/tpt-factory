@@ -1,0 +1,22 @@
+{
+ "label": "Neutral desk (pencils only)",
+ "theme": "neutral",
+ "neutral": true,
+ "slots": {
+  "hero": {
+   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/hero.png"
+  },
+  "two-a": {
+   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-a.png"
+  },
+  "two-b": {
+   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-b.png"
+  },
+  "two-c": {
+   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-c.png"
+  },
+  "two-d": {
+   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-d.png"
+  }
+ }
+}

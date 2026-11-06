@@ -260,6 +260,13 @@ SEAM_PROTECT = True     # keep the paper's contact shadow off the hand (tests fl
 
 # ---- child's hand on top of the real page (default since Nov 2026) ----
 HAND_SIDES = {"right": (0.62, 0.40, 1.0, 1.0), "bottom-right": (0.60, 0.45, 1.0, 1.0), "left": (0.0, 0.40, 0.38, 1.0), "bottom-left": (0.0, 0.45, 0.40, 1.0)}
+def paper_mask(scene, sat_max=23, lum_min=110):
+    """Pixels that read as blank paper (low saturation, bright) - the inverse of what a hand covers."""
+    hsv = scene.convert("HSV"); _, S_, V_ = hsv.split()
+    return ImageChops.multiply(S_.point(lambda v: 255 if v < sat_max * 2.55 else 0),
+                               V_.point(lambda v: 255 if v > lum_min else 0))
+
+
 def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None, clip_sheets=True):
     """mask (L) of non-paper pixels inside the sheets (hand, pencil, sleeve), largest blobs only"""
     hsv = scene.convert("HSV"); _, S, V = hsv.split()
@@ -326,9 +333,12 @@ def hand_mask(scene, quads, asset):
         raise SystemExit(f"{asset.get('name')}: hand mask covers {frac:.1%} of the sheets - the pose "
                          f"(hand_side={asset.get('hand_side')}) does not match the photo; fix the scene "
                          "or its meta.json, do not ship a thumbnail with a phantom hand")
-    # keep only skin/crayon/pencil: the hand's soft shadow on the paper used to travel with the mask
-    # and repaint a grey haze over whatever it covered (a flag, a copyright line)
-    occ = ImageChops.multiply(occ, skin).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.MaxFilter(3))
+    # the mask keeps every non-paper pixel of the hand region, sleeve included: restricting it to
+    # skin tones left the cream sleeve under the page, so the print showed through the cuff
+    occ = ImageChops.multiply(occ, skin.point(lambda v: 255)).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.MaxFilter(3))
+    soft = on_sheet.filter(ImageFilter.MaxFilter(max(5, (scene.width // 120) | 1)))   # the sleeve next to the skin
+    grown = ImageChops.multiply(ImageChops.difference(soft, skin.point(lambda v: 0)), on_sheet)
+    occ = ImageChops.lighter(occ, ImageChops.multiply(grown, ImageChops.invert(paper_mask(scene))))
     return occ
 
 def _quad_mask(size, quad, ss=4):
@@ -488,7 +498,19 @@ def composite(scene, sheets, occ=None):
         sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(5, sw/140))), pages_m).point(lambda v: 255-int(v*0.09))
         out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
         # a hard mask: a semi-transparent edge painted the desk photo over the print as a grey haze
-        out.paste(scene, (0, 0), occ.point(lambda v: 255 if v > 96 else 0).filter(ImageFilter.GaussianBlur(1.2)))
+        hand = scene
+        try:   # a vertical band in the source photo would reappear across the wrist: flatten it here only
+            import numpy as _np
+            g = _np.asarray(scene.convert("L"), dtype=_np.float32)
+            colp = g[int(sh*0.25):int(sh*0.85)].mean(axis=0)
+            sm_ = _np.convolve(colp, _np.ones(5)/5, mode="same")
+            band = _np.clip(-(sm_ - _np.convolve(sm_, _np.ones(81)/81, mode="same")), -6, 6)
+            if float(_np.abs(band).max()) > 0.8:
+                arr = _np.asarray(scene, dtype=_np.float32) + band[None, :, None]
+                hand = Image.fromarray(_np.clip(arr, 0, 255).astype("uint8"))
+        except Exception:
+            hand = scene
+        out.paste(hand, (0, 0), occ.point(lambda v: 255 if v > 96 else 0).filter(ImageFilter.GaussianBlur(1.2)))
     noise = Image.effect_noise((sw, sh), 10).convert("RGB")
     out = Image.blend(out, ImageChops.overlay(out, noise), 0.06)
     composite.ghosts = ghosts

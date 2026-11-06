@@ -260,7 +260,7 @@ SEAM_PROTECT = True     # keep the paper's contact shadow off the hand (tests fl
 
 # ---- child's hand on top of the real page (default since Nov 2026) ----
 HAND_SIDES = {"right": (0.62, 0.40, 1.0, 1.0), "bottom-right": (0.60, 0.45, 1.0, 1.0), "left": (0.0, 0.40, 0.38, 1.0), "bottom-left": (0.0, 0.45, 0.40, 1.0)}
-def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None):
+def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None, clip_sheets=True):
     """mask (L) of non-paper pixels inside the sheets (hand, pencil, sleeve), largest blobs only"""
     hsv = scene.convert("HSV"); _, S, V = hsv.split()
     paper = ImageChops.multiply(S.point(lambda v: 255 if v < sat_max*255/100*2.55/2.55 else 0), V.point(lambda v: 255 if v > lum_min else 0))
@@ -272,6 +272,13 @@ def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None):
         inside = ImageChops.multiply(inside, b.point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.GaussianBlur(2)))
     rim = max(3, (scene.width // 300) | 1)          # shrink the containment: the grown page quad
     inside = inside.filter(ImageFilter.MinFilter(rim))   # overhangs the sheet into bare wood
+    if not clip_sheets:
+        # the hand crosses the page edge: a mask that stops at the paper cuts the wrist with a
+        # straight line. Off the paper the paste is scene-over-scene, so it costs nothing.
+        inside = Image.new("L", scene.size, 255)
+        if box:
+            b = Image.new("L", scene.size, 0); ImageDraw.Draw(b).rectangle(box, fill=255)
+            inside = b.filter(ImageFilter.GaussianBlur(max(6, scene.width // 90))).point(lambda v: 255 if v > 40 else 0)
     occ = ImageChops.multiply(inside, ImageChops.invert(paper))
     if exclude:
         ex = Image.new('L', scene.size, 255); dx = ImageDraw.Draw(ex)
@@ -291,18 +298,25 @@ def hand_mask(scene, quads, asset):
         fx0, fy0, fx1, fy1 = HAND_SIDES[side]
         box = [int(fx0*scene.width), int(fy0*scene.height), int(fx1*scene.width), int(fy1*scene.height)]
     try:
-        occ = occluder(scene, quads, sat_max=asset.get("hand_sat", 23), lum_min=asset.get("hand_lum", 110), box=box, exclude=asset.get("hand_exclude"))
+        # NOT clipped to the paper: the hand crosses the page edge, and a mask that stops there cuts
+        # the wrist with a straight line (owner, Nov 2026). Pasting the scene over the scene off-page
+        # is a no-op, so the unclipped mask costs nothing.
+        occ = occluder(scene, quads, sat_max=asset.get("hand_sat", 23), lum_min=asset.get("hand_lum", 110),
+                       box=box, exclude=asset.get("hand_exclude"), clip_sheets=False)
     except Exception as e:
         print(f"  hand mask failed ({e}) - hand-free fallback"); return None
     inside = Image.new("L", scene.size, 0); d = ImageDraw.Draw(inside)
     for q in quads: d.polygon([tuple(p) for p in q], fill=255)
-    a_in = sum(inside.histogram()[128:]) or 1; a_occ = sum(occ.histogram()[128:])
+    rim = max(3, (scene.width // 300) | 1)
+    inside = inside.filter(ImageFilter.MinFilter(rim))
+    on_sheet = ImageChops.multiply(occ, inside)          # the guards only count the part over paper
+    a_in = sum(inside.histogram()[128:]) or 1; a_occ = sum(on_sheet.histogram()[128:])
     frac = a_occ / a_in
     # a real hand or crayon is strongly coloured or very dark; wood, paper and cast shadow are not
     hsv2 = scene.convert("HSV"); S2 = hsv2.getchannel("S"); V2 = hsv2.getchannel("V")
     skin = ImageChops.lighter(S2.point(lambda v: 255 if v >= 55 else 0), V2.point(lambda v: 255 if v <= 90 else 0))
-    got = sum(ImageChops.multiply(occ, skin).histogram()[128:])
-    area = sum(occ.histogram()[128:])
+    got = sum(ImageChops.multiply(on_sheet, skin).histogram()[128:])
+    area = sum(on_sheet.histogram()[128:])
     hand_share = got / max(1, area)
     asset["_hand_share"] = round(hand_share, 3)
     if area and hand_share < 0.60:

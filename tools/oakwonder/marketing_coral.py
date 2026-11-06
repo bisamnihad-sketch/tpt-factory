@@ -255,6 +255,9 @@ def find_sheets(scene, n, lum=185, sat=34):
     return sorted(out, key=lambda q: q[0][0])
 
 
+SEAM_PROTECT = True     # keep the paper's contact shadow off the hand (tests flip this off)
+
+
 # ---- child's hand on top of the real page (default since Nov 2026) ----
 HAND_SIDES = {"right": (0.62, 0.40, 1.0, 1.0), "bottom-right": (0.60, 0.45, 1.0, 1.0), "left": (0.0, 0.40, 0.38, 1.0), "bottom-left": (0.0, 0.45, 0.40, 1.0)}
 def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None):
@@ -399,6 +402,16 @@ def composite(scene, sheets, occ=None):
     scene = scene.convert("RGB"); sw, sh = scene.size
     S = np.asarray(scene, dtype=np.float32)
     out = S.copy(); ghosts = []; pages_m = Image.new("L", (sw, sh), 0)
+    prot = None
+    if occ is not None and SEAM_PROTECT:
+        # nothing the paper casts may land on the hand: where it crossed the page edge the shadowed
+        # sleeve met the raw pasted hand and read as a straight seam through the wrist
+        bb = occ.point(lambda v: 255 if v > 100 else 0).getbbox()
+        if bb:
+            pad = int(sw * 0.012)
+            prot = Image.new("L", (sw, sh), 0)
+            ImageDraw.Draw(prot).rectangle([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], fill=255)
+            prot = ImageChops.invert(prot.filter(ImageFilter.GaussianBlur(max(8, sw / 50))))
     hsv = scene.convert("HSV").split()
     paper = ImageChops.multiply(scene.convert("L").point(lambda v: 255 if v > 185 else 0), hsv[1].point(lambda v: 255 if v < 40 else 0))
     for page, quad in sheets:
@@ -446,6 +459,8 @@ def composite(scene, sheets, occ=None):
         wide = np.asarray(mb.filter(ImageFilter.GaussianBlur(max(4, sw/90))), dtype=np.float32) / 255
         shade = np.clip(0.42 * cs + 0.12 * wide, 0, 0.45)[..., None]
         warm = np.array([0.80, 0.72, 0.64], dtype=np.float32)          # multiply-like, warm on wood
+        if prot is not None:
+            shade = shade * (np.asarray(prot, dtype=np.float32) / 255)[..., None]
         out = out * (1 - shade + shade * warm)
         m = (np.asarray(mask, dtype=np.float32) / 255)[..., None]
         out = out * (1 - m) + lit * m
@@ -647,7 +662,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         scene = Image.open(_scene_file(base, asset)).convert("RGB")
         _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
         for _k in ("hand_side", "hand_box"):
-            if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
+            if _bank.get(_k): asset[_k] = _bank[_k]      # the photo owns its pose, not the spec
         given = _bank_corners(asset)
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         ph_img = centred_page(scene, quads[0], pgs[0], W, H-FH-HB)
@@ -656,9 +671,13 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         scene = Image.open(_scene_file(base, asset)).convert("RGB")
         _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
         for _k in ("hand_side", "hand_box"):
-            if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
+            if _bank.get(_k): asset[_k] = _bank[_k]      # the photo owns its pose, not the spec
         given = _bank_corners(asset)
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
+        if len(pgs) > len(quads):
+            raise SystemExit(f"{asset.get('name')}: the scene shows {len(quads)} sheet(s) but the asset lists "
+                             f"{len(pgs)} pages - the extra page would be dropped silently. Use a scene with one "
+                             f"sheet per page (bank slots two-a..two-d have two), or remove the page.")
         quads = fit_sheets(scene, quads)
         crop, q2 = photo_area(scene, quads, H-FH-HB)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)
@@ -710,7 +729,7 @@ def render(spec_path, out=None):
         for a in S["assets"]:      # the signature path opens scene files: resolve a bank slot first,
             sc = a.get("scene") or ""      # and let the scene's own pose drive the hand mask
             pose = _SB.pose(sc, a.get("_pack"))
-            if pose.get("hand_side") and not a.get("hand_side"): a["hand_side"] = pose["hand_side"]
+            if pose.get("hand_side"): a["hand_side"] = pose["hand_side"]     # the photo owns its pose
             c = _SB.corners(sc, a.get("_pack"))
             if c: a["corners"] = c          # a bank scene owns its sheets, whatever the spec says
             a["scene"] = str(_scene_file(base, a))

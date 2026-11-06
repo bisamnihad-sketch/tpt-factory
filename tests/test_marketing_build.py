@@ -38,6 +38,17 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(a["_hand"], "off")
         import shutil; shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_a_page_cannot_be_dropped_silently(self):
+        """One sheet, two pages used to paste only the first and lose the second without a word."""
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix="build-")); out = tmp / "out"
+        a = _fixture(tmp)
+        Image.new("RGB", (612, 792), "white").save(tmp / "hi" / "p-05.png")
+        a["pages"] = ["hi/p-04.png", "hi/p-05.png"]
+        with self.assertRaises(SystemExit) as e:
+            MC.build(a, tmp, "KINDERGARTEN", 28, out)
+        self.assertIn("dropped", str(e.exception))
+
     def test_pdf_cover_sells_the_page_the_listing_cover_shows(self):
         spec = {"assets": [{"name": "cover", "pages": ["hi/p-04.png"]},
                            {"name": "thumb-1", "title": "WHAT'S INCLUDED", "pages": ["hi/p-02.png", "hi/p-14.png"]},

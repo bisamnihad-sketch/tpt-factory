@@ -247,8 +247,10 @@ choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys s
    (the footer covers it), no tape/logos/hands. Look at each scene: all sheet corners visible, paper blank.
 2. Write `build/<slug>/marketing-coral.json` (shape: `shared/templates/marketing-coral.example.json`):
    `grade_label` (e.g. KINDERGARTEN), `pages` (real page count), and the 5 assets with `scene` + `pages` (real `hi/p-NN.png`).
-   `corners` are optional: blank sheets are found automatically (left to right); give them by hand
-   (TL, TR, BR, BL in scene px) if detection fails.
+   `corners` are optional: blank sheets are found automatically (left to right) and the page quad is
+   grown until the printed page covers the sheet (no white sliver, `ghost` <= 1 %); give them by hand
+   (TL, TR, BR, BL in scene px) only if detection picks up the wrong rectangle entirely.
+   A ghost over 1 % after that, or a page that is not flat, is a photo problem: regenerate the scene.
    Hand keys per asset in marketing-coral.json (all optional): `"hand_side"` (right|bottom-right|left|bottom-left|none),
    `"hand_box"` [x0,y0,x1,y1] scene px where the hand is, `"hand_sat"` (23 default; 12 when the cream cuff lies on the sheet),
    `"hand_lum"` (110; 100 with sat 12), `"hand_exclude"` [polygons] to cut the hand's own soft shadow out of the mask,
@@ -273,7 +275,11 @@ choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys s
    (if the tip vanished, lower `hand_sat`).
 5. **7b Marketing check (HARD):** `tools/ow mqa build/<slug>` (detects the coral style from `marketing/_qa.json`):
    1600x1600 size, coral header color, white/charcoal footer, charcoal frame, title + subtitle set, pages inside
-   their sheets (no blank sheet edge), colored samples fully colored, title-matches-contents rule. Then record a
+   their sheets (no blank sheet edge), colored samples fully colored, title-matches-contents rule. The palette
+   it grades against is the one recorded in `marketing/_qa.json` at render time, so it is correct for a seller
+   store with or without `OAK_BRAND` set - rerun `marketing_coral` rather than exporting env vars to "fix" a colour
+   FAIL. A scene without `.meta.json` reports the hand as `expected-unverified`: that is NOT a failure and is not a
+   reason to regenerate the photo, it is confirmed by eye in the verdict below. Then record a
    verdict for each of cover, thumb-1..4:
    `tools/ow mqa verdict build/<slug> thumb-3 pass "title+pill readable, activity and its key flat, nothing on photo"`.
 6. Rebuild the PDF with the coral cover page as page 1:

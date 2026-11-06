@@ -12,7 +12,7 @@ required too (props do not cover words, page flat on the sheet, text readable). 
 verdict is tied to the image's SHA-256, so re-rendering an asset clears it.
 """
 from __future__ import annotations
-import argparse, json, re
+import argparse, json, os, re
 from pathlib import Path
 from .pagecheck import sha, now, uncolored_holes, MIN_NOTE
 
@@ -50,6 +50,18 @@ def coral_style_checks(im, hb, fh=120):
 def _hx(h):
     h = (h or "#000000").lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
+
+def use_brand_record(br):
+    """Grade against the palette the set was RENDERED with (written into marketing/_qa.json).
+
+    Without this the check silently falls back to the studio's coral whenever OAK_BRAND is not
+    exported in the shell running it, so a correct seller set reports 5/5 AUTO FAIL."""
+    global CORAL, CHAR, STUDIO_LABEL, SIG
+    if not isinstance(br, dict) or not br.get("header"): return False
+    CORAL = _hx(br.get("header")); CHAR = _hx(br.get("ink") or "#111111")
+    STUDIO_LABEL = (br.get("store") or STUDIO_LABEL).upper()
+    SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
+    return True
 def signature_checks(im, sig, fh=120):
     """Pixel checks for a store signature template (palette + footer + frame aware)."""
     im = im.convert("RGB"); W, H = im.size; R = []; c = {**{"primary": "#2E5E8C", "footer_bg": "#1F1F1F", "background": "#FFF8EE", "ink": "#1F1F1F"}, **(sig.get("colors") or {})}
@@ -102,6 +114,11 @@ def run(build_dir: Path) -> dict:
     if p.exists():
         try: prev = {a["asset"]: a for a in json.loads(p.read_text())["assets"]}
         except Exception: prev = {}
+    if use_brand_record(pq.get("brand")):
+        pass
+    elif not os.environ.get("OAK_BRAND"):
+        print("marketing check: WARNING no brand recorded in marketing/_qa.json and no OAK_BRAND - "
+              "grading as %s; re-render the set with tools/ow marketing_coral" % STUDIO_LABEL)
     texts_all = [content.get("title", ""), listing_title(md)] + [x for t in spec.get("thumbs", []) for x in (t.get("title"), t.get("strip"))] + [spec.get("cover", {}).get("title"), spec.get("cover", {}).get("strip")]
     if any((v or {}).get("style") in ("coral", "signature") for v in pq.values()):
         texts_all = [content.get("title", ""), listing_title(md)] + [x for k_, v in pq.items() if k_ != "cover-page" for x in (v.get("title"), v.get("strip"))]
@@ -130,7 +147,11 @@ def run(build_dir: Path) -> dict:
             ok("pages fully in frame (not cut by edge or band)", not badf, ", ".join(badf) or (f"{len(fr)} page(s) fully visible" if fr else "no photo panel"))
         if q.get("hand_expected"):
             hs = q.get("hand", "off")
-            ok("child's hand present (brand hand on)", hs == "on", {"on": "scene metadata says hand", "expected-missing": "HAND EXPECTED BUT NOT PRESENT: scene was generated without a hand (regenerate with desk_scene_coral_hand_*)", "expected-unverified": "hand expected; scene has no metadata - check the photo by eye", "fallback": "hand expected but no hand found in the scene"}.get(hs, hs))
+            ok("child's hand present (brand hand on)", hs in ("on", "expected-unverified"),
+               {"on": "scene metadata says hand",
+                "expected-missing": "HAND EXPECTED BUT NOT PRESENT: scene was generated without a hand (regenerate with desk_scene_coral_hand_*)",
+                "expected-unverified": "hand expected; this scene predates metadata - confirm the hand by eye in the written verdict",
+                "fallback": "hand expected but no hand found in the scene"}.get(hs, hs) or "")
         holes = []
         for pp in q.get("panels", []):
             for pg in pp.get("pages", []):

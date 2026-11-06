@@ -28,6 +28,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 HERE = Path(__file__).resolve().parent
 FONT = next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf"] if p.exists()), None) or next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf", HERE / "Fredoka-VariableFont_wdth,wght.ttf"] if p.exists()), None)
 W = 1600; MX = 60; FH = 120; FRAMEW = 6
+GHOST_TARGET = 0.010   # page must cover its sheet: <=1% of the sheet may show as blank paper
 from . import brand_profile as _BP     # brand values are data, never constants
 
 _BRAND = _BP.active()
@@ -184,6 +185,46 @@ def _masked_blur(im, m, r):
     import numpy as _np
     n = _np.asarray(num, dtype=_np.float32); d = _np.asarray(mb, dtype=_np.float32)[..., None]
     return _np.where(d > 1, n * 255.0 / _np.maximum(d, 1), 0)
+
+def _grow(q, f):
+    """Scale a page quad about its own centre: f=0.02 covers a 2 % paper sliver."""
+    cx = sum(p[0] for p in q) / len(q); cy = sum(p[1] for p in q) / len(q)
+    return [(p[0] + (p[0] - cx) * f, p[1] + (p[1] - cy) * f) for p in q]
+
+def sheet_ghost(scene, quad, lum=185, sat=40):
+    """Share of the sheet that still shows the scene's blank paper just outside the printed page.
+
+    The same measure composite() reports, but per quad and without rendering the page: a page
+    that does not reach the sheet's edge leaves a white sliver that reads as a second edge, and
+    the agent used to hand-set corners or regenerate the scene to get rid of it. Measured on a
+    downscaled copy: it is a ratio, and a full-res scene per candidate costs seconds."""
+    k = min(1.0, 900.0 / max(1, scene.width))
+    sw, sh = max(1, int(scene.width * k)), max(1, int(scene.height * k))
+    if k < 1.0:
+        scene = scene.resize((sw, sh), Image.LANCZOS); quad = [(x * k, y * k) for x, y in quad]
+    hsv = scene.convert("HSV").split()
+    paper = ImageChops.multiply(scene.convert("L").point(lambda v: 255 if v > lum else 0),
+                                hsv[1].point(lambda v: 255 if v < sat else 0))
+    mask = _quad_mask((sw, sh), quad)
+    mb = mask.point(lambda v: 255 if v > 250 else 0)
+    ring = ImageChops.subtract(mask.filter(ImageFilter.MaxFilter(max(3, int(round(15 * k))) | 1)), mb)
+    g = ImageChops.multiply(ring, paper).point(lambda v: 255 if v > 128 else 0).histogram()[255]
+    return g / max(1, mb.histogram()[255])
+
+def fit_sheets(scene, quads, target=GHOST_TARGET):
+    """Grow the page quads until the printed page covers the scene's blank sheet.
+
+    Detection lands a few pixels inside the paper, so a sliver of the blank sheet stays visible
+    beside the warped page and marketing QA rejects the thumbnail. Growing by <= 5 % hides the
+    sliver without moving the framing; hand-set corners are respected and only grown if needed."""
+    cur = max(sheet_ghost(scene, q) for q in quads)
+    if cur <= target: return quads
+    best = (cur, quads)
+    for f in (0.01, 0.02, 0.03, 0.05):
+        gq = [_grow(q, f) for q in quads]; g = max(sheet_ghost(scene, q) for q in gq)
+        if g < best[0]: best = (g, gq)
+        if g <= target: break
+    return best[1]
 
 def composite(scene, sheets, occ=None):
     """sheets: [(page_img, quad)] -> photo with the real pages lying on the desk.
@@ -434,6 +475,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
     else:
         scene = Image.open(base/asset["scene"]).convert("RGB")
         quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else find_sheets(scene, len(pgs))
+        quads = fit_sheets(scene, quads)
         crop, q2 = photo_area(scene, quads, H-FH-HB)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)
         want = _BRAND.get("hand", True) is not False and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
@@ -498,9 +540,15 @@ def main():
         if (out/"cover-page.png").exists(): print("ok", out/"cover-page.png", "(PDF page 1)")
         return
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
-    (out/"_coral.json").write_text(json.dumps({"style": "coral", "assets": rec}, indent=1), encoding="utf-8")
+    # The palette the set was rendered with belongs IN the artifact: QA must grade the file it is
+    # looking at, not whatever OAK_BRAND happens to be set in the shell that runs the check.
+    brand_rec = {"store": STUDIO_LABEL, "style": "studio" if _STUDIO else "seller",
+                 "header": "#%02X%02X%02X" % CORAL, "pill": "#%02X%02X%02X" % BRICK,
+                 "cream": "#%02X%02X%02X" % CREAM, "ink": "#%02X%02X%02X" % CHAR}
+    (out/"_coral.json").write_text(json.dumps({"style": "coral", "brand": brand_rec, "assets": rec}, indent=1), encoding="utf-8")
     # same shape tools/ow mqa reads (marketing/_qa.json)
     qa = {r["asset"]: {"title": r["title"], "strip": r["sub"], "style": "coral", "header_h": r["header_h"], "hand": r.get("hand", "off"), "hand_expected": r.get("hand_expected", False), "frame": r.get("frame", []), "panels": [{"scene": r["scene"], "pages": r["pages"], "ghost": r["ghost"]}]} for r in rec}
+    qa["brand"] = brand_rec
     (out/"_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     cov = next((a for a in S["assets"] if a["name"] == "cover"), None)
     if cov:   # portrait PDF page 1 (letter, 1632x2112) in the same style: tools/ow packet --cover <out>/cover-page.png

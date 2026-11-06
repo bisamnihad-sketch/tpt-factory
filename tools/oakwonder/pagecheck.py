@@ -120,7 +120,15 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
     im = Image.open(png).convert("RGB"); W, H = im.size; kind = page_kind(n, meta); R = []
     ok = lambda name, c, detail="": R.append({"check": name, "ok": bool(c), "detail": detail})
     flat = text.replace("\n", " ")
-    ok("© line", STUDIO in flat, "" if STUDIO in flat else f"'© {STUDIO}' not found in the page text")
+    studio = STUDIO
+    try:                                    # a seller build carries its own copyright; grade against that
+        import json as _json
+        _c = _json.loads((Path(png).resolve().parents[2] / "marketing/_coral.json").read_text())
+        _b = _c.get("brand") or {}
+        studio = (_c.get("copyright") or _b.get("copyright") or _b.get("store") or studio).strip() or studio
+    except Exception:
+        pass
+    ok("© line", studio in flat, "" if studio in flat else f"'© {studio}' not found in the page text")
     ok("page number", re.search(rf"(^|\s){n}(\s|$)", text) is not None, "" if re.search(rf"(^|\s){n}(\s|$)", text) else f"number {n} not found")
     bi = broken_images(svg); ok("images open", not bi, "; ".join(bi[:5]))
     if kind != "cover":

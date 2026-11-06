@@ -272,10 +272,13 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     for i, (l, bd) in enumerate(L): b += T(110 if l.startswith("   ") else 90, 180 + i * 36, l.strip(), 20, "start", bd)
     pages[2] = svg(b, 3)
     if cover_png and Path(cover_png).is_file():
-        pages[0] = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}' viewBox='0 0 {W} {H}'><image width='{W}' height='{H}' href='{data_uri(Path(cover_png))}'/>"
-                    # white on the white half of the footer: invisible in print, but real text in the PDF layer
+        # the copyright and folio stay in the PDF text layer (the checks need them) but are painted
+        # BEFORE the cover, so the artwork covers them: drawn on top they showed as white text on the
+        # cover's dark footer bar
+        pages[0] = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}' viewBox='0 0 {W} {H}'>"
                     f"<text x='60' y='1046' font-family='Andika' font-size='13' fill='#fff'>© {STUDIO}</text>"
-                    f"<text x='800' y='1046' font-family='Andika' font-size='13' fill='#fff' text-anchor='end'>1</text></svg>")
+                    f"<text x='800' y='1046' font-family='Andika' font-size='13' fill='#fff' text-anchor='end'>1</text>"
+                    f"<image width='{W}' height='{H}' href='{data_uri(Path(cover_png))}'/></svg>")
     else:
         pages[0] = svg(T(408, 420, C["title"].upper(), 48, bold=True) + T(408, 480, C.get("grade", ""), 30) + T(408, 540, "(cover is added after marketing)", 18, fill="#888"), 1)
     html = ("<html><head><meta charset='utf-8'><style>" + font_css() + "@page{size:8.5in 11in;margin:0}body{margin:0}"

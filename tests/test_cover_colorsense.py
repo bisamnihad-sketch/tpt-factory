@@ -1,4 +1,4 @@
-"""Fix 4: cover-page never repeats the cover's page; color-by-number keys match the real object."""
+"""The PDF cover sells the same page as the listing cover; color-by-number keys match the real object."""
 from __future__ import annotations
 
 import os
@@ -18,19 +18,18 @@ SPEC = {"assets": [
 
 
 class CoverPage(unittest.TestCase):
-    def test_differs_from_cover(self):
+    def test_sells_the_same_page_as_the_cover(self):
         cov = SPEC["assets"][0]; cp = MC.cover_page_asset(SPEC, cov)
-        self.assertEqual(cp["pages"], ["hi/p-02.png"])
-        self.assertEqual(cov["pages"], ["hi/p-04.png"])          # cover untouched
+        self.assertEqual(cp["pages"], ["hi/p-04.png"], "the PDF cover promised a different page than the listing")
+        self.assertEqual(cov["pages"], ["hi/p-04.png"])           # the cover asset itself is untouched
 
-    def test_never_a_key_page(self):
-        spec = {"assets": [SPEC["assets"][0], SPEC["assets"][2]]}
-        self.assertEqual(MC.cover_page_asset(spec, spec["assets"][0])["pages"], ["hi/p-05.png"])
+    def test_never_the_contents_page(self):
+        # the cover must never fall back to p2: page 1 of the PDF would repeat packet page 2
+        for spec in ({"assets": [SPEC["assets"][0]]}, {"assets": [SPEC["assets"][2], SPEC["assets"][0]]}):
+            self.assertNotEqual(MC.cover_page_asset(spec, spec["assets"][-1])["pages"], ["hi/p-02.png"])
 
-    def test_fallback_next_page_and_override(self):
-        spec = {"assets": [SPEC["assets"][0]]}
-        self.assertEqual(MC.cover_page_asset(spec, spec["assets"][0])["pages"], ["hi/p-05.png"])
-        spec["cover_page_pages"] = ["hi/p-09.png"]
+    def test_override_still_wins(self):
+        spec = {"assets": [SPEC["assets"][0]], "cover_page_pages": ["hi/p-09.png"]}
         self.assertEqual(MC.cover_page_asset(spec, spec["assets"][0])["pages"], ["hi/p-09.png"])
 
 

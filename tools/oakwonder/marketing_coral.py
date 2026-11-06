@@ -708,6 +708,14 @@ def render(spec_path, out=None):
         bp = _BP.workspace_brand_path() or os.environ.get("OAK_BRAND") or ""
         extra = [Path(bp).parent / "fonts"] if bp else []
         only = [x for x in os.environ.get("OW_ONLY", "").split(",") if x] or None
+        for a in S["assets"]:      # the signature path opens scene files: resolve a bank slot first,
+            sc = a.get("scene") or ""      # and let the scene's own pose drive the hand mask
+            pose = _SB.pose(sc, a.get("_pack"))
+            if pose.get("hand_side") and not a.get("hand_side"): a["hand_side"] = pose["hand_side"]
+            if not a.get("corners"):
+                c = _SB.corners(sc, a.get("_pack"))
+                if c: a["corners"] = c
+            a["scene"] = str(_scene_file(base, a))
         st = layouts.render_set(S, base, out, sig, _BRAND.get("store_name") or "My Store", only=only, extra_dirs=extra)
         for a in S["assets"]:
             if not only or a["name"] in only: print("ok", out/f"{a['name']}.png", "(%s)" % st.template)

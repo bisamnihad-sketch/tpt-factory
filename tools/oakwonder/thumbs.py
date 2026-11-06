@@ -106,24 +106,28 @@ def derive(build: Path, pack: str | None = None) -> dict:
     t2 = pick(mid, 2)
     t4 = pick(([colour[0]] if colour else []) + ([literacy[-1]] if literacy else []) + rest, 2)
 
+    assets = [
+        {"name": "cover", "title": f"{theme}|ACTIVITIES", "sub": f"NO PREP {grade} PACKET",
+         "scene": f"@bank/{SLOT_FOR['cover']}", "pages": [files[cover_p]]},
+        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {theme} ACTIVITIES + ANSWER KEYS",
+         "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
+        {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES + ANSWER KEYS",
+         "scene": f"@bank/{SLOT_FOR['thumb-2']}", "pages": t2},
+        {"name": "thumb-3", "title": "ANSWER KEYS", "sub": "A KEY FOR EVERY ACTIVITY",
+         "scene": f"@bank/{SLOT_FOR['thumb-3']}", "pages": t3},
+        {"name": "thumb-4", "title": "SKILLS INSIDE", "sub": _skills(acts),
+         "scene": f"@bank/{SLOT_FOR['thumb-4']}", "pages": t4},
+    ]
+    for a in assets:                    # the scene's own pose decides where the hand mask looks
+        m = SB.slot_meta(pack, a["scene"].split("/")[-1]) or {}
+        if m.get("hand_side"): a["hand_side"] = m["hand_side"]
     return {
         "_acts": len(acts),
         "grade_label": grade,
         "pages": int(meta.get("NP") or len(files)),
         "pack": pack or C.get("scene_pack") or None,
         "out_dir": "marketing",
-        "assets": [
-            {"name": "cover", "title": f"{theme}|ACTIVITIES", "sub": f"NO PREP {grade} PACKET",
-             "scene": f"@bank/{SLOT_FOR['cover']}", "pages": [files[cover_p]]},
-            {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {theme} ACTIVITIES + ANSWER KEYS",
-             "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
-            {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES + ANSWER KEYS",
-             "scene": f"@bank/{SLOT_FOR['thumb-2']}", "pages": t2},
-            {"name": "thumb-3", "title": "ANSWER KEYS", "sub": "A KEY FOR EVERY ACTIVITY",
-             "scene": f"@bank/{SLOT_FOR['thumb-3']}", "pages": t3},
-            {"name": "thumb-4", "title": "SKILLS INSIDE", "sub": _skills(acts),
-             "scene": f"@bank/{SLOT_FOR['thumb-4']}", "pages": t4},
-        ],
+        "assets": assets,
     }
 
 

@@ -148,6 +148,16 @@ def corners(scene: str, pack: str | None = None):
     return (m or {}).get("corners") or None
 
 
+def pose(scene: str, pack: str | None = None) -> dict:
+    """Hand side/box recorded for this bank scene ({} for a local scene)."""
+    s = (scene or "").strip()
+    if not s.startswith("@bank/"): return {}
+    rest = s[len("@bank/"):].strip("/")
+    pk, slot = rest.split("/", 1) if "/" in rest else ((pack or ""), rest)
+    m = slot_meta(pk, slot) if pk else None
+    return {k: m[k] for k in ("hand_side", "hand_box") if m and m.get(k)}
+
+
 def verify(pack: str) -> list[str]:
     """Problems that would make a render or its QA fail. Empty list = the pack is usable."""
     d = pack_dir(pack); bad = []
@@ -158,6 +168,7 @@ def verify(pack: str) -> list[str]:
         if not m: bad.append(f"{slot}.meta.json missing"); continue
         if m.get("template") in HAND_TEMPLATES and not m.get("hand"):
             bad.append(f"{slot}: template promises a hand but meta says hand=false")
+        if m.get("corners_error"): bad.append(f"{slot}: no usable sheet corners ({m['corners_error']})")
         p50 = (m.get("paper") or {}).get("p50", 0)
         if p50 < PAPER_MIN: bad.append(f"{slot}: paper p50 {p50} < {PAPER_MIN} (renders a grey page)")
     return bad

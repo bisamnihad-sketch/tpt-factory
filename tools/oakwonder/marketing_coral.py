@@ -110,6 +110,126 @@ def coeffs(dst, src):
         A.append([0, 0, 0, x, y, 1, -v * x, -v * y]); b.append(v)
     return _solve(A, b)
 
+def _hull(pts):
+    """Convex hull (monotone chain): the min-area rectangle only needs the hull, not 50k pixels."""
+    pts = sorted(set(pts))
+    if len(pts) < 4: return pts
+    def half(seq):
+        out = []
+        for p in seq:
+            while len(out) >= 2 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) - \
+                    (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]) <= 0: out.pop()
+            out.append(p)
+        return out
+    return half(pts)[:-1] + half(pts[::-1])[:-1]
+
+
+def _rect_at(hull, deg):
+    import math
+    th = math.radians(deg); ux, uy = math.cos(th), math.sin(th); vx, vy = -uy, ux
+    us = [p[0] * ux + p[1] * uy for p in hull]; vs = [p[0] * vx + p[1] * vy for p in hull]
+    return (max(us) - min(us)) * (max(vs) - min(vs)), min(us), max(us), min(vs), max(vs), th
+
+
+def _quad(points):
+    """Minimum-area rectangle around the sheet's paper pixels, grown 0.5 % to cover the edge.
+
+    A blob's extreme points give a twisted quad as soon as a hand bites a corner, and a PCA frame
+    tilts when a highlight skews the blob; the min-area rectangle is exact for a rotated sheet."""
+    import math
+    hull = _hull([(round(x, 1), round(y, 1)) for x, y in points])
+    if len(hull) < 4: raise SystemExit("blob too small to fit a sheet")
+    best = min((_rect_at(hull, d) for d in range(0, 90)), key=lambda r: r[0])
+    for d10 in range(int(math.degrees(best[5]) * 10) - 20, int(math.degrees(best[5]) * 10) + 21):
+        r = _rect_at(hull, d10 / 10.0)
+        if r[0] < best[0]: best = r
+    _, u0, u1, v0, v1, th = best
+    ux, uy = math.cos(th), math.sin(th); vx, vy = -uy, ux
+    if (u1 - u0) > (v1 - v0):            # portrait sheet: make u the width and v the height
+        ux, uy, vx, vy = vx, vy, ux, uy
+        u0, u1, v0, v1 = v0, v1, u0, u1
+    mu, mv = (u0 + u1) / 2, (v0 + v1) / 2
+    du, dv = (u1 - u0) / 2 * 1.005, (v1 - v0) / 2 * 1.005
+    pts = [(mu - du, mv - dv), (mu + du, mv - dv), (mu + du, mv + dv), (mu - du, mv + dv)]
+    return _canon([(a * ux + b * vx, a * uy + b * vy) for a, b in pts])
+
+
+_PAPER = {}
+
+
+def _paper_image(scene):
+    """White-ish pixels of the photo, computed once per scene (cheap to reuse, slow to rebuild)."""
+    key = id(scene)
+    if key not in _PAPER:
+        from PIL import ImageChops
+        L = scene.convert("L"); S = scene.convert("HSV").getchannel("S")
+        _PAPER[key] = ImageChops.multiply(L.point(lambda v: 255 if v > 150 else 0),
+                                          S.point(lambda v: 255 if v < 45 else 0))
+    return _PAPER[key]
+
+
+def _edge_score(scene, q) -> float:
+    """How well a quad follows the paper edge, 0..2: 1 = paper just inside, 1 = wood just outside.
+
+    Direct and hand-proof: the middle of the sheet is ignored, so a hand or a crayon on the page
+    does not look like misalignment, while a quad that swallows wood or cuts into the paper does."""
+    from PIL import ImageChops
+    from .marketing_coral import _quad_mask, _grow
+    paper = _paper_image(scene)
+    inside = _quad_mask(scene.size, [tuple(p) for p in _grow(q, -0.02)])
+    deeper = _quad_mask(scene.size, [tuple(p) for p in _grow(q, -0.05)])
+    outside = ImageChops.subtract(_quad_mask(scene.size, [tuple(p) for p in _grow(q, 0.02)]),
+                                  _quad_mask(scene.size, [tuple(p) for p in _grow(q, 0.005)]))
+    ring_in = ImageChops.subtract(inside, deeper)
+    def frac(m):
+        a = sum(m.histogram()[128:]) or 1
+        return sum(ImageChops.multiply(m, paper).histogram()[128:]) / a
+    return frac(ring_in) + (1 - frac(outside))
+
+
+def _paper_share(scene, q) -> float:
+    """How much of the quad is actually paper: a quad that swallows wood is not a sheet."""
+    from PIL import ImageChops
+    from .marketing_coral import _quad_mask
+    m = _quad_mask(scene.size, [tuple(p) for p in q])
+    a = sum(m.histogram()[128:]) or 1
+    return sum(ImageChops.multiply(m, _paper_image(scene)).histogram()[128:]) / a
+
+
+def _canon(pts):
+    """Order four corners as TL, TR, BR, BL (the page warp relies on this order)."""
+    import math
+    cx = sum(p[0] for p in pts) / 4; cy = sum(p[1] for p in pts) / 4
+    pts = sorted(pts, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
+    i = min(range(4), key=lambda j: pts[j][0] + pts[j][1]); pts = pts[i:] + pts[:i]
+    cr = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    if cr(pts[0], pts[1], pts[3]) < 0: pts = [pts[0]] + pts[1:][::-1]
+    return pts
+
+
+def _rect_quad(points, grow=1.005):
+    """Minimum-area rectangle around these paper pixels (rotated to the sheet), grown by `grow`.
+
+    Exact for a rotated sheet: no twist from a hand bite, no tilt from a highlight."""
+    import math
+    hull = _hull([(round(x, 1), round(y, 1)) for x, y in points])
+    if len(hull) < 4: raise SystemExit("blob too small to fit a sheet")
+    best = min((_rect_at(hull, d) for d in range(0, 90)), key=lambda r: r[0])
+    base = int(math.degrees(best[5]) * 10)
+    for d10 in range(base - 20, base + 21):
+        r = _rect_at(hull, d10 / 10.0)
+        if r[0] < best[0]: best = r
+    _, u0, u1, v0, v1, th = best
+    ux, uy = math.cos(th), math.sin(th); vx, vy = -uy, ux
+    if (u1 - u0) > (v1 - v0):                    # portrait sheet: u is width, v is height
+        ux, uy, vx, vy = vx, vy, ux, uy
+        u0, u1, v0, v1 = v0, v1, u0, u1
+    mu, mv = (u0 + u1) / 2, (v0 + v1) / 2
+    du = (u1 - u0) / 2 * grow; dv = (v1 - v0) / 2 * grow
+    pts = [(mu - du, mv - dv), (mu + du, mv - dv), (mu + du, mv + dv), (mu - du, mv + dv)]
+    return _canon([(a * ux + b * vx, a * uy + b * vy) for a, b in pts])
+
+
 def find_sheets(scene, n, lum=185, sat=34):
     """The n largest bright, unsaturated blobs = blank sheets, left to right, each [TL,TR,BR,BL]."""
     sm = scene.convert("RGB").copy(); sm.thumbnail((400, 400)); w, h = sm.size; px = sm.load(); k = scene.width / w
@@ -128,9 +248,9 @@ def find_sheets(scene, n, lum=185, sat=34):
     if len(comps) < n or len(comps[-1]) < w*h*0.04: raise SystemExit("could not find the blank sheets - give 'corners' by hand or use another scene")
     out = []
     for c in comps:
-        q = [min(c, key=lambda p: p[0]+p[1]), max(c, key=lambda p: p[0]-p[1]), max(c, key=lambda p: p[0]+p[1]), min(c, key=lambda p: p[0]-p[1])]
-        cx = sum(p[0] for p in q)/4; cy = sum(p[1] for p in q)/4
-        out.append([((p[0]-cx)*1.004+cx)*k + k/2, ((p[1]-cy)*1.004+cy)*k + k/2] for p in q)  # grow ~1% to cover the sheet edge
+        # min-area rectangle of the sheet's own pixels: blob extremes twist the quad as soon as a
+        # hand bites a corner, and a twisted quad renders a page that is not square to the paper
+        out.append(_rect_quad([(x * k + k / 2, y * k + k / 2) for x, y in c], grow=1.004))
     out = [list(map(tuple, o)) for o in out]
     return sorted(out, key=lambda q: q[0][0])
 
@@ -143,8 +263,12 @@ def occluder(scene, quads, sat_max=23, lum_min=110, box=None, exclude=None):
     paper = ImageChops.multiply(S.point(lambda v: 255 if v < sat_max*255/100*2.55/2.55 else 0), V.point(lambda v: 255 if v > lum_min else 0))
     inside = Image.new("L", scene.size, 0); d = ImageDraw.Draw(inside)
     for q in quads: d.polygon([tuple(p) for p in q], fill=255)
-    if box:
-        b = Image.new("L", scene.size, 0); ImageDraw.Draw(b).rectangle(box, fill=255); inside = ImageChops.multiply(inside, b)
+    if box:      # feathered: a hard box cut shows up as a straight edge pasted onto the page
+        b = Image.new("L", scene.size, 0); ImageDraw.Draw(b).rectangle(box, fill=255)
+        b = b.filter(ImageFilter.GaussianBlur(max(6, scene.width // 90)))
+        inside = ImageChops.multiply(inside, b.point(lambda v: 255 if v > 40 else 0).filter(ImageFilter.GaussianBlur(2)))
+    rim = max(3, (scene.width // 300) | 1)          # shrink the containment: the grown page quad
+    inside = inside.filter(ImageFilter.MinFilter(rim))   # overhangs the sheet into bare wood
     occ = ImageChops.multiply(inside, ImageChops.invert(paper))
     if exclude:
         ex = Image.new('L', scene.size, 255); dx = ImageDraw.Draw(ex)
@@ -167,7 +291,7 @@ def hand_mask(scene, quads, asset):
     for q in quads: d.polygon([tuple(p) for p in q], fill=255)
     a_in = sum(inside.histogram()[128:]) or 1; a_occ = sum(occ.histogram()[128:])
     frac = a_occ / a_in
-    if frac < 0.003 or frac > 0.20:
+    if frac < 0.003 or frac > 0.15:
         print(f"  hand mask covers {frac:.1%} of the sheets - hand-free fallback (give hand_box/hand_sat or a new scene)"); return None
     return occ
 
@@ -212,20 +336,33 @@ def sheet_ghost(scene, quad, lum=185, sat=40):
     g = ImageChops.multiply(ring, paper).point(lambda v: 255 if v > 128 else 0).histogram()[255]
     return g / max(1, mb.histogram()[255])
 
+def _nudge(q, dx, dy):
+    return [(p[0] + dx, p[1] + dy) for p in q]
+
 def fit_sheets(scene, quads, target=GHOST_TARGET):
-    """Grow the page quads until the printed page covers the scene's blank sheet.
+    """Grow (and, if growth stalls, shift) the page quads until the page covers its sheet.
 
     Detection lands a few pixels inside the paper, so a sliver of the blank sheet stays visible
-    beside the warped page and marketing QA rejects the thumbnail. Growing by <= 5 % hides the
-    sliver without moving the framing; hand-set corners are respected and only grown if needed."""
+    beside the warped page and QA rejects the thumbnail. Growth is <= 5 % of the sheet and a shift
+    is <= 2 %, so the framing never moves appreciably. A quad that already covers its sheet is
+    returned untouched."""
     cur = max(sheet_ghost(scene, q) for q in quads)
     if cur <= target: return quads
     best = (cur, quads)
-    for f in (0.01, 0.02, 0.03, 0.05):
-        gq = [_grow(q, f) for q in quads]; g = max(sheet_ghost(scene, q) for q in gq)
-        if g < best[0]: best = (g, gq)
-        if g <= target: break
+    shifts = ((0, 0), (-0.015, 0), (0.015, 0), (0, -0.015), (0, 0.015),
+              (-0.015, -0.015), (0.015, -0.015), (-0.015, 0.015), (0.015, 0.015))
+    for f in (0.0, 0.01, 0.02, 0.03, 0.05):
+        grown = [(_grow(q, f) if f else [tuple(p) for p in q]) for q in quads]
+        for dx, dy in shifts:
+            cand = []
+            for q in grown:
+                w = max(p[0] for p in q) - min(p[0] for p in q); h = max(p[1] for p in q) - min(p[1] for p in q)
+                cand.append(_nudge(q, dx * w, dy * h))
+            g = max(sheet_ghost(scene, q) for q in cand)
+            if g < best[0]: best = (g, cand)
+            if g <= target: return cand
     return best[1]
+
 
 def composite(scene, sheets, occ=None):
     """sheets: [(page_img, quad)] -> photo with the real pages lying on the desk.
@@ -300,9 +437,9 @@ def composite(scene, sheets, occ=None):
     out = Image.fromarray(np.clip(out, 0, 255).astype("uint8"))
     if occ is not None:   # hand/pencil on top of the page + its soft shadow on the page
         sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.008)))
-        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(sw/120)), pages_m).point(lambda v: 255-int(v*0.28))
+        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(6, sw/90))), pages_m).point(lambda v: 255-int(v*0.13))
         out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
-        out.paste(scene, (0, 0), occ.filter(ImageFilter.GaussianBlur(1.0)))
+        out.paste(scene, (0, 0), occ.filter(ImageFilter.GaussianBlur(2.0)).point(lambda v: 255 if v > 90 else v))
     noise = Image.effect_noise((sw, sh), 10).convert("RGB")
     out = Image.blend(out, ImageChops.overlay(out, noise), 0.06)
     composite.ghosts = ghosts
@@ -480,12 +617,18 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         composite.ghosts = [0.0]
     elif asset.get("centred"):
         scene = Image.open(_scene_file(base, asset)).convert("RGB")
+        _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
+        for _k in ("hand_side", "hand_box"):
+            if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
         given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         ph_img = centred_page(scene, quads[0], pgs[0], W, H-FH-HB)
         composite.ghosts = [0.0]
     else:
         scene = Image.open(_scene_file(base, asset)).convert("RGB")
+        _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
+        for _k in ("hand_side", "hand_box"):
+            if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
         given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         quads = fit_sheets(scene, quads)
@@ -494,7 +637,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         want = _BRAND.get("hand", True) is not False and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
         asset["_hand_expected"] = want
         if want and scene_hand(base, asset) is not False:
-            hm = hand_mask(scene, quads, asset)
+            hm = hand_mask(scene, given and [list(map(tuple, q)) for q in given] or quads, asset)
             if hm is not None:
                 occ, _ = photo_area(hm, quads, H-FH-HB); occ = occ.point(lambda v: 255 if v > 128 else 0)
             asset["_hand"] = hand_status(base, asset, want, hm is not None)

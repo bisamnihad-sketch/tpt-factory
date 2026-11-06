@@ -120,6 +120,26 @@ def grade_of(seed, term, gs):
     return "Seasonal"
 
 CHECK_LOCK = threading.Lock(); LAST_CHECK = [0.0]
+
+SEED_LOCK = threading.Lock(); SEED_HITS = {}
+SEED_CAP, SEED_WINDOW = 40, 3600
+def seed_ok(uid, cap=None, window=None):
+    """A seller may seed TpT live, but not in a storm: there is one shared scraper.
+
+    Counts requests, cached or not — cheap calls still mean a person clicking fast.
+    """
+    cap = SEED_CAP if cap is None else cap
+    window = SEED_WINDOW if window is None else window
+    if not uid: return False
+    now = time.time()
+    with SEED_LOCK:
+        hits = [t for t in SEED_HITS.get(uid, []) if now - t < window]
+        if len(hits) >= cap:
+            SEED_HITS[uid] = hits
+            return False
+        hits.append(now); SEED_HITS[uid] = hits
+    return True
+
 def check_term(term):
     term = (term or "").strip().lower()
     if not term: return 400, {"error": "term required"}
@@ -1791,10 +1811,17 @@ class H(BaseHTTPRequestHandler):
             if m:
                 code, out = product_post(user, m.group(1), m.group(2), d); return self.send(code, out)
             if p in ("/api/explore", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
-                if not is_local(self): return self.send(403, {"error": "owner only"})
-                if p == "/api/explore": code, out = explore(d.get("keyword"), bool(d.get("refresh")))
-                elif p == "/api/explore/forget": code, out = explore_forget(d.get("keyword"))
-                else: code, out = mine_set(d.get("term"), d.get("from"), p.endswith("/promote"))
+                if not user: return self.send(401, {"error": "sign in first"})
+                owner = is_local(self)              # the *role* is the gate, not the TCP peer
+                if p == "/api/explore":
+                    # Seeding reads TpT live; a seller may do it, in moderation (shared scraper).
+                    if not owner and not seed_ok(user.get("id") or ""):
+                        return self.send(429, {"error": "too many searches seeded this hour, try again later"})
+                    code, out = explore(d.get("keyword"), bool(d.get("refresh")) and owner)
+                else:
+                    if not owner: return self.send(403, {"error": "owner only"})
+                    if p == "/api/explore/forget": code, out = explore_forget(d.get("keyword"))
+                    else: code, out = mine_set(d.get("term"), d.get("from"), p.endswith("/promote"))
                 return self.send(code, out)
             if p == "/api/terms/topsearches/pull":
                 if not is_local(self): return self.send(403, {"error": "owner only"})

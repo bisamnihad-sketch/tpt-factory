@@ -252,11 +252,10 @@
   }
 
   // Seed = run this phrase through TpT's suggestion service and show what comes
-  // back in the table (owner only: it reads TpT live).
+  // back in the table. Every signed-in seller may seed (the server caps it per hour).
   async function runSeed(phrase) {
     const p = String(phrase || "").trim();
     if (!p) return;
-    if (OW.me && OW.me.role !== "owner") return toast("Seeding a search is owner-only.", "warn");
     $("#discRows").innerHTML = '<div class="empty"><span>Asking TpT for “' + esc(p) + "”…</span></div>";
     try {
       const d = await api("/api/explore", "POST", { keyword: p });

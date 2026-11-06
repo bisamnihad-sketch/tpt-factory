@@ -281,7 +281,11 @@ def hand_mask(scene, quads, asset):
     """hand+pencil mask in scene px, or None (hand-free fallback) if masking looks wrong"""
     box = asset.get("hand_box")
     if not box:
-        fx0, fy0, fx1, fy1 = HAND_SIDES.get(asset.get("hand_side", "bottom-right"), HAND_SIDES["bottom-right"])
+        side = asset.get("hand_side")
+        if not side:
+            raise SystemExit(f"{asset.get('name')}: scene promises a hand but no hand_side is set - "
+                             "the mask would look at a guessed corner and paint the wrong part of the page")
+        fx0, fy0, fx1, fy1 = HAND_SIDES[side]
         box = [int(fx0*scene.width), int(fy0*scene.height), int(fx1*scene.width), int(fy1*scene.height)]
     try:
         occ = occluder(scene, quads, sat_max=asset.get("hand_sat", 23), lum_min=asset.get("hand_lum", 110), box=box, exclude=asset.get("hand_exclude"))
@@ -291,8 +295,20 @@ def hand_mask(scene, quads, asset):
     for q in quads: d.polygon([tuple(p) for p in q], fill=255)
     a_in = sum(inside.histogram()[128:]) or 1; a_occ = sum(occ.histogram()[128:])
     frac = a_occ / a_in
+    # a real hand or crayon is strongly coloured or very dark; wood, paper and cast shadow are not
+    hsv2 = scene.convert("HSV"); S2 = hsv2.getchannel("S"); V2 = hsv2.getchannel("V")
+    skin = ImageChops.lighter(S2.point(lambda v: 255 if v >= 55 else 0), V2.point(lambda v: 255 if v <= 90 else 0))
+    got = sum(ImageChops.multiply(occ, skin).histogram()[128:])
+    area = sum(occ.histogram()[128:])
+    hand_share = got / max(1, area)
+    asset["_hand_share"] = round(hand_share, 3)
+    if area and hand_share < 0.60:
+        raise SystemExit(f"{asset.get('name')}: the masked region is only {hand_share:.0%} skin/crayon - "
+                         f"the mask is on wood or shadow, not the hand (hand_side={asset.get('hand_side')})")
     if frac < 0.003 or frac > 0.15:
-        print(f"  hand mask covers {frac:.1%} of the sheets - hand-free fallback (give hand_box/hand_sat or a new scene)"); return None
+        raise SystemExit(f"{asset.get('name')}: hand mask covers {frac:.1%} of the sheets - the pose "
+                         f"(hand_side={asset.get('hand_side')}) does not match the photo; fix the scene "
+                         "or its meta.json, do not ship a thumbnail with a phantom hand")
     return occ
 
 def _quad_mask(size, quad, ss=4):

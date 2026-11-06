@@ -472,6 +472,14 @@ def frame_check(quads, w, h, box=None):
         res.append(round(1 - ix*iy/a, 4))
     return res
 
+def _bank_corners(asset: dict):
+    """Corners for this asset: a bank scene's calibrated ones win over a spec's hand-set corners.
+
+    A spec written for an older photo keeps its own corners; if the scene is swapped to a bank slot
+    those corners point at the wrong sheets and the second page is silently dropped."""
+    return _SB.corners(asset.get("scene"), asset.get("_pack")) or asset.get("corners")
+
+
 def _scene_file(base, asset):
     """Where this asset's desk photo lives: a local `scenes/x.png` or a bank slot `@bank/<slot>`."""
     sc = asset.get("scene") or ""
@@ -636,7 +644,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
         for _k in ("hand_side", "hand_box"):
             if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
-        given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
+        given = _bank_corners(asset)
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         ph_img = centred_page(scene, quads[0], pgs[0], W, H-FH-HB)
         composite.ghosts = [0.0]
@@ -645,7 +653,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         _bank = _SB.pose(asset.get("scene"), asset.get("_pack"))           # a bank scene knows its hand
         for _k in ("hand_side", "hand_box"):
             if not asset.get(_k) and _bank.get(_k): asset[_k] = _bank[_k]
-        given = asset.get("corners") or _SB.corners(asset.get("scene"), asset.get("_pack"))
+        given = _bank_corners(asset)
         quads = [list(map(tuple, q)) for q in given] if given else find_sheets(scene, len(pgs))
         quads = fit_sheets(scene, quads)
         crop, q2 = photo_area(scene, quads, H-FH-HB)
@@ -699,9 +707,8 @@ def render(spec_path, out=None):
             sc = a.get("scene") or ""      # and let the scene's own pose drive the hand mask
             pose = _SB.pose(sc, a.get("_pack"))
             if pose.get("hand_side") and not a.get("hand_side"): a["hand_side"] = pose["hand_side"]
-            if not a.get("corners"):
-                c = _SB.corners(sc, a.get("_pack"))
-                if c: a["corners"] = c
+            c = _SB.corners(sc, a.get("_pack"))
+            if c: a["corners"] = c          # a bank scene owns its sheets, whatever the spec says
             a["scene"] = str(_scene_file(base, a))
         st = layouts.render_set(S, base, out, sig, _BRAND.get("store_name") or "My Store", only=only, extra_dirs=extra)
         for a in S["assets"]:

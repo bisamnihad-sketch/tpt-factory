@@ -195,6 +195,9 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     pgs = [Image.open(base / p) for p in asset["pages"]]
     scene = Image.open(base / asset["scene"]).convert("RGB")
     quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else MC.find_sheets(scene, len(pgs))
+    # same rule as the studio renderer: grow the page until it covers its sheet, so no blank
+    # rim of paper is left beside the print (the seller layouts used to skip this and show a rim)
+    quads = MC.fit_sheets(scene, quads)
     u = _union(quads); asp = (u[1][0] - u[0][0]) / max(1.0, u[2][1] - u[1][1])
     bx0, by0, bx1, by1 = box or (pw * pad, ph * pad, pw * (1 - pad), ph * (1 - pad))
     bw, bh = bx1 - bx0, by1 - by0

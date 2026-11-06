@@ -724,7 +724,7 @@ def render(spec_path, out=None):
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
     # The palette the set was rendered with belongs IN the artifact: QA must grade the file it is
     # looking at, not whatever OAK_BRAND happens to be set in the shell that runs the check.
-    brand_rec = {"store": STUDIO_LABEL, "style": "studio" if _STUDIO else "seller",
+    brand_rec = {"store": STUDIO_LABEL, "copyright": STUDIO, "style": "studio" if _STUDIO else "seller",
                  "header": "#%02X%02X%02X" % CORAL, "pill": "#%02X%02X%02X" % BRICK,
                  "cream": "#%02X%02X%02X" % CREAM, "ink": "#%02X%02X%02X" % CHAR}
     (out/"_coral.json").write_text(json.dumps({"style": "coral", "brand": brand_rec, "assets": rec}, indent=1), encoding="utf-8")

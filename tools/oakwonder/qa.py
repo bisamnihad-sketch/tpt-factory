@@ -17,12 +17,24 @@ def run(d: Path) -> int:
     meta = json.loads((d / "meta.json").read_text()); R = []; ok = lambda c, m: R.append(("PASS" if c else "FAIL", m))
     pdf = d / f"{meta['slug']}-packet.pdf"; rd = PdfReader(str(pdf)); N = meta["activities"]
     m = d / "marketing"
+    # The store name belongs to the artifact, not to the shell that runs the check: a seller build
+    # checked without OAK_BRAND used to fail "© Oak & Wonder Studio on every page" and "no craft".
+    global STUDIO
+    _rec = m / "_coral.json"; COPY = STUDIO; NAMES = {STUDIO}
+    if _rec.exists():
+        try:
+            br = json.loads(_rec.read_text()).get("brand") or {}
+            COPY = br.get("copyright") or STUDIO
+            STUDIO = br.get("store") or STUDIO
+            NAMES |= {STUDIO, COPY}
+        except Exception: pass
+    NAMES |= {n.upper() for n in NAMES} | {n.lower() for n in NAMES}
     ok(len(rd.pages) == 3 + 2 * N + 1, f"page count {len(rd.pages)} = 3 front + {N} activities + divider + {N} keys")
     sizes = {(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in rd.pages}
     ok(sizes == {(612, 792)}, f"US Letter on every page {sizes}")
     texts = [p.extract_text() or "" for p in rd.pages]
-    miss = [i + 1 for i, t in enumerate(texts) if STUDIO not in t.replace("\n", " ")]
-    ok(not miss, f"© {STUDIO} on every page" + (f" (missing: {miss})" if miss else ""))
+    miss = [i + 1 for i, t in enumerate(texts) if COPY not in t.replace("\n", " ")]
+    ok(not miss, f"© {COPY} on every page" + (f" (missing: {miss})" if miss else ""))
     nomiss = [i + 1 for i, t in enumerate(texts) if not re.search(rf"(^|\s){i+1}(\s|$)", t)]
     ok(not nomiss, "page number on every page" + (f" (missing: {nomiss})" if nomiss else ""))
     keys = [i + 1 for i, t in enumerate(texts) if "ANSWER KEY" in t]
@@ -36,7 +48,7 @@ def run(d: Path) -> int:
     # the seller's own store name is not product content: a tenant called "AraCraft Co" must not
     # fail the "craft" rule, and a store named "... Digital ..." must not fail "digital-only".
     scan = allt + " " + listing
-    for n in sorted({STUDIO, STUDIO.lower(), STUDIO.upper()}, key=len, reverse=True):
+    for n in sorted(NAMES, key=len, reverse=True):
         scan = scan.replace(n, " ")
     for name, rx in RULES.items():
         hits = sorted({m.group(0) for m in re.finditer(rx, scan, re.I)})

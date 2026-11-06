@@ -376,6 +376,13 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
             im2.resize((1632, 2112), Image.LANCZOS).save(out / "cover-page.png", optimize=True)
             qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "signature",
                                 "template": S.template, "pages": cp["pages"], "cover_pages": a["pages"], "hand": cp.get("_hand", "off"), "hand_expected": cp.get("_hand_expected", False), "frame": cp.get("_frame", [])}
+    # record the palette the set was RENDERED with: QA has to grade the artifact, not the shell env
+    col = S.s["colors"]
+    rec = {"store": (store or "My Store").upper(), "copyright": (store or "My Store"),
+           "style": "signature", "template": S.template, "header": col.get("primary"), "pill": col.get("accent"),
+           "cream": col.get("background"), "ink": col.get("ink"), "footer_bg": col.get("footer_bg")}
+    qa["brand"] = rec
     (out / "_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
-    (out / "_coral.json").write_text(json.dumps({"style": "signature", "template": S.template, "assets": list(qa)}, indent=1), encoding="utf-8")
+    (out / "_coral.json").write_text(json.dumps({"style": "signature", "template": S.template, "brand": rec,
+                                                 "assets": [k for k in qa if k != "brand"]}, indent=1), encoding="utf-8")
     return S

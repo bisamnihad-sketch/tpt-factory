@@ -309,6 +309,9 @@ def hand_mask(scene, quads, asset):
         raise SystemExit(f"{asset.get('name')}: hand mask covers {frac:.1%} of the sheets - the pose "
                          f"(hand_side={asset.get('hand_side')}) does not match the photo; fix the scene "
                          "or its meta.json, do not ship a thumbnail with a phantom hand")
+    # keep only skin/crayon/pencil: the hand's soft shadow on the paper used to travel with the mask
+    # and repaint a grey haze over whatever it covered (a flag, a copyright line)
+    occ = ImageChops.multiply(occ, skin).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.MaxFilter(3))
     return occ
 
 def _quad_mask(size, quad, ss=4):
@@ -453,9 +456,10 @@ def composite(scene, sheets, occ=None):
     out = Image.fromarray(np.clip(out, 0, 255).astype("uint8"))
     if occ is not None:   # hand/pencil on top of the page + its soft shadow on the page
         sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.008)))
-        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(6, sw/90))), pages_m).point(lambda v: 255-int(v*0.13))
+        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(5, sw/140))), pages_m).point(lambda v: 255-int(v*0.09))
         out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
-        out.paste(scene, (0, 0), occ.filter(ImageFilter.GaussianBlur(2.0)).point(lambda v: 255 if v > 90 else v))
+        # a hard mask: a semi-transparent edge painted the desk photo over the print as a grey haze
+        out.paste(scene, (0, 0), occ.point(lambda v: 255 if v > 96 else 0).filter(ImageFilter.GaussianBlur(1.2)))
     noise = Image.effect_noise((sw, sh), 10).convert("RGB")
     out = Image.blend(out, ImageChops.overlay(out, noise), 0.06)
     composite.ghosts = ghosts

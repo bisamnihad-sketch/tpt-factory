@@ -51,13 +51,26 @@ def _hx(h):
     h = (h or "#000000").lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
 
+REC = None          # the palette recorded in marketing/_qa.json (the one the set was rendered with)
+
+def _palette(sig):
+    """Colours to grade against: the brand env when there is one, else the recorded render palette."""
+    base = {"primary": "#2E5E8C", "footer_bg": "#1F1F1F", "background": "#FFF8EE", "ink": "#1F1F1F"}
+    if sig and sig.get("colors"): return {**base, **sig["colors"]}
+    r = REC or {}
+    got = {k2: r.get(k1) for k1, k2 in (("header", "primary"), ("pill", "accent"), ("cream", "background"),
+                                        ("ink", "ink"), ("footer_bg", "footer_bg")) if r.get(k1)}
+    return {**base, **got}
+
+
 def use_brand_record(br):
     """Grade against the palette the set was RENDERED with (written into marketing/_qa.json).
 
     Without this the check silently falls back to the studio's coral whenever OAK_BRAND is not
     exported in the shell running it, so a correct seller set reports 5/5 AUTO FAIL."""
-    global CORAL, CHAR, STUDIO_LABEL, SIG
+    global CORAL, CHAR, STUDIO_LABEL, SIG, REC
     if not isinstance(br, dict) or not br.get("header"): return False
+    REC = br
     CORAL = _hx(br.get("header")); CHAR = _hx(br.get("ink") or "#111111")
     STUDIO_LABEL = (br.get("store") or STUDIO_LABEL).upper()
     SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
@@ -82,9 +95,24 @@ def paper_white(im, header_h=410, footer_h=120):
         if p50 is None and cum >= 0.50 * total: p50 = v
     return total / (band.width * band.height), p10 or 0, p50 or 0
 
+FRAMED = {"frame-border"}       # only this template draws an outer border
+
+def _sig(sig):
+    """The signature to grade against: the brand env when present, else what the render recorded.
+
+    `frame` is a property of the template (only frame-border draws one), so it defaults from the
+    template instead of defaulting to True - which failed every band template as "no thin frame"."""
+    s = dict(sig or {})
+    if not s.get("template"): s["template"] = (REC or {}).get("template") or "band-top"
+    s.setdefault("frame", s["template"] in FRAMED)
+    s.setdefault("footer", "split")
+    return s
+
+
 def signature_checks(im, sig, fh=120):
     """Pixel checks for a store signature template (palette + footer + frame aware)."""
-    im = im.convert("RGB"); W, H = im.size; R = []; c = {**{"primary": "#2E5E8C", "footer_bg": "#1F1F1F", "background": "#FFF8EE", "ink": "#1F1F1F"}, **(sig.get("colors") or {})}
+    sig = _sig(sig)
+    im = im.convert("RGB"); W, H = im.size; R = []; c = _palette(sig)
     small = im.resize((200, 200)); P = _hx(c["primary"])
     share = sum(1 for px in small.getdata() if _near(px, P, 22)) / 40000
     R.append(("store main colour %s present" % c["primary"], share >= 0.03 or sig.get("template") == "minimal-clean", f"{share:.1%} of pixels"))
@@ -186,8 +214,10 @@ def run(build_dir: Path) -> dict:
         ok("title matches contents (hard rule)", not rule, " | ".join(rule))
         if key == "cover" and pq.get("cover-page"):
             cpg = set(pq["cover-page"].get("pages") or []); cvg = set(pq["cover-page"].get("cover_pages") or [p_ for pp in q.get("panels", []) for p_ in pp.get("pages", [])])
-            ok("cover-page shows a different page than the cover", bool(cpg) and not (cpg & cvg),
-               "" if cpg and not (cpg & cvg) else "cover-page.png repeats %s" % ", ".join(sorted(cpg & cvg) or ["(no pages recorded)"]))
+            # owner, Nov 2026: page 1 of the PDF must sell the page the listing cover sells
+            ok("cover-page shows the cover's own page", bool(cpg) and cpg == cvg,
+               "" if cpg and cpg == cvg else "cover-page.png shows %s, the cover shows %s" %
+               (", ".join(sorted(cpg) or ["(none)"]), ", ".join(sorted(cvg) or ["(none)"])))
         v = (prev.get(key) or {}).get("vision")
         if v and v.get("sha") != h: v = None
         e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": ((LOOK_FOR_SIG % q.get("template", "")) if sigm else (LOOK_FOR_CORAL if coral else LOOK_FOR)) % STUDIO_LABEL, "style": "signature" if sigm else ("coral" if coral else "teal"), "vision": v}

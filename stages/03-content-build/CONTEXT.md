@@ -39,6 +39,7 @@ answer keys. This stage produces text only. It never lays out a page or exports 
 | Spec coverage | Every page in the spec has content, and no page exists that is not in the spec |
 | Answer key accuracy | Every answer key entry was independently checked against its page |
 | Reading level | Student-facing text is readable by the stated grade band, and instructions are one or two short sentences |
+| Grade fit | Every activity carries `skill`, `standard` and `why_this_level`, and `tools/ow grade <build>` reports keep on every page and `label_ok: true`. Difficulty is the planner's judgement, recorded and reviewed - not a numbers table |
 | Text density | No page carries more text than the typography size floor allows at the stated margin |
 | Voice match | The text matches the examples in `voice-and-tone.md` and avoids every item on the "What the Voice Is NOT" list |
 | Trademark and copyright | No character, lyric, or passage that is not ours |

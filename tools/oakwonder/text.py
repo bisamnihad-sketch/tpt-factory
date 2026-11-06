@@ -24,8 +24,8 @@ def ask(prompt: str) -> str:
     if backend != "vertex":
         try: key = api_key()
         except Exception: key = None
-    client = _build_client(b, key, backend)
-    r = client.models.generate_content(model=ow_cfg().get("text_model", "gemini-2.5-flash"), contents=prompt)
+    client, model_id, _backend = _build_client(b, key, backend)
+    r = client.models.generate_content(model=model_id or ow_cfg().get("text_model", "gemini-2.5-flash"), contents=prompt)
     return r.text
 
 if __name__ == "__main__":

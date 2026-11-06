@@ -136,6 +136,12 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
 
 1. **Check every answer yourself** (count the pictures, solve every sum, read every word). The key must be right.
 2. `tools/ow activity_log check build/<slug>/content.json` → fix any repeat.
+3. **Grade fit is your judgement, written down (HARD).** Every activity carries `skill`, `standard`
+   (e.g. K.CC.A.3) and `why_this_level` - one sentence on what makes this page right for THIS grade and
+   not the one above or below. Then `tools/ow grade build/<slug>`: a second pass reads the packet cold as a
+   teacher and answers keep / adjust / relabel for each page. `tools/ow qa` fails on a missing
+   justification, a stale review, an "adjust", or a `label_ok: false` (then move the grade label, not the
+   content). There is no numbers table: the point is that the reasoning is visible and reviewed.
 
 ## 4. Art (stage 04a) — nano-banana only
 

@@ -81,6 +81,22 @@ def run(d: Path) -> int:
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
     tr = title_rule(C, [C.get("title", ""), listing_title(listing)])
     ok(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
+    # ---- grade fit: difficulty is the planner's judgement, but it has to be written down and reviewed
+    from . import grade as GR
+    legacy = GR.is_legacy(d)
+    lack = GR.missing_fields(C)
+    ok(legacy or not lack, ("grade fit: legacy content" if legacy else
+       "every activity states its skill, its standard and why it sits at this grade" +
+       ("" if not lack else ": " + " | ".join(f"p{x['i']} {x['title']}: no {', '.join(x['missing'])}" for x in lack[:4]))))
+    g = GR.load(d)
+    ok(legacy or (g is not None and not g.get("stale")), ("grade review: legacy content" if legacy else
+       "grade review matches this content (tools/ow grade)" + ("" if (g and not g.get("stale")) else
+       (" - stale, the content changed after the review" if g else " - no qa/grade.json"))))
+    if g and not g.get("stale"):
+        off = GR.offenders(g)
+        ok(not off, "the reviewer agrees every page fits " + str(g.get("grade") or meta.get("grade") or C.get("grade") or "this grade") +
+           ("" if not off else ": " + " | ".join(f"p{a['i']} {a['title']}: {a['why']}" for a in off[:4])))
+        ok(bool(g.get("label_ok")), "the stated grade matches the packet" + (": " + (g.get("label_note") or "") if g.get("label_note") else ""))
     for s, msg in R: print(f"[{s}] {msg}")
     print("\nManual checks still required: every answer correct, art matches the words, thumbnails show only real pages,"
           " first thumbnail has title + grade + NO PREP + a cute character, no activity repeated from shared/activity_log.json.")

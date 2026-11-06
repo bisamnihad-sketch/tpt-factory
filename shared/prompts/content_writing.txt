@@ -10,6 +10,7 @@ RULES
 - Exactly activity_pages activities (default 20), one page each, black and white, no prep: pencil and crayons only.
 - No cutting, no gluing, no crafts, nothing digital. No religious, holiday-religious, alcohol, adult, weapon or violent content, no LGBTQ/pride themes, no brands, logos, characters or trademarks.
 - Age-appropriate words and numbers for the grade. Every activity must have ONE clear correct answer (or a clearly colored key for coloring pages) that a teacher can check.
+- Every activity states `skill` (what it teaches), `standard` (the US standard it targets, e.g. K.CC.A.3) and `why_this_level` (one sentence: which part of this page makes it right for {grade} rather than the grade above or below). Difficulty is your judgement - justify it, do not guess the numbers to hit a rule.
 - Pictures: name each picture you need with a short id (e.g. "turkey", "acorn") and a one-line description. Pictures are simple single objects or small scenes.
 - Balance math and literacy (about half each for PreK-1st), and vary the activity types.
 - Use only these activity types: trace_numbers, count_and_circle, count_and_write, match_same, maze, color_by_code, sequence_123, trace_words, custom_svg (custom_svg needs base_svg + answer_svg).

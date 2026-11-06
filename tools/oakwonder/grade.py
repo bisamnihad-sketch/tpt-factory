@@ -1,0 +1,204 @@
+"""Grade fit: the planner says why each activity sits at this grade, a reviewer reads it cold.
+
+Judgement stays with the agent - there is no rule table of numbers here. What this adds is
+accountability: every activity must carry its standard and a one-line reason it suits the grade,
+and a second pass reads the packet the way a teacher would and says keep / adjust / relabel.
+
+  tools/ow grade build/<slug>              review with the packet's text model, write qa/grade.json
+  tools/ow grade build/<slug> --dry-run    print the prompt only
+  tools/ow grade build/<slug> --file f.json  record verdicts written by hand (same schema)
+
+qa.py fails a packet when an activity carries no justification, when the review is stale, when the
+reviewer asks for an adjustment, or when the reviewer says the grade label itself is wrong.
+"""
+from __future__ import annotations
+import json, sys
+from pathlib import Path
+from .common import STUDIO
+
+# What "on grade" looks like, as a brief for the reviewer - deliberately prose, not limits.
+ANCHORS = {
+    "prek": "PreK: one idea per page, 3-5 objects to count, numbers to 5, big shapes and thick tracing "
+            "lines, one-step directions in three or four words, no reading required beyond a name.",
+    "k": "Kindergarten: numbers to 10, one-to-one counting with dots or ten frames, CVC words and letter "
+         "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence.",
+    "1": "First grade: numbers to 20 with teen numbers and simple addition or subtraction within 10, "
+         "digraphs and blends, CVCe words, two short sentences, directions that ask the child to read and write.",
+    "2": "Second grade: numbers to 100 with place value, regrouping-free addition and subtraction, vowel teams "
+         "and two-syllable words, short paragraphs, directions that ask for a written response.",
+}
+
+PROMPT = """You are a US primary teacher reviewing one printable packet before it is listed.
+
+Packet: {title}
+Stated grade: {grade}
+Theme: {theme}
+
+What on-grade work looks like for this band:
+{anchors}
+
+Here are the pages, as the planner wrote them (skill, the standard it claims, the planner's reason it
+suits this grade, the direction a child reads, and the parameters that decide difficulty):
+{activities}
+
+For each page answer the question a teacher would ask: would a {grade} child be able to do this
+independently, and is it worth their time - or is it too easy, too hard, or aimed at another grade?
+
+Return ONLY this JSON, no prose and no code fences:
+{{"label_ok": true|false,
+  "label_note": "one sentence: does the stated grade match the packet as a whole, and if not, which grade fits",
+  "activities": [{{"i": 1, "title": "...", "verdict": "keep"|"adjust"|"relabel", "why": "one sentence with the evidence"}}]}}
+
+Use "adjust" when the page's difficulty is wrong for this grade, "relabel" when the page is fine but
+belongs to a different grade band than the packet claims, and "keep" when it fits."""
+
+
+def _grade_key(meta: dict) -> str:
+    g = " ".join([str(meta.get("grade") or "")] + [str(x) for x in (meta.get("grades") or [])]).lower()
+    if "pre" in g: return "prek"
+    if "first" in g or g.strip() in {"1", "1st"} or " 1" in g: return "1"
+    if "second" in g or g.strip() in {"2", "2nd"}: return "2"
+    return "k"
+
+
+def _condense(a: dict) -> dict:
+    p = a.get("params") or {}
+    keep = {}
+    for k, v in p.items():
+        if "svg" in str(k).lower():                       # artwork is judged from the render, not the string
+            keep[k] = "<artwork, see page>"; continue
+        if isinstance(v, str) and len(v) > 120: v = v[:120] + "..."
+        if isinstance(v, list) and v and not isinstance(v[0], (dict, list)):
+            keep[k] = f"{len(v)} items {v[0]}..{v[-1]}" if len(v) > 2 else v
+        elif isinstance(v, (str, int, float)):
+            keep[k] = v
+        elif isinstance(v, list):
+            keep[k] = f"{len(v)} items"
+    if a.get("type") == "custom_svg":
+        keep.setdefault("svg", "custom artwork (see page render)")
+    return keep
+
+
+def build_prompt(content: dict, meta: dict) -> str:
+    key = _grade_key(meta)
+    acts = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        acts.append({"i": i, "type": a.get("type"), "title": a.get("title"), "skill": a.get("skill"),
+                     "standard": a.get("standard"), "why_this_level": a.get("why_this_level"),
+                     "instr": a.get("instr"), "params": _condense(a)})
+    return PROMPT.format(title=content.get("title") or meta.get("slug"), grade=meta.get("grade") or "Kindergarten",
+                         theme=content.get("theme") or "", anchors=ANCHORS[key],
+                         activities=json.dumps(acts, indent=1, ensure_ascii=False))
+
+
+def missing_fields(content: dict) -> list:
+    """Activities that do not say what they teach, against which standard, and why they sit here."""
+    out = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        lack = [k for k in ("skill", "standard", "why_this_level") if not str(a.get(k) or "").strip()]
+        if lack: out.append({"i": i, "title": a.get("title") or a.get("type"), "missing": lack})
+    return out
+
+
+def _json(text: str) -> dict:
+    """Parse the reviewer's JSON, tolerating fences, trailing commas and stray control characters."""
+    import re
+    t = (text or "").strip()
+    if t.startswith("```"):
+        t = t.split("```")[1]
+        t = t.split("\n", 1)[1] if t.lstrip().startswith("json") else t
+    i, j = t.find("{"), t.rfind("}")
+    if i < 0 or j < 0:
+        raise SystemExit("the reviewer did not return JSON - read its output and write the verdicts by hand with --file")
+    body = t[i:j + 1]
+    for attempt in (body, re.sub(r",\s*([}\]])", r"\1", body),
+                    re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", re.sub(r",\s*([}\]])", r"\1", body))):
+        try: return json.loads(attempt)
+        except Exception: pass
+    raise SystemExit("the reviewer returned malformed JSON - its output is in qa/grade.raw.txt, fix it and use --file")
+
+
+def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict:
+    from .text import ask
+    from .common import ow_cfg
+    content = json.loads((build / "content.json").read_text())
+    meta = json.loads((build / "meta.json").read_text())
+    prompt = build_prompt(content, meta)
+    if dry_run: print(prompt); return {}
+    raw = None
+    for attempt in range(3):                                  # the text model occasionally returns empty
+        try: raw = ask(prompt)
+        except Exception as e: raw = None; print(f"  reviewer attempt {attempt+1} failed: {e}")
+        if raw and raw.strip(): break
+        import time; time.sleep(10 * (attempt + 1))
+    if not raw or not raw.strip():
+        raise SystemExit("the reviewer returned nothing after three tries - run it again, or write qa/grade.json with --file")
+    (build / "qa").mkdir(exist_ok=True)
+    (build / "qa/grade.raw.txt").write_text(raw, encoding="utf-8")
+    v = _json(raw)
+    rep = {"slug": meta.get("slug"), "grade": meta.get("grade") or content.get("grade"), "label_ok": bool(v.get("label_ok")),
+           "label_note": v.get("label_note") or "", "model": model or ow_cfg().get("text_model"),
+           "content_sha": _sha(build / "content.json"),
+           "activities": [{"i": int(x.get("i") or 0), "title": x.get("title") or "", "verdict": x.get("verdict") or "keep",
+                           "why": x.get("why") or ""} for x in (v.get("activities") or [])]}
+    if len(rep["activities"]) != len(content.get("activities") or []):
+        raise SystemExit(f"reviewer returned {len(rep['activities'])} verdicts for "
+                         f"{len(content.get('activities') or [])} activities - not recording a partial review")
+    _write(build, rep)
+    return rep
+
+
+def _sha(p: Path) -> str:
+    import hashlib
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+
+
+def _write(build: Path, rep: dict) -> None:
+    (build / "qa").mkdir(exist_ok=True)
+    (build / "qa/grade.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+# Content written before this contract has no justification fields; it is graded as it always was.
+CONTRACT_FROM = "2026-11-06T00:00:00"   # content written from this date on must justify its grade
+
+
+def is_legacy(build: Path) -> bool:
+    import datetime as _dt
+    c = build / "content.json"
+    if not c.exists(): return True
+    made = _dt.datetime.fromtimestamp(c.stat().st_mtime)
+    return made.isoformat() < CONTRACT_FROM
+
+
+def load(build: Path):
+    p = build / "qa/grade.json"
+    if not p.exists(): return None
+    rep = json.loads(p.read_text())
+    rep["stale"] = rep.get("content_sha") != _sha(build / "content.json")
+    return rep
+
+
+def offenders(rep: dict) -> list:
+    """Pages the reviewer wants changed, or whose grade band does not match the packet's label."""
+    return [a for a in (rep or {}).get("activities", []) if a.get("verdict") in ("adjust", "relabel")]
+
+
+def summary(rep: dict) -> str:
+    adj = offenders(rep)
+    s = f"grade review: {'label ok' if rep.get('label_ok') else 'LABEL WRONG'} · {len(rep['activities'])} activities"
+    if adj: s += " · needs work: " + ", ".join(f"p{a['i']} {a['verdict']}" for a in adj)
+    return s
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(); ap.add_argument("build"); ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--file"); a = ap.parse_args()
+    b = Path(a.build)
+    if a.file:
+        rep = json.loads(Path(a.file).read_text())
+        rep["content_sha"] = _sha(b / "content.json")
+        _write(b, rep)
+    else:
+        rep = review(b, dry_run=a.dry_run)
+    if rep: print(summary(rep)); print(f"  {rep.get('label_note','')}")

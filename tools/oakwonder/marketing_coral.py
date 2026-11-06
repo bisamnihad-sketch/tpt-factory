@@ -671,27 +671,14 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
     return {"asset": asset["name"], "title": asset["title"].replace("|", " "), "sub": asset["sub"], "pages": asset["pages"], "scene": asset.get("scene", ""), "ghost": composite.ghosts, "header_h": HB, "footer_h": FH, "style": "coral", "hand": asset.get("_hand", "off"), "hand_expected": asset.get("_hand_expected", False), "frame": asset.get("_frame", [])}
 
 def cover_page_asset(spec: dict, cov: dict, base=None) -> dict:
-    """The portrait PDF page 1 must NOT repeat the cover's interior page (owner, Nov 2026).
-    Uses spec["cover_page_pages"] when given, else the first page shown on a thumbnail that the
-    cover does not show (never an answer key or colored sample), else the next hi/p-NN page."""
-    a = dict(cov); n = len(cov.get("pages") or []) or 1; used = set(cov.get("pages") or [])
+    """The portrait PDF page 1 shows the SAME worksheet as the listing cover.
+
+    A buyer's first PDF page must be the page the thumbnail promised, and it must never be the
+    contents page (that repeats packet page 2). `spec["cover_page_pages"]` still overrides this.
+    """
+    a = dict(cov)
     if spec.get("cover_page_pages"):
-        a["pages"] = list(spec["cover_page_pages"])[:n]; return a
-    keyish = {p for t in spec.get("assets", []) if "KEY" in (t.get("title", "") + t.get("sub", "")).upper() for p in t.get("pages", [])[1:]}
-    cand = []
-    for t in spec.get("assets", []):
-        if t is cov or t.get("name") == "cover": continue
-        for p in t.get("pages", []):
-            if p not in used and p not in keyish and "sample" not in p and p not in cand: cand.append(p)
-    if len(cand) < n:
-        import re as _re
-        for p in list(used):
-            m = _re.search(r"(\d+)(\.\w+)$", p)
-            if m:
-                q = p[:m.start(1)] + str(int(m.group(1)) + 1).zfill(len(m.group(1))) + m.group(2)
-                if q not in used and q not in cand: cand.append(q)
-    if base is not None: cand = [p for p in cand if (Path(base) / p).exists()]
-    if len(cand) >= n: a["pages"] = cand[:n]
+        a["pages"] = list(spec["cover_page_pages"])[:len(cov.get("pages") or []) or 1]
     return a
 
 def render(spec_path, out=None):
@@ -724,7 +711,7 @@ def render(spec_path, out=None):
     random.seed(1); rec = [build(a, base, S["grade_label"], S["pages"], out) for a in S["assets"]]
     # The palette the set was rendered with belongs IN the artifact: QA must grade the file it is
     # looking at, not whatever OAK_BRAND happens to be set in the shell that runs the check.
-    brand_rec = {"store": STUDIO_LABEL, "copyright": STUDIO, "style": "studio" if _STUDIO else "seller",
+    brand_rec = {"store": STUDIO_LABEL, "copyright": (_BRAND.get("store_name") or STUDIO_LABEL).strip() or STUDIO_LABEL, "style": "studio" if _STUDIO else "seller",
                  "header": "#%02X%02X%02X" % CORAL, "pill": "#%02X%02X%02X" % BRICK,
                  "cream": "#%02X%02X%02X" % CREAM, "ink": "#%02X%02X%02X" % CHAR}
     (out/"_coral.json").write_text(json.dumps({"style": "coral", "brand": brand_rec, "assets": rec}, indent=1), encoding="utf-8")

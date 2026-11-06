@@ -62,6 +62,26 @@ def use_brand_record(br):
     STUDIO_LABEL = (br.get("store") or STUDIO_LABEL).upper()
     SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
     return True
+def paper_white(im, header_h=410, footer_h=120):
+    """(share of paper pixels, p10, p50) for the photo band.
+
+    A printed sheet has to read as WHITE paper: when the renderer scales the page by the scene's own
+    luminance the interior turns grey and the asset looks shadowed/dirty at thumbnail size."""
+    band = im.convert("RGB").crop((0, int(header_h), im.width, max(int(header_h) + 1, im.height - int(footer_h))))
+    L = band.convert("L"); S = band.convert("HSV").getchannel("S")
+    from PIL import ImageChops
+    mask = ImageChops.multiply(L.point(lambda v: 255 if v > 150 else 0), S.point(lambda v: 255 if v < 45 else 0))
+    total = mask.histogram()[255]
+    if not total: return 0.0, 0, 0
+    hist = ImageChops.multiply(L, mask).histogram(); hist[0] = 0     # 0 = every non-paper pixel, not paper
+    total = sum(hist)
+    cum, p10, p50 = 0, None, None
+    for v, n in enumerate(hist):
+        cum += n
+        if p10 is None and cum >= 0.10 * total: p10 = v
+        if p50 is None and cum >= 0.50 * total: p50 = v
+    return total / (band.width * band.height), p10 or 0, p50 or 0
+
 def signature_checks(im, sig, fh=120):
     """Pixel checks for a store signature template (palette + footer + frame aware)."""
     im = im.convert("RGB"); W, H = im.size; R = []; c = {**{"primary": "#2E5E8C", "footer_bg": "#1F1F1F", "background": "#FFF8EE", "ink": "#1F1F1F"}, **(sig.get("colors") or {})}
@@ -136,6 +156,10 @@ def run(build_dir: Path) -> dict:
                 for n_, c_, d_ in signature_checks(im, SIG or {"template": q.get("template")}): ok(n_, c_, d_)
             elif coral:
                 for n_, c_, d_ in coral_style_checks(im, int(pq.get(key, {}).get("header_h", 410))): ok(n_, c_, d_)
+                share, p10, p50 = paper_white(im, int(pq.get(key, {}).get("header_h", 410)))
+                ok("page reads as white paper (not shadowed)", share > 0.10 and p50 >= 228,
+                   f"{share:.0%} paper, luminance p10 {p10} / p50 {p50} (needs p50 >= 228; "
+                   f"a grey page means the printed sheet was scaled by the scene's light)")
         ok("title band text", bool((q.get("title") or "").strip()), q.get("title", "") or "no title text recorded (rebuild with tools/ow marketing)")
         ok("strip text", bool((q.get("strip") or "").strip()), q.get("strip", "") or "no strip text recorded")
         gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]

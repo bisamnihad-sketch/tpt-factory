@@ -422,8 +422,11 @@ def centred_page(scene, quad, page, out_w, out_h, fill=0.86):
     L = crop.convert("L").filter(ImageFilter.GaussianBlur(max(2, out_w/300)))
     vals = sorted(np_flat(L.crop((int(px0), int(py0), int(px0)+iw, int(py0)+ih)).resize((60, 60))))
     ref = vals[int(len(vals)*0.9)] if vals else 240
-    light = L.point(lambda v: min(255, int(v*246/max(1, ref))))
-    light = Image.blend(light, Image.new("L", light.size, 246), 0.55)   # keep it paper, not shadow
+    # The page is a PRINTED SHEET, not a photo of one: open paper must read white. Scaling by the
+    # scene's own light made 53 % of the page sit below 200 (median 198) and the interior looked
+    # shadowed/dirty. Keep a whisper of the desk's shading (~7 %) and nothing more.
+    rel = L.point(lambda v: min(255, int(v * 255 / max(1, ref))))
+    light = rel.point(lambda v: int(236 + 19 * v / 255))
     pg = ImageChops.multiply(pg, Image.merge("RGB", (light, light, light)))
     crop.paste(pg, (int(px0), int(py0)))
     return crop

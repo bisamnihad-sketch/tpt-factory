@@ -15,8 +15,48 @@ from .common import ROOT
 from . import lineart
 
 PROMPTS = ROOT / "shared" / "prompts"
-WORKERS = 4          # parallel image calls; raise with ART_CONCURRENCY
-ATTEMPTS = 2         # generate_image already retries 429s, this is for hard failures
+WORKERS = 4          # threads waiting on the pacer; raise with ART_CONCURRENCY
+ATTEMPTS = 6         # every attempt goes through the pacer, so retries are cheap
+# Each Vertex image model gets its own concurrency slot: a second request to the
+# SAME model inside its window returns 429 in 0.2 s. Firing a thread pool at one
+# model makes the herd worse, because every rejected call then sleeps in
+# exponential backoff and collides with the next dispatch. Measured 2026-11-08:
+#   4 parallel, one model   -> 1/4 succeeded
+#   ~20 s apart, one model  -> 3/5
+#   ~40 s apart, one model  -> 5/6
+# So dispatch is paced per model, and two models are driven in parallel: the lanes
+# do not share a bucket, which roughly doubles throughput at the same wall clock.
+# Quality parity was checked side by side on the same prompt (both give clean
+# black/wire line art, solid white fill, no grey, no text).
+MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "22"))
+MODELS = [m for m in os.environ.get("ART_MODELS", "gemini-nano-banana-2.1,gemini-3.1-flash-image").split(",") if m]
+
+_PACE_LOCK = threading.Lock()
+_PACE_LAST: dict[str, list[float]] = {}
+_LANE_TURN = [0]
+
+
+def _lane() -> str:
+    """Round-robin the model lanes. Each lane has its own bucket, so alternating
+    keeps both busy instead of queueing everything behind one model."""
+    if not MODELS:
+        return ""
+    with _PACE_LOCK:
+        m = MODELS[_LANE_TURN[0] % len(MODELS)]
+        _LANE_TURN[0] += 1
+    return m
+
+
+def _pace(model: str, interval: float) -> None:
+    """Sleep until this caller may dispatch on `model`. The lock is held across
+    the sleep, so threads leave in order, exactly `interval` apart per lane."""
+    with _PACE_LOCK:
+        last = _PACE_LAST.setdefault(model, [0.0])
+        wait = last[0] + interval - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        last[0] = time.time()
+
 
 def prompt(template: str, **kw) -> str:
     t = (PROMPTS / f"{template}.txt").read_text(encoding="utf-8")
@@ -66,14 +106,19 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
         if out.exists(): return ("skip", n, "")
         size = size_for(it, out)
         err = ""
+        lane = _lane()                   # which model lane this job rides
         for attempt in range(ATTEMPTS):
+            _pace(lane, MIN_INTERVAL)    # rate limit per model, not per thread
             try:
-                generate_image(pr, out, aspect_ratio=ar, image_size=size)
+                # max_retries=0: the pacer owns retiming. generate_image's own
+                # exponential backoff (base 20 s, doubling) is what made a 429
+                # cost minutes and collide with the next dispatch.
+                generate_image(pr, out, aspect_ratio=ar, image_size=size,
+                               model=lane, max_retries=0)
                 err = ""
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
-                if attempt + 1 < ATTEMPTS: time.sleep(5)
         if err: return ("fail", n, err)
         with lock:
             log.record(n, pr, image_size=size, aspect_ratio=ar)

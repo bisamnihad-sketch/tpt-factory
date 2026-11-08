@@ -7,6 +7,7 @@ import ipaddress, socket
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from datetime import datetime
 import tpt_check, products as PR
+from PIL import Image
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "..", "tools"))
@@ -791,6 +792,120 @@ def style_analyze(u, d, actor, ip):
                                                            "ok": not g.get("error")}}
 
 
+def style_import(u, d, actor, ip):
+    """Import a TpT store's look from its storefront URL (owner admin).
+
+    The fetched thumbnails go through ref_upload, so the slot cap, size/format
+    validation and hashing are identical to a manual upload — this endpoint adds
+    a fetch and a step, not a second way to write references.
+
+    Replaces the account's existing references by default: the ask is "match
+    this store", and a store's palette read from a blend of its thumbnails and
+    whatever was there before is not that store's palette.
+    """
+    from oakwonder import store_import as SI
+    url = str((d or {}).get("url") or "").strip()
+    if not url:
+        return 400, {"error": "Paste a TpT store URL."}
+    try:
+        got = SI.fetch_store(url, REF_MAX)
+    except SI.StoreImportError as e:
+        return 400, {"error": str(e)}
+    replaced = 0
+    if (d or {}).get("replace", True):
+        for r in ref_list(u):
+            ref_delete(u, r["sha"])
+            replaced += 1
+    skipped = list(got.get("skipped") or [])
+    for blob in got.get("thumbs") or []:
+        code, out = ref_upload(u, {"name": "store-thumb.png",
+                                   "data": base64.b64encode(blob).decode()})
+        if code != 200:
+            skipped.append(str(out.get("error") or "rejected"))
+    if not ref_list(u):
+        return 400, {"error": "No usable thumbnails could be stored.", "skipped": skipped[:5]}
+    imported = len(ref_list(u))
+    prefs = "storefront %s: %s" % (got.get("slug") or "", url)
+    code, out2 = style_analyze(u, {"prefs": prefs}, actor, ip)
+    if code != 200:
+        return code, out2
+    # Measure the store's ARRANGEMENT (band heights, strip, footer, collage split) from the
+    # reference thumbnails, and attach it with the `from-store` template. Geometry only: the
+    # renderer rebuilds it with this tenant's own colours, fonts and page renders, so nothing
+    # of the seller's artwork is reproduced — just how their cover is laid out.
+    try:
+        from oakwonder import recipe as RC, typeface as TF, style_extract as SX
+        paths = [os.path.join(ref_dir(u), x["sha"] + ".png") for x in ref_list(u)]
+        # COLOUR AND GEOMETRY COME FROM PIXELS ONLY. Vision is used for VOCABULARY (badge
+        # style/corner, footer treatment, casing) and nothing else, because it is not
+        # reproducible: the identical thumbnails returned band #050505 on one call and
+        # #030202 on the next, and a strip of 0.05 vs 0.04. A clone the operator cannot
+        # regenerate is worse than no clone, so the measured path must not depend on it.
+        m = RC.measure(paths)
+        lay = m["layout"]
+        out2["layout"] = {"recipe": lay, "samples": m["samples"], "agreement": m["agree"]}
+        sig = dict(out2.get("signature") or {})
+        sig["template"] = "from-store"
+        sig["recipe"] = lay
+        # The measured band colours WIN over the palette guess: Gemini reads the
+        # artwork's colour scheme (illustrations, photos), which is why an import of a
+        # black-header cover came back with a blue primary. The band pixels are the
+        # design; the pictures are the product.
+        if lay.get("colors"):
+            sig["colors"] = dict((sig.get("colors") or {}), **lay["colors"])
+        # Badge and footer TREATMENT are the store's vocabulary, not its artwork: a
+        # starburst seal and a corner credit tag are what make a cover recognisably
+        # theirs. Carried through so the renderer draws the same components.
+        try:
+            g_all = SX.gemini(paths[:3], "", {})
+            if g_all.get("badge"):
+                sig["badge"] = g_all["badge"]
+            if g_all.get("badge_position"):
+                sig["badge_pos"] = g_all["badge_position"]
+            if g_all.get("title_case"):
+                sig["title_case"] = g_all["title_case"]
+            if lay.get("footer_style"):
+                # MEASURED footer treatment wins: vision called this store's corner
+                # credit tag a "split" band, and the save gate then rendered a full-width
+                # two-tone footer the store does not have.
+                sig["footer"] = lay["footer_style"]
+                sig["footer_style"] = lay["footer_style"]
+            out2["layout"]["vocabulary"] = {k: g_all.get(k) for k in
+                                           ("badge", "badge_position", "footer", "title_case")}
+        except Exception as e:
+            out2["layout"]["vocabulary"] = {"error": str(e)[:120]}
+        # Font: measure the header's stroke weight and roundness rather than trusting a
+        # category name, then pick from the installed OFL library.
+        try:
+            im0 = Image.open(paths[0]).convert("RGB")
+            hh = max(0.10, float(lay.get("header") or 0.2))
+            band = im0.crop((0, 0, im0.width, int(hh * im0.height)))
+            cat, title_font, body_font = TF.match(band)
+            sig["title_font"] = title_font
+            sig["body_font"] = body_font
+            out2["layout"]["type"] = {"category": cat, **TF.describe(band)}
+        except Exception as e:
+            out2["layout"]["type"] = {"error": str(e)[:120]}
+        out2["signature"] = sig
+        out2["signature_saved"] = False   # still an explicit Save, same contract as Analyze
+    except Exception as e:
+        out2["layout"] = {"error": str(e)[:160]}
+    out2.update({"imported": imported, "replaced": replaced, "skipped": skipped[:5],
+                 "store_url": got.get("store_url"), "slug": got.get("slug"),
+                 "references": ref_list(u)})
+    SA.audit("brand_store_imported", actor["id"], u["email"],
+             "%s thumbs=%d replaced=%d skipped=%d" % (got.get("slug"), imported, replaced, len(skipped)), ip)
+    return 200, out2
+
+
+def _contrast_warnings(sig):
+    """Low-contrast colour pairs in a signature, for the preview to show the operator."""
+    try:
+        return LAYOUTS.Style(sig, "Preview").contrast_warnings()
+    except Exception:
+        return []
+
+
 def style_preview(u, d):
     import shutil, tempfile
     sig = BP.clean_signature((d or {}).get("signature"))
@@ -828,7 +943,8 @@ def style_preview(u, d):
             if k == "portrait": im = im.resize((410, 530), Image.LANCZOS)
             b = io.BytesIO(); im.save(b, "JPEG", quality=86)
             out[k] = "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
-        return 200, {"ok": True, "images": out, "template": sig["template"]}
+        return 200, {"ok": True, "images": out, "template": sig["template"],
+                     "contrast": _contrast_warnings(sig)}
     except subprocess.TimeoutExpired:
         return 504, {"error": "preview took too long"}
     finally:
@@ -1143,7 +1259,7 @@ def progress_inferred(o, user=None):
     """Estimate from files when Hermes has no progress.json (builds started with the old prompt)."""
     proj = WS.project_root(user) if user else project_dir(); A = int(o.get("pages") or 20); K = A; slug = _slug_from_log(o)
     b = os.path.join(proj, "build", slug) if slug else None; pr = os.path.join(proj, "products", slug) if slug else None
-    total = A + K + 6; r = {"mode": "estimated", "total_pages": total, "slug": slug, "pages": None}
+    total = 3 * A + K + 15; r = {"mode": "estimated", "total_pages": total, "slug": slug, "pages": None}
     if not b or not os.path.isdir(b):
         r.update(done_pages=0, percent=1, current_step="Starting / planning", current_item=_last_action(o)); return r
     plan = rj(os.path.join(b, "art_plan.json"), {}) or {}
@@ -1160,12 +1276,33 @@ def progress_inferred(o, user=None):
     listing = any(os.path.exists(os.path.join(d, "listing.md")) for d in (b, pr) if d)
     done = acts_pages + keys_pages + mk_done + (1 if listing else 0)
     # weighted percent: plan 5, art 35, pages 35, marketing 20, listing 5
-    pct = 5 * (1 if plan or has_content else 0) + 35 * art_done / art_total + 35 * (built / (A + K)) + 20 * mk_done / 5 + 5 * (1 if listing else 0)
+    # Weighted by phase, not by page count. Pages are a bad clock: none of the 59
+    # page ids can be marked done during art (18 min) or content writing (17 min),
+    # and the c* check pages do not exist until the PDF is built. Counting pages
+    # therefore reads 0% for ~75% of a build and then jumps 0->40->75->100 in the
+    # last few minutes. Each phase below advances from files on disk, so the bar
+    # moves continuously and needs no cooperation from the agent.
+    #   plan 5 | content 15 | art 35 | layout 20 | marketing 20 | listing+qa 5
+    def frac(n, d):
+        return 0.0 if not d else max(0.0, min(1.0, n / d))
+
+    plan_ok = bool(plan)
+    content_ok = has_content
+    art_frac = frac(art_done, len(names))
+    # layout: the built flag flips only when the packet exists, so credit the
+    # answer keys first and the rendered page images second.
+    layout_frac = 1.0 if built else 0.5 * frac(hi, A + K)
+    mk_frac = frac(mk_done, 5)
+    tail_frac = 1.0 if listing else 0.0
+    pct = (5 * plan_ok + 15 * (1 if content_ok else 0) + 35 * art_frac
+           + 20 * layout_frac + 20 * mk_frac + 5 * tail_frac)
     if listing and mk_done == 5: step = "8-9 Listing / QA"
     elif mk_done or (scenes and any(os.path.exists(os.path.join(b, "scenes", n + ".png")) for n in scenes)): step = "7 Marketing"
-    elif built: step = "5-6 Layout + answer keys"
+    elif built: step = "5-6 Rendering pages + answer keys"
+    elif hi: step = "5b Page images rendered (%d of %d)" % (hi, max(hi, A + K))
     elif art_done: step = "4 Art (%d of %d pictures)" % (art_done, len(names))
-    elif plan or has_content: step = "2-4 Plan, content, art"
+    elif has_content: step = "3 Content writing"
+    elif plan: step = "2 Activity plan done, starting content"
     else: step = "2 Activity plan"
     r.update(done_pages=done, percent=max(1, min(99, round(pct))), current_step=step, current_item=_last_action(o),
              detail={"art": [art_done, len(names)], "content": has_content, "pdf": bool(pdfs), "page_images": hi, "marketing": mk_done, "listing": listing})
@@ -1198,9 +1335,24 @@ def progress(o, user=None):
             pass
     if p and p.get("pages"):
         tot = len(p["pages"]); dn = sum(1 for x in p["pages"] if x.get("status") == "done")
-        r = {"mode": "explicit", "total_pages": tot, "done_pages": dn, "percent": round(100 * dn / max(1, tot)),
+        r = {"mode": "explicit", "total_pages": tot, "done_pages": dn, "percent": 0,
              "current_step": p.get("current_step", ""), "current_item": p.get("current_item", ""),
              "pages": [{"id": x.get("id"), "label": x.get("label"), "status": x.get("status", "pending")} for x in p["pages"]], "updated_at": p.get("updated_at")}
+        # Percent comes from the phase clock even when an explicit report exists.
+        # A hand-written report is a better *step label* and a worse *clock*: the
+        # agent marks relatively few pages, so done/total sits near 0 through art
+        # and content and then leaps. Take the larger of the two so an honest
+        # explicit report can only pull the bar forward, never drag it back.
+        try:
+            known = [x.get("id") for x in p["pages"]]
+            inf = progress_inferred(o, user)
+            if all(k in known for k in ("a1",)):
+                r["percent"] = max(round(100 * dn / max(1, tot)), inf.get("percent") or 0)
+                if inf.get("current_step") and inf["percent"] >= round(100 * dn / max(1, tot)):
+                    r["current_step"] = inf["current_step"]
+                r["total_pages"] = max(tot, inf.get("total_pages") or 0)
+        except Exception:
+            r["percent"] = round(100 * dn / max(1, tot))
     else: r = progress_inferred(o, user)
     st = o.get("status")
     if st == "Hermes done": r.update(percent=100, done_pages=r["total_pages"], current_step="Done, ready for review")
@@ -1788,7 +1940,7 @@ class H(BaseHTTPRequestHandler):
                 code, out = look_extract(u)
                 return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
-            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/(ref|font|analyze|preview))?$", p)
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/(ref|font|analyze|preview|import))?$", p)
             if m:
                 me = self.admin_guard()
                 if not me: return
@@ -1802,6 +1954,7 @@ class H(BaseHTTPRequestHandler):
                 if act == "font": return self.send(*font_upload(t, d, me, ip))
                 if act == "analyze": return self.send(*style_analyze(t, d, me, ip))
                 if act == "preview": return self.send(*style_preview(t, d))
+                if act == "import": return self.send(*style_import(t, d, me, ip))
                 return self.send(*style_save(t, d, me, ip))
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})(/delete)?$", p)
             if m:

@@ -2,9 +2,48 @@
 # Oak & Wonder build kit runner:   tools/ow <module> [args]
 #   e.g.  tools/ow packet build/my-slug/content.json --out build/my-slug
 # Modules: research, text, art, packet, marketing_coral (DEFAULT style), marketing (legacy teal), mqa, qa, activity_log, selftest
+# `tools/ow --help` lists every module with its own first docstring line, so an
+# agent can pick the right entry point without reading the source. The list is
+# derived from tools/oakwonder/*.py at run time — a new module shows up for free.
 set -euo pipefail
 WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$WORKSPACE"
 export PYTHONPATH="$WORKSPACE/tools${PYTHONPATH:+:$PYTHONPATH}"
-mod="$1"; shift
-exec "$WORKSPACE/tools/py" -m "oakwonder.$mod" "$@"
+
+usage() {
+  cat <<'USAGE'
+tools/ow <module> [args]     run one build-kit module
+tools/ow --help | -h | help  this list
+tools/ow <module> --help     that module's own options
+USAGE
+}
+
+case "${1:-}" in
+  ""|--help|-h|help)
+    usage
+    echo
+    echo "Modules:"
+    "$WORKSPACE/tools/py" - "$WORKSPACE/tools/oakwonder" <<'PY'
+import ast, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+rows = []
+for p in sorted(root.glob("*.py")):
+    if p.stem.startswith("_"):
+        continue
+    try:
+        doc = ast.get_docstring(ast.parse(p.read_text(encoding="utf-8"))) or ""
+    except (SyntaxError, OSError):
+        doc = ""
+    first = doc.strip().splitlines()[0] if doc.strip() else ""
+    rows.append((p.stem, first[:96]))
+width = max((len(n) for n, _ in rows), default=0)
+for name, first in rows:
+    print("  %-*s  %s" % (width, name, first))
+PY
+    echo
+    echo "Example:  tools/ow packet build/my-slug/content.json --out build/my-slug"
+    exit 0
+    ;;
+esac
+
+exec "$WORKSPACE/tools/py" -m "oakwonder.$1" "${@:2}"

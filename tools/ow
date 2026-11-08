@@ -7,6 +7,11 @@
 # derived from tools/oakwonder/*.py at run time — a new module shows up for free.
 set -euo pipefail
 WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# `tools` is a symlink into the shared kit, so oakwonder.common's __file__ fallback
+# resolves to the kit's own tree, not the tenant project. Pin OAK_ROOT to the
+# project this runner was invoked from unless the caller already set one —
+# otherwise orders/*.progress.json and products/ land outside the workspace.
+export OAK_ROOT="${OAK_ROOT:-$WORKSPACE}"
 cd "$WORKSPACE"
 export PYTHONPATH="$WORKSPACE/tools${PYTHONPATH:+:$PYTHONPATH}"
 

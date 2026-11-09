@@ -130,7 +130,16 @@ def clean_look(raw) -> dict:
     return out
 
 
-SIG_TEMPLATES = ("band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean")
+def _sig_templates() -> tuple:
+    """The layout names a signature may name, read from the renderer itself.
+
+    Imported lazily: layouts -> marketing_coral -> brand_profile already, so a
+    module-level import here is circular. One source of truth beats two lists
+    drifting apart — a template missing from this tuple is silently rejected by
+    clean_signature and the tenant just never gets that layout.
+    """
+    from . import layouts as _layouts
+    return tuple(_layouts.TEMPLATES)
 SIG_COLORS = ("primary", "accent", "accent_text", "title_text", "background", "footer_bg", "footer_text", "ink")
 _FONT_RX = re.compile(r"^[A-Za-z0-9 _.-]{1,60}$")
 
@@ -140,7 +149,7 @@ def clean_signature(raw) -> dict:
     if not isinstance(raw, dict):
         return {}
     out = {}
-    if raw.get("template") in SIG_TEMPLATES:
+    if raw.get("template") in _sig_templates():
         out["template"] = raw["template"]
     cols = raw.get("colors") if isinstance(raw.get("colors"), dict) else {}
     cc = {k: cols[k].strip().upper() for k in SIG_COLORS if isinstance(cols.get(k), str) and HEX_RX.match(cols[k].strip())}
@@ -157,10 +166,56 @@ def clean_signature(raw) -> dict:
             out["title_weight"] = w
     except (TypeError, ValueError):
         pass
-    if raw.get("badge") in ("pill", "box", "ribbon", "none"):
+    if raw.get("badge") in ("pill", "box", "ribbon", "starburst", "none"):
         out["badge"] = raw["badge"]
-    if raw.get("footer") in ("split", "solid", "minimal"):
+    # Badge CORNER and footer TREATMENT are measured from the store, not decoration:
+    # a starburst seal sits in a specific corner and a corner-tag footer is a different
+    # component from a full-width band. The gate must carry both or the import silently
+    # loses the store's most recognisable elements.
+    if raw.get("badge_pos") in ("top-right", "top-left", "bottom-right", "bottom-left", "none"):
+        out["badge_pos"] = raw["badge_pos"]
+    if raw.get("footer_style") in ("split", "solid", "minimal", "corner-tag"):
+        out["footer_style"] = raw["footer_style"]
+    if raw.get("footer") in ("split", "solid", "minimal", "corner-tag"):
         out["footer"] = raw["footer"]
+    if raw.get("footer_pos") in ("top", "bottom"):
+        out["footer_pos"] = raw["footer_pos"]
+    # measured store layout (proportions only). Bounded and typed, because these
+    # numbers drive canvas geometry: a header of 9.0 would swallow the whole cover.
+    rc = raw.get("recipe")
+    if isinstance(rc, dict):
+        clean = {}
+        for k in ("header", "strip", "footer", "content"):
+            v = rc.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= float(v) <= 1.0:
+                clean[k] = round(float(v), 3)
+        if clean:
+            p = rc.get("pages")
+            clean["pages"] = p if p in (1, 2) else 1
+            if rc.get("style") in ("band", "strip", "collage"):
+                clean["style"] = rc["style"]
+            # the measured palette and tile grid are the point of the template: without
+            # them the renderer falls back to defaults and the clone silently disappears
+            pc = rc.get("colors")
+            if isinstance(pc, dict):
+                keep = {k: v.strip().upper() for k, v in pc.items()
+                        if k in SIG_COLORS and isinstance(v, str) and HEX_RX.match(v.strip())}
+                if keep:
+                    clean["colors"] = keep
+            tl = rc.get("tiles")
+            if isinstance(tl, dict):
+                t = {}
+                for k in ("cols", "rows"):
+                    v = tl.get(k)
+                    if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4:
+                        t[k] = v
+                if isinstance(tl.get("shadow"), bool):
+                    t["shadow"] = tl["shadow"]
+                if t:
+                    clean["tiles"] = t
+            if rc.get("footer_style") in ("split", "solid", "minimal"):
+                clean["footer_style"] = rc["footer_style"]
+            out["recipe"] = clean
     for k in ("frame", "hand"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]

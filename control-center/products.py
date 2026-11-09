@@ -142,6 +142,7 @@ def scan(ctx, orders):
         acts = keys = None
         if ln.get("pages"): acts = keys = ln["pages"]
         s = ln.get("summary") or ""
+        if not isinstance(s, str): s = json.dumps(s, ensure_ascii=False)
         mm = re.search(r"(\d+)\s+activit\w*\s+pages?\D{0,30}?(\d+)\s+(?:matching\s+)?answer\s+keys?", s, re.I)
         if mm: acts, keys = int(mm.group(1)), int(mm.group(2))
         built_by = pj.get("built_by") or ("Hermes" if ln.get("order_id") else "other")
@@ -304,9 +305,11 @@ def detail(ctx, slug, orders=None):
                 "assets": [{"asset": a["asset"], "ok": a.get("ok"), "failed": [f"{c['check']}: {c.get('detail', '')}" for c in a.get("auto", []) if not c.get("ok")],
                             "vision": (a.get("vision") or {}).get("verdict"), "note": (a.get("vision") or {}).get("note")} for a in r.get("assets", [])]}
     n = row.get("pages") or 0
+    _lcode, linfo = listing(ctx, slug)
     return 200, {"product": row, "assets": assets, "marketing_missing": [a["kind"] for a in assets if not a["file"]],
                  "pages": [f"page/{i}" for i in range(1, n + 1)], "qa_pages": slim_pages(pq), "qa_marketing": slim_mk(mq),
-                 "listing": row.get("listing"), "drive": _drive_state(d)}
+                 "listing": row.get("listing"), "listing_data": linfo if _lcode == 200 else None,
+                 "draft_ready": os.path.isfile(os.path.join(d, "listing.json")), "drive": _drive_state(d)}
 
 
 SUBJECT_RX = re.compile(r"\*\*Subject\(s\):\*\*\s*(.+)", re.I)
@@ -325,7 +328,7 @@ def listing(ctx, slug):
         info["has_listing_file"] = True
         info["title"] = str(data.get("title") or "")
         info["description"] = str(data.get("description") or "")
-        tags = data.get("tags") or []
+        tags = data.get("tags") or data.get("keywords") or []
         info["tags"] = tags if isinstance(tags, list) else [t.strip() for t in str(tags).split(",") if t.strip()]
         grades = data.get("grades") or data.get("grade") or []
         info["grades"] = grades if isinstance(grades, list) else [str(grades)]

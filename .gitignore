@@ -22,3 +22,5 @@ control-center/data/
 node_modules/
 *.tar.gz
 *.zip
+_archive/
+stages/*/output/*.md

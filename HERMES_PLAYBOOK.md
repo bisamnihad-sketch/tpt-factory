@@ -47,6 +47,23 @@ approves: fill the TpT form (default price $5.99) and save it as a private inact
     promises must be what most of the packet is: a "Word Search Packet" must be mostly
     (>= 50%) word searches; naming two things ("Math & Literacy") needs >= 30% each. If not,
     rename it or rebalance the activities. `tools/ow mqa` and `tools/ow qa` fail otherwise.
+    **This includes the search term the order asked for,** not just the title: a term like
+    "november writing activities" enforces the writing rule even if the word is dropped from the title.
+    **Subject focus & exclusivity (owner, Nov 2026 - HARD):** if the term or title names ONE
+    subject area, the packet is 100% dedicated to that subject area — never a mixed sampler:
+    - **ELA / Reading / Comprehension / Phonics / Writing** (without "math"): **0 math pages allowed**
+      (`tools/ow mqa` and `tools/ow qa` fail if any math/counting page is in an ELA packet).
+      - **"Writing"** term/title: >= 50% (ideally 75–85%) writing pages (`kind: "writing"`, using
+        `trace_words`, `trace_and_copy_words`, `trace_sentences`, `label_picture`, `sentence_starter`,
+        `list_writing`), and the remaining pages stay in ELA/literacy.
+      - **"Reading" / "Comprehension"** term/title: >= 50% (ideally 75–85%) reading & comprehension
+        pages (`kind: "reading"` or `"comprehension"`, using `reading_comprehension`,
+        `read_and_match`, `fill_in_the_blank`, `sequence_123` story order), and the rest ELA/literacy.
+    - **Math / Counting / Addition / Subtraction** (without "ELA/literacy/reading/writing"):
+      **0 ELA/literacy/writing pages allowed** — every page must be math.
+    - The 50/50 math/literacy mix applies ONLY to general/seasonal terms that name no single
+      subject (e.g. "november activities kindergarten", "veterans day activities").
+    Counts and exclusivity are enforced by `title_rule` in `oakwonder/mqa.py`.
 12b. **Two regenerations per asset, then stop.** If a scene or illustration fails its check twice, keep the
     best variant, record the deviation in the run summary, and move on. The build has a hard
     tool-call budget (150); a retry loop that eats it ships nothing. Fix the prompt template for the
@@ -74,7 +91,7 @@ Ask Yassine for (or read from his message):
 | Search term / theme | required |
 | Grade(s) | required (PreK, K, 1st, 2nd …) |
 | Activity page count | 20 |
-| Math / literacy mix | about half and half |
+| Mix | about half math and half literacy **only when the term is general/seasonal**; if the term names ONE subject (writing, math, phonics, reading …) that subject takes >= 75% of the pages (writing: at least half, ideally 15-16 of 20) |
 
 Create the work folder: `build/<slug>/` (slug = lowercase-hyphens, e.g. `thanksgiving-prek-2`).
 
@@ -110,15 +127,79 @@ to pick a term unless he already gave one.
 
 1. Read `shared/activity_log.json` (every activity already sold, by grade).
 2. Plan exactly N activities (default 20). Do not repeat the same skill + activity type for an
-   overlapping grade band; vary types; about half math, half literacy/readiness for PreK–1st.
+   overlapping grade band; vary types. **Subject focus (hard):** pick the mix from the term - a
+   WRITING term is >= 50% (ideally 75–85%) writing pages (`kind: "writing"`); a MATH term mostly
+   math; PHONICS/READING mostly literacy; only a general/seasonal term ("november activities
+   kindergarten") runs the about-half-math, have-literacy/readiness PreK–1st mix.
 3. Every activity must have a checkable answer (or be a coloring page with a colored key).
    Nothing that needs cutting, gluing, or a computer.
 4. Available layout types in `oakwonder.packet`: `trace_numbers`, `count_and_circle`,
-   `count_and_write`, `match_same`, `maze`, `color_by_code`, `sequence_123`, `trace_words`, and
-   `custom_svg` (you write the student SVG and the red answer SVG for anything else: word
-   searches, ten frames, patterns, sorting into drawn boxes, I-spy, graphs, etc.).
+   `count_and_write`, `ten_frames`, `addition_pictures`, `subtraction_crossout`,
+   `number_line_jumps`, `number_bonds`, `compare_quantities`, `missing_numbers`,
+   `pattern_ab`, `category_sort`, `word_search`, `match_same`, `color_by_code`,
+   `sequence_123`, `trace_words`, `trace_and_copy_words`, `trace_sentences`,
+   `label_picture`, `sentence_starter`, `list_writing`, `reading_comprehension`,
+   `read_and_match`, `fill_in_the_blank`, `letter_sound_write` (picture + write the
+   first/last letter, rest of the word printed), `syllable_clap` (picture + word +
+   write the number of claps), and `custom_svg` (last resort only; `maze` is retired
+   for new builds). **Always use a built-in type over `custom_svg` (hard):**
+   the 27 built-ins are pre-fitted to the page and their keys are derived from the same render, so
+   they never have margin, text-collision or key-drift bugs. Run `tools/ow content_check build/<slug>/content.json`
+   right after writing `content.json` to verify 0 errors before calling `tools/ow grade`.
 5. Write `build/<slug>/brief.json` (term, grades, theme, activity_pages, planned activities)
    and the spec to `stages/02-product-spec/output/<slug>-spec.md`.
+
+## 2b. Rebuilds (`rebuild_of` / `output_slug`) — Targeted Page Rebuild (NEVER from scratch unless asked)
+
+When `orders/<id>.json` carries `rebuild_of` and `output_slug`, you are repairing or updating an existing product into `build/<output_slug>/` -> `products/<output_slug>/`:
+
+1. **Clone the existing build first (never start an empty folder):**
+   `tools/ow rebuild_prep <rebuild_of> <output_slug> --order <id>`
+   This copies `content.json`, `art/clean/`, `qa/pages.json` (including all existing SHA-verified vision verdicts), `qa/marketing.json`, `hi/`, `marketing/`, and `listing.md` into `build/<output_slug>/`, and writes `build/<output_slug>/rebuild_plan.json` listing:
+   - `corrupted_pdf_pages`: pages that failed auto or vision checks in `qa/pages.json`
+   - `grade_offenders`: activities flagged in `qa/grade.json`
+   - `title_rule_issues` & `non_writing_activities`: if a subject claim (e.g. "writing") fails `title_rule`
+   - `corrupted_marketing`: any failed cover/thumbnail in `qa/marketing.json`
+   - `intact_activities`: passing activities to keep untouched
+2. **Default = Targeted Page Rebuild:** Unless the order `notes` explicitly ask for a `"FULL REBUILD from scratch"`, **keep all passing activities, existing `art/clean/*.png` clipart, and unchanged page verdicts untouched**.
+3. **Modify only the broken or requested pages:**
+   - Edit only the specific entries in `build/<output_slug>/content.json` that appear in `corrupted_pdf_pages`, `grade_offenders`, `title_rule_issues`, or the order `notes` (e.g. `"Pages to rebuild: p6, p9"`).
+   - Generate clipart (`tools/ow art build/<output_slug>/art_plan.json --only <name>`) ONLY for new or broken illustrations needed by the changed pages.
+4. **Re-render PDF & check ONLY changed pages:**
+   - Run `tools/ow packet build/<output_slug>/content.json --out build/<output_slug> --cover build/<output_slug>/marketing/cover-page.png --order <id>`.
+   - `oakwonder.pagecheck` automatically preserves the existing `vision` verdict for every page whose rendered PNG SHA-256 did not change. Only the modified pages (plus page 2 `What's Included` if an activity title/skill changed) will appear in `awaiting_vision`.
+   - Look at and record `tools/ow pagecheck verdict` ONLY for those changed pages, then re-run `tools/ow packet` to assemble `<output_slug>-packet.pdf`.
+   - Re-render `hi/p-*.png`. Only re-render marketing (`tools/ow thumbs build/<output_slug>`) if a page shown on a thumbnail changed, `corrupted_marketing` is non-empty, or `title_rule` changed the title.
+   - Run `tools/ow grade build/<output_slug>` (if activities changed) and `tools/ow qa build/<output_slug>`, then copy to `products/<output_slug>/`. Never modify or overwrite `products/<rebuild_of>/`.
+
+## 2c. Bundle Orders (`BUNDLE ORDER:` in order notes or `bundle_products` in order JSON)
+
+When an order's `notes` start with `BUNDLE ORDER:` (it names a `bundle_slug` and the member
+products), Hermes does NOT generate new activities or clipart from scratch - the packets already
+exist. A bundle assembles finished products into one sellable set at **$0 image cost**:
+
+1. Run the builder exactly as the order notes say:
+   `tools/ow bundles build <bundle_slug> --products <slug1> <slug2> ... --title "<title>" --grade "<grade>" --price <price> --order <id>`
+   It validates every member (products/<slug> or build/<slug>), collects real page renders from
+   the member builds, renders the 5 coral marketing assets from the scene bank (autumn pack for
+   fall/november/thanksgiving/pumpkin themes, otherwise neutral), merges the member packet PDFs
+   behind a coral cover page into `<bundle_slug>-packet.pdf`, writes `<bundle_slug>-bundle.zip`
+   (the individual PDFs) plus copies of them in `products/<bundle_slug>/packets/`, and writes
+   `listing.md`, `listing.json`, `product.json`, `qa/pages.json` (aggregated from the members'
+   own page checks) and `qa/marketing.json`. It also updates `orders/<id>.progress.json` and
+   writes `orders/<id>.done.json` itself. A Bundle Order completes in under 1-2 minutes.
+2. Visually inspect the 5 generated bundle marketing assets (`cover.png`, `thumb-1..4.png` at
+   `products/<bundle_slug>/`): title/subtitle readable, real member pages flat in their sheets,
+   nothing on the photo. Record `mqa` verdicts only if a check needs your eye:
+   `tools/ow mqa verdict build/<bundle_slug> thumb-3 pass "what you saw"`.
+3. Verify `products/<bundle_slug>/` contains the merged `<bundle_slug>-packet.pdf`,
+   `<bundle_slug>-bundle.zip`, `cover.png`, `cover-page.png`, `thumb-1..4.png`, `listing.md`,
+   `listing.json`, `product.json` and the `qa/` folder, then leave `orders/<id>.done.json` in
+   place (the builder wrote it). Never upload or publish; bundling never invents new demand
+   numbers and never mentions how it was made.
+
+A bundle's title must still match its contents (rule 11): name ONE subject in a bundle title
+only when every member packet is that subject; mixed members get a theme/grade title.
 
 ## 3. Content writing (stage 03) — written by Hermes itself
 
@@ -138,10 +219,14 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
 2. `tools/ow activity_log check build/<slug>/content.json` → fix any repeat.
 3. **Grade fit is your judgement, written down (HARD).** Every activity carries `skill`, `standard`
    (e.g. K.CC.A.3) and `why_this_level` - one sentence on what makes this page right for THIS grade and
-   not the one above or below. Then `tools/ow grade build/<slug>`: a second pass reads the packet cold as a
-   teacher and answers keep / adjust / relabel for each page. `tools/ow qa` fails on a missing
-   justification, a stale review, an "adjust", or a `label_ok: false` (then move the grade label, not the
-   content). There is no numbers table: the point is that the reasoning is visible and reviewed.
+   not the one above or below. Then run `tools/ow grade build/<slug>` **right after writing
+   `content.json`, BEFORE rendering the PDF** (it no longer needs `meta.json`): the deterministic
+   `check_limits` pass flags obvious violations (PreK sentence reading, counts past the grade's max,
+   K sentence copying) and the cold teacher review answers keep / adjust / relabel per page, so any
+   grade-difficulty fix happens before layout and pagecheck, not after 28 pages are rendered.
+   `tools/ow qa` fails on a missing justification, a stale review, an "adjust", a `label_ok: false`,
+   or a `check_limits` hit (then move the grade label, not the content). There is no numbers table:
+   the point is that the reasoning is visible and reviewed.
 
 ## 4. Art (stage 04a) — nano-banana only
 
@@ -192,12 +277,15 @@ Then render page images (needed for marketing and review):
 1. Automated (done by `packet`): © line + page number, images open, ink inside 0.25 in margins,
    not near-empty, no text collisions; on key pages: the key is a copy of its activity, it has
    answers, answers do not hide printed text, coloring keys are fully colored.
-2. Vision: open EVERY image in `build/<slug>/qa/pages/` yourself (`tools/ow pagecheck show build/<slug>`
-   lists them with what to look for). Put the key next to its activity. Then record a verdict
-   per page, saying what you saw (>= 12 chars):
-   `tools/ow pagecheck verdict build/<slug> 7 pass "4 words traced, art matches, nothing cut off"`
-   or many at once: `--file build/<slug>/qa/verdicts.json` (`{"7": ["pass", "..."], ...}`).
-   A verdict is tied to the image hash: if the page changes, it must be looked at again.
+2. Vision: **look at the 2x2 contact sheets in `build/<slug>/qa/sheets/`** (`front.png` = pages 1-3 +
+   divider, `pair-01.png`.. = two activity+key pairs per sheet): each sheet holds 4 page renders under
+   a bold label banner, so one `vision_analyze` call covers 4 pages instead of 1 — a 28-page packet is
+   ~4 calls, not 28. Zoom into the individual `qa/pages/p-NN.png` only when a page looks questionable
+   on the sheet (`tools/ow pagecheck show build/<slug>` lists them with what to look for; put the key
+   next to its activity). Then record ALL verdicts in one batch, saying what you saw (>= 12 chars):
+   `tools/ow pagecheck verdict build/<slug> --file build/<slug>/qa/verdicts.json`
+   (`{"7": ["pass", "..."], ...}`). A verdict is tied to the image hash: if the page changes, it must
+   be looked at again.
 3. Fix any fail, then run step 5 again. Only when `qa/pages.json` says `pass` is the PDF written.
    The progress bar shows these as "check" pages (c1..cN).
 
@@ -216,7 +304,7 @@ Colours/fonts: Oak & Wonder Studio = coral values below; any other store = its b
 | asset | title (header) | subtitle (pill) | photo |
 |---|---|---|---|
 | cover | `<THEME>\|<SUBJECT>` (2 lines) | `NO PREP <GRADE> PACKET` | one real activity page on a sheet stack |
-| thumb-1 | same as cover: `<THEME>\|<SUBJECT>` | `NO PREP <GRADE> PACKET` | ONE big, readable real activity page (different from the cover's) on the single-sheet hero scene (reuse `coral-hero`); never the What's Included table (owner 2026-11-04) |
+| thumb-1 | `WHAT'S INCLUDED` | `<N> <THEME> ACTIVITIES + ANSWER KEYS` | the What's Included table (page 2) + one real activity page on `@bank/two-a` (derived automatically by `tools/ow thumbs`) |
 | thumb-2 | `LOOK INSIDE` | `<N> <SUBJECT> PAGES + ANSWER KEYS` | two real activity pages |
 | thumb-3 | `ANSWER KEYS` | `A KEY FOR EVERY ACTIVITY` | one activity + its own key page |
 | thumb-4 | `<SUBJECT> SKILLS` | 2-3 skills, e.g. `LETTERS • WORDS • SENTENCES` | two other activity pages (a colored sample if the packet has coloring) |
@@ -256,6 +344,10 @@ choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys s
    thumb-4 = the coloured sample + a literacy page. Every page comes from `meta.json` TOC/KEYMAP and
    every page exists, so a wrong page or a wrong page count is impossible. `--check` prints the spec
    without rendering; `--out <dir>` renders elsewhere. Read the spec it wrote before you accept it.
+   **Always go through `tools/ow thumbs` (hard)** — it derives the spec, renders from the approved
+   scene bank and runs `mqa` in one command. Do NOT hand-zoom or re-debug the child's hand on an
+   already-verified `@bank/*` scene unless the `mqa` auto-checks fail; the bank scenes were verified
+   once and every product reuses them as-is.
 3. What step 2 renders (it calls `tools/ow marketing_coral` for you; run that directly only to re-render a
    spec you edited) -> `marketing/cover.png`, `thumb-1..4.png`, `*-820.png`, `cover-page.png`, `_qa.json`,
    `_coral.json`. The script warps each real page onto its sheet,
@@ -285,6 +377,9 @@ choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys s
 6. Rebuild the PDF with the coral cover page as page 1:
    `tools/ow packet build/<slug>/content.json --out build/<slug> --cover build/<slug>/marketing/cover-page.png --order <id>`
    Page 1 changed, so look at `qa/pages/p-01.png` and give it a new verdict, then run it again.
+   **Better (7.6, owner Nov 2026): only page 1 changed -> swap it in place instead of re-running the
+   whole packet:** `tools/py tools/scripts/swap_page1.py build/<slug> build/<slug>` — takes 2 seconds,
+   keeps the verdicts for pages 2..N intact, and the PDF stays the checked draft.
 
 Legacy teal set (`tools/ow marketing build/<slug>/marketing.json`, Anton, 1632x2112 cover + 1200 thumbs) only if Yassine asks for it.
 

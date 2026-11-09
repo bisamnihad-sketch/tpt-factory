@@ -203,7 +203,53 @@ def run(build_dir: Path, draft_pdf: Path, svgs: list[str], meta: dict, content: 
            "awaiting_vision": [e["n"] for e in entries if not e["vision"]],
            "vision_failed": [e["n"] for e in entries if e["vision"] and e["vision"].get("verdict") != "pass"], "pages": entries}
     rep["status"] = "pass" if all(e["ok"] for e in entries) else ("fail" if rep["auto_failed"] or rep["vision_failed"] else "awaiting_vision")
-    _write(b, rep); return rep
+    _write(b, rep)
+    try: rep["sheets"] = [s.name for s in make_sheets(b, meta, pngs)]   # 4 pages per vision call
+    except Exception: rep["sheets"] = []
+    return rep
+
+def make_sheets(build_dir: Path, meta: dict, pngs: list[Path]) -> list[Path]:
+    """2x2 contact sheets (qa/sheets/) of the pages still awaiting a vision look.
+
+    Each sheet is a 1700x2200 RGB image holding four 850x1100 page renders under a bold label
+    banner ("p4 (Activity) — p17 (Key)"), so a vision pass reads 4 pages per call instead of
+    opening 28 single pages. qa/sheets/front.png = pages 1, 2, 3 + divider; qa/sheets/pair-NN.png
+    = two activity+key pairs each. Single page renders stay in qa/pages/ for zooming in.
+    """
+    from PIL import Image, ImageDraw, ImageFont
+    b = Path(build_dir); sd = b / "qa" / "sheets"; sd.mkdir(parents=True, exist_ok=True)
+    for old in sd.glob("*.png"): old.unlink()
+    try: rep = json.loads(report_path(b).read_text())
+    except Exception: return []
+    E = {e["n"]: e for e in rep.get("pages", [])}
+    awaiting = set(rep.get("awaiting_vision") or [])
+    if not awaiting: return []
+    try: font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
+    except Exception: font = ImageFont.load_default()
+    def label(e: dict) -> str:
+        return f"p{e['n']} ({e['kind']})" + (f" — {t}" if (t := (e.get('title') or '')[:60]) else "")
+    def sheet(name: str, ns: list[int]) -> Path:
+        im = Image.new("RGB", (1700, 2200), "white"); d = ImageDraw.Draw(im)
+        for q, n in enumerate(ns[:4]):
+            e = E.get(n) or {}
+            px = b / (e.get("png") or "")
+            if not px.is_file(): continue
+            pg = Image.open(px).convert("RGB")
+            if pg.size != (850, 1100): pg = pg.resize((850, 1100))
+            x, y = (q % 2) * 850, (q // 2) * 1100
+            im.paste(pg, (x, y))
+            d.rectangle((x, y, x + 850, y + 44), fill=(17, 17, 17))
+            d.text((x + 14, y + 8), label(e), fill="white", font=font)
+        out = sd / name; im.save(out); return out
+    made = []
+    front = [n for n in (1, 2, 3, meta.get("DIV")) if n in awaiting and n in E]
+    if front: made.append(sheet("front.png", front))
+    pairs: list[int] = []
+    for p, *_ in meta.get("TOC", []):
+        k = int(meta["KEYMAP"][str(p)])
+        if p in awaiting or k in awaiting: pairs += [int(p), k]
+    for i in range(0, len(pairs), 4): made.append(sheet(f"pair-{i // 4 + 1:02d}.png", pairs[i:i + 4]))
+    return made
 
 def _write(b: Path, rep: dict):
     import os, tempfile
@@ -249,7 +295,10 @@ def summary(rep) -> str:
         bad = [f"{r['check']}: {r['detail']}" for r in e["auto"] if not r["ok"]]
         if bad: L.append(f"  p{e['n']} AUTO FAIL  " + " | ".join(bad))
         elif e["vision"] and e["vision"]["verdict"] != "pass": L.append(f"  p{e['n']} VISION FAIL  {e['vision']['note']}")
-    if rep["awaiting_vision"]: L.append(f"  waiting for a written look (verdict) at pages: {rep['awaiting_vision']}  (images in qa/pages/)")
+    if rep["awaiting_vision"]:
+        L.append(f"  waiting for a written look (verdict) at pages: {rep['awaiting_vision']}")
+        L.append(f"  look at the 2x2 contact sheets in qa/sheets/ ({', '.join(rep.get('sheets') or []) or 'rebuild to make them'})"
+                 " — 4 pages per vision call; zoom into qa/pages/p-NN.png only for a questionable page")
     return "\n".join(L)
 
 def main():

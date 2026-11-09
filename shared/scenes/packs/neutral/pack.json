@@ -4,19 +4,19 @@
  "neutral": true,
  "slots": {
   "hero": {
-   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/hero.png"
+   "source": "shared/scenes/packs/neutral/hero.jpg"
   },
   "two-a": {
-   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-a.png"
+   "source": "shared/scenes/packs/neutral/two-a.jpg"
   },
   "two-b": {
-   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-b.png"
+   "source": "shared/scenes/packs/neutral/two-b.jpg"
   },
   "two-c": {
-   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-c.png"
+   "source": "shared/scenes/packs/neutral/two-c.jpg"
   },
   "two-d": {
-   "source": "/root/.hermes/cache/scratch/bank-neutral/scenes/two-d.png"
+   "source": "shared/scenes/packs/neutral/two-d.jpg"
   }
  }
 }

@@ -181,6 +181,87 @@
    }
   },
   {
+   "type": "trace_and_copy_words",
+   "title": "Trace and Copy",
+   "instr": "Trace the word, then copy it on the line below.",
+   "skill": "word writing",
+   "kind": "writing",
+   "params": {
+    "words": [
+     {
+      "word": "leaf",
+      "art": "leaf"
+     }
+    ]
+   }
+  },
+  {
+   "type": "trace_sentences",
+   "title": "Trace the Sentence",
+   "instr": "Trace each sentence.",
+   "skill": "sentence writing",
+   "kind": "writing",
+   "params": {
+    "sentences": [
+     {
+      "sentence": "I see a red leaf.",
+      "art": "leaf"
+     }
+    ]
+   }
+  },
+  {
+   "type": "label_picture",
+   "title": "Label the Pictures",
+   "instr": "Write the word for each picture.",
+   "skill": "labeling with a word bank",
+   "kind": "writing",
+   "params": {
+    "items": [
+     {
+      "art": "turkey",
+      "word": "turkey"
+     }
+    ]
+   }
+  },
+  {
+   "type": "sentence_starter",
+   "title": "Finish the Sentence",
+   "instr": "Draw a picture, then finish the sentence.",
+   "skill": "opinion/prompt writing",
+   "kind": "writing",
+   "params": {
+    "starter": "In November, I see a ",
+    "words": [
+     "pie",
+     "leaf",
+     "turkey"
+    ],
+    "sample_answer": "In November, I see a pie."
+   }
+  },
+  {
+   "type": "list_writing",
+   "title": "Make a List",
+   "instr": "Write your own words on the numbered lines.",
+   "skill": "list writing",
+   "kind": "writing",
+   "params": {
+    "heading": "My November Words",
+    "bank": [
+     {
+      "word": "leaf",
+      "art": "leaf"
+     }
+    ],
+    "lines": 4,
+    "sample_list": [
+     "leaf"
+    ]
+   }
+  },
+  {
    "type": "custom_svg",
    "title": "Your Own Layout",
    "instr": "Directions here.",
@@ -192,5 +273,5 @@
    }
   }
  ],
- "_note": "Only 9 example activities shown; a real file needs exactly activity_pages activities. For color_by_code, get region seeds with: tools/py -c \"from oakwonder.lineart import regions; print(regions('art/clean/turkey_scene.png')[:12])\""
+ "_note": "Only 14 example activities shown; a real file needs exactly activity_pages activities. Writing terms need >= 50% writing pages (types: trace_words, trace_and_copy_words, trace_sentences, label_picture, sentence_starter, list_writing). For color_by_code, get region seeds with: tools/py -c \"from oakwonder.lineart import regions; print(regions('art/clean/turkey_scene.png')[:12])\""
 }

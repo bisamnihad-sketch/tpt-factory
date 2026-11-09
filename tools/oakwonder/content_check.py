@@ -1,0 +1,114 @@
+"""Deterministic pre-grade & pre-render content validator (Step 3 gate).
+
+  tools/ow content_check build/<slug>/content.json
+
+Validates before spending LLM review or Vertex image credits:
+1. Activity count matches activity_pages.
+2. Every activity type is in packet.TYPES; flags banned 'maze' in new builds and warns on custom_svg.
+3. Every activity carries skill, standard, and why_this_level.
+4. Grade limits (grade.check_limits) and subject exclusivity (mqa.title_rule) pass.
+5. Curriculum progression check for Math (5-phase ladder variety) and Science/Inquiry units.
+6. Lists available shared/clipart/clean cache matches for the planned art items.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import art as ART, grade as GR, mqa, packet as PK
+
+
+def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
+    p = Path(content_path)
+    C = json.loads(p.read_text(encoding="utf-8"))
+    acts = C.get("activities") or []
+    want = int(C.get("activity_pages") or len(acts) or 20)
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if len(acts) != want:
+        errors.append(f"content has {len(acts)} activities but activity_pages={want}")
+
+    is_rebuild = bool(C.get("rebuild_of"))
+    legacy = GR.is_legacy(p.parent)
+
+    custom_count = 0
+    for i, a in enumerate(acts, 1):
+        t = a.get("type") or ""
+        title = a.get("title") or f"Activity {i}"
+        if t not in PK.TYPES:
+            errors.append(f"p{i+3} '{title}': unknown type '{t}' (must be in packet.TYPES)")
+        if t == "maze" and not (allow_maze or is_rebuild or legacy):
+            errors.append(f"p{i+3} '{title}': type 'maze' is retired for new packets; use a curriculum-grounded built-in type")
+        if t == "custom_svg":
+            custom_count += 1
+            if not allow_custom_svg and not is_rebuild and not legacy:
+                errors.append(f"p{i+3} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
+
+    if custom_count > 0:
+        warnings.append(f"{custom_count}/{len(acts)} activities use custom_svg (prefer built-in packet.TYPES to avoid layout/key drift)")
+
+    if not legacy:
+        for miss in GR.missing_fields(C):
+            errors.append(f"activity #{miss['i']} '{miss['title']}' missing {', '.join(miss['missing'])}")
+        for lim in GR.check_limits(C):
+            errors.append(lim)
+
+    for tr in mqa.title_rule(C, [C.get("title", ""), C.get("term", "")]):
+        errors.append(tr)
+
+    # Pedagogical progression hints (Math 5-phase ladder / Science inquiry)
+    primary = (C.get("title", "") + " " + C.get("term", "")).lower()
+    used_types = {a.get("type") for a in acts}
+    if mqa.re.search(mqa.MATH_WORDS_RX, primary) and not mqa.re.search(mqa.ELA_WORDS_RX, primary):
+        math_builtins = used_types & set(mqa.MATH_TYPES)
+        if len(acts) >= 8 and len(math_builtins) < 3:
+            warnings.append(f"Math packet uses only {len(math_builtins)} built-in math mechanics ({sorted(math_builtins)}); "
+                            f"use the 5-Phase Mastery Ladder (ten_frames, addition_pictures, subtraction_crossout, number_line_jumps, number_bonds, compare_quantities)")
+
+    if any(w in primary for w in ("life cycle", "plant", "science", "habitat")):
+        if not (used_types & {"sequence_123", "category_sort", "label_picture", "reading_comprehension"}):
+            warnings.append("Science/Life-Cycle unit should include sequence_123 (growth stages), category_sort (needs vs non-needs), and label_picture")
+
+    # Clipart cache preview
+    art_plan_path = p.parent / "art_plan.json"
+    cache_hits = []
+    if art_plan_path.is_file():
+        try:
+            ap = json.loads(art_plan_path.read_text(encoding="utf-8"))
+            for it in ap.get("items") or []:
+                hit = ART._find_cached_clipart(it.get("name", ""), it.get("subject", ""))
+                if hit:
+                    cache_hits.append(it.get("name", ""))
+        except Exception:
+            pass
+
+    return {
+        "ok": len(errors) == 0,
+        "activities": len(acts),
+        "custom_svg_count": custom_count,
+        "errors": errors,
+        "warnings": warnings,
+        "cached_clipart_matches": cache_hits,
+        "available_shared_clipart_count": len(ART.available_clipart()),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="tools/ow content_check")
+    ap.add_argument("content", help="build/<slug>/content.json or build/<slug>")
+    ap.add_argument("--allow-maze", action="store_true")
+    ap.add_argument("--forbid-custom-svg", action="store_true")
+    a = ap.parse_args(argv)
+    p = Path(a.content)
+    if p.is_dir():
+        p = p / "content.json"
+    res = check_content(p, allow_maze=a.allow_maze, allow_custom_svg=not a.forbid_custom_svg)
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

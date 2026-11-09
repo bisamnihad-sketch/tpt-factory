@@ -174,16 +174,48 @@ def upload_file(local_path: str, parent_id: str, name: str | None = None, svc=No
     raise DriveError("upload of %s failed after %d tries: %s" % (name, attempts, last))
 
 
-def list_names(folder_id: str, svc=None) -> set:
+def update_file(local_path: str, file_id: str, name: str | None = None, svc=None,
+                attempts: int = 3) -> dict:
+    from googleapiclient.http import MediaFileUpload
+
+    svc = svc or service()
+    name = name or os.path.basename(local_path)
+    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    last = None
+    for i in range(attempts):
+        try:
+            media = MediaFileUpload(local_path, mimetype=mime,
+                                    resumable=os.path.getsize(local_path) > 8 * 1024 * 1024)
+            files_Resource = svc.files()
+            if hasattr(files_Resource, "update"):
+                return files_Resource.update(
+                    fileId=file_id, body={"name": name},
+                    media_body=media, fields="id,name,size,webViewLink",
+                ).execute()
+            return upload_file(local_path, "", name, svc, attempts=1)
+        except Exception as e:
+            last = e
+            time.sleep(1.5 * (i + 1))
+    raise DriveError("update of %s failed after %d tries: %s" % (name, attempts, last))
+
+
+def list_files_map(folder_id: str, svc=None) -> dict[str, dict]:
     svc = svc or service()
     q = "'%s' in parents and trashed = false" % folder_id
-    names, tok = set(), None
+    out: dict[str, dict] = {}
+    tok = None
     while True:
-        r = svc.files().list(q=q, fields="nextPageToken,files(name)", pageSize=200, pageToken=tok).execute()
-        names.update(f["name"] for f in r.get("files", []))
+        r = svc.files().list(q=q, fields="nextPageToken,files(id,name,size)", pageSize=200, pageToken=tok).execute()
+        for f in r.get("files", []):
+            if f.get("name"):
+                out[f["name"]] = f
         tok = r.get("nextPageToken")
         if not tok:
-            return names
+            return out
+
+
+def list_names(folder_id: str, svc=None) -> set:
+    return set(list_files_map(folder_id, svc).keys())
 
 
 def ensure_shared(folder_id: str, email: str, svc=None, log=None) -> str:
@@ -202,11 +234,13 @@ def ensure_shared(folder_id: str, email: str, svc=None, log=None) -> str:
 
 
 def deliver_product(user: dict, slug: str, files: list[tuple[str, str]], svc=None,
-                    log=None, folder_id: str | None = None, on_folder=None) -> dict:
+                    log=None, folder_id: str | None = None, on_folder=None,
+                    update_existing: bool = False) -> dict:
     """iTpt Workspace/<store>/<slug[-vN]>/ + the given (path, name) pairs.
 
     Idempotent: pass the folder_id of an earlier partial attempt and files that are
-    already there (by name) are skipped. The STORE folder is shared viewer-only with
+    already there (by name) are skipped unless update_existing=True (in-place refresh
+    when a product's files were updated). The STORE folder is shared viewer-only with
     the account's Gmail (once; no notification); product folders inherit it."""
     svc = svc or service()
     store_name = (user.get("drive_folder_name") or user.get("store_name") or "").strip()
@@ -224,12 +258,19 @@ def deliver_product(user: dict, slug: str, files: list[tuple[str, str]], svc=Non
         folder_id = unique_product_folder(store["id"], slug, svc)
     if on_folder:
         on_folder(folder_id, store)
-    have = list_names(folder_id, svc)
+    have_map = list_files_map(folder_id, svc)
     uploaded, skipped = [], []
     for path, name in files:
         if not os.path.isfile(path):
             continue
-        if name in have:
+        if name in have_map:
+            rem = have_map[name]
+            if update_existing and rem.get("id"):
+                rec = update_file(path, rem["id"], name, svc)
+                uploaded.append({"name": rec.get("name", name), "id": rec.get("id", rem["id"]), "size": rec.get("size"), "updated": True})
+                if log:
+                    log("updated %s in place (%s bytes)" % (name, rec.get("size")))
+                continue
             skipped.append(name)
             continue
         rec = upload_file(path, folder_id, name, svc)

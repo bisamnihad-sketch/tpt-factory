@@ -1,35 +1,39 @@
 {
-  "grade_seeds": {
-    "prek": "PreK",
-    "preschool": "PreK",
-    "kindergarten": "K",
-    "1st grade": "1st",
-    "2nd grade": "2nd"
-  },
-  "seasonal_seeds": [
-    "thanksgiving",
-    "november",
-    "fall",
-    "december",
-    "christmas",
-    "winter"
+ "grade_seeds": {
+  "prek": "PreK",
+  "preschool": "PreK",
+  "kindergarten": "K",
+  "1st grade": "1st",
+  "2nd grade": "2nd"
+ },
+ "seasonal_seeds": [
+  "thanksgiving",
+  "november",
+  "fall",
+  "december",
+  "christmas",
+  "winter"
+ ],
+ "port": 8766,
+ "hermes": {
+  "bin": "/usr/local/lib/hermes-agent/.hermes/bin/hermes",
+  "args": [
+   "chat",
+   "-m",
+   "z-ai/glm-5.3-flash",
+   "--provider",
+   "commandcode",
+   "--oneshot",
+   "--yolo",
+   "--accept-hooks",
+   "--source",
+   "tool",
+   "--in",
+   "{project}",
+   "--query-file",
+   "{prompt_file}"
   ],
-  "port": 8766,
-  "hermes": {
-    "bin": "/usr/local/lib/hermes-agent/.hermes/bin/hermes",
-    "args": [
-      "chat",
-      "--oneshot",
-      "--yolo",
-      "--accept-hooks",
-      "--source",
-      "tool",
-      "--in",
-      "{project}",
-      "--query-file",
-      "{prompt_file}"
-    ],
-    "project_dir": ".."
-  },
-  "top_search_depth": 300
+  "project_dir": ".."
+ },
+ "top_search_depth": 300
 }

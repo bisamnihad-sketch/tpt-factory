@@ -194,7 +194,7 @@
   const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; } };
 
   /* ------------------------------------------------------------ panels */
-  const TABS = ["discover", "orders", "products"];
+  const TABS = ["discover", "orders", "products", "bundles"];
 
   /* Who is signed in: shows the account block, unlocks the Admin tab for the
      owner, and forces a password change when the account still has a temp one. */
@@ -322,6 +322,7 @@
     ["discover", OW.discover],
     ["orders", OW.orders],
     ["products", OW.products],
+    ["bundles", OW.bundles],
   ];
   const started = new Set();
   function initPanel(name) {

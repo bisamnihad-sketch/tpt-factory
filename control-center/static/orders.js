@@ -1,14 +1,14 @@
 "use strict";
 
-/* Orders: order form + build queue with an explicit "Build with: Hermes | Rossini" choice. */
+/* Orders: order form + build queue (Hermes builds only). */
 (function () {
   const OW = window.OW;
-  const { $, $$, esc, api, toast, fmt, dur, gradeClass, GRADES, store } = OW;
+  const { $, $$, esc, api, toast, fmt, dur, gradeClass, GRADES } = OW;
 
-  const STATUSES = ["New", "Sent to Rossini", "Queued for build", "Building (Hermes)", "Hermes done", "Hermes failed",
+  const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Hermes done", "Hermes failed",
     "Hermes stopped", "In progress", "Done", "Cancelled"];
   const STATUS_TONE = {
-    "New": "neutral", "Sent to Rossini": "info", "Building (Hermes)": "active",
+    "New": "neutral", "Queued for build": "info", "Building (Hermes)": "active",
     "Hermes done": "ok", "Hermes failed": "danger", "Hermes stopped": "warn",
     "In progress": "info", "Done": "ok", "Cancelled": "danger",
   };
@@ -18,10 +18,8 @@
   let selected = { K: true };
   let pollTimer = null;
   let polling = false;
-  const buildMode = store.get("ow.buildMode", {}) || {};
 
   const orders = () => OW.state.orders || [];
-  const webhook = () => OW.state.webhook || { configured: false, url: "", key_saved: false };
 
   const nogoLabel = r => "NO-GO · " + (/recent[^;]*NO-GO/i.test(r.reason || "") && !/(median|max|total)[^;]*NO-GO/i.test(r.reason || "")
     ? "few recent sales" : "high competition");
@@ -31,11 +29,13 @@
     `Build order: term "${term}", grades ${grades.join(", ")}, ${pages} activity pages + ${pages} answer keys`;
 
   function cur() {
+    const bpEl = $("#oblueprint");
     return {
       term: $("#oterm").value.trim(),
       grades: GRADES.filter(g => selected[g]),
       pages: Math.max(0, parseInt($("#opages").value, 10) || 0),
       notes: $("#onotes").value.trim(),
+      blueprint_only: Boolean(bpEl && bpEl.checked),
     };
   }
 
@@ -67,7 +67,9 @@
     let text = "", bad = false;
     if (hit && hit.blocked) { text = "Blocked · banned topic: " + hit.blocked; bad = true; }
     else if (hit && hit.verdict === "NO-GO") { text = nogoLabel(hit) + " — you can still build it"; bad = true; }
-    else if (!hit && o.term) text = "Custom term (not in the latest pull)";
+    else if (hit && hit.competitor_gaps && hit.competitor_gaps.differentiation_hint) {
+      text = (hit.verdict ? hit.verdict + " · " : "") + hit.competitor_gaps.differentiation_hint;
+    } else if (!hit && o.term) text = "Custom term (not in the latest pull)";
     warn.textContent = text;
     warn.classList.toggle("warn", bad);
 
@@ -89,6 +91,7 @@
     $("#oterm").value = "";
     $("#onotes").value = "";
     $("#opages").value = 20;
+    if ($("#oblueprint")) $("#oblueprint").checked = false;
     selected = { K: true };
     renderForm();
   }
@@ -171,38 +174,24 @@
   }
 
   /* ------------------------------------------------------------ cards */
-  const modeFor = o => buildMode[o.id] || (o.sent_at || o.status === "Sent to Rossini" ? "rossini" : "hermes");
-
   function buildCta(o) {
     const building = o.status === "Building (Hermes)";
-    const mode = modeFor(o);
     if (building) {
       return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Stop Hermes</button>
         <span class="hint">Running on the studio server.</span>`;
     }
-    if (mode === "hermes") {
-      const again = /^Hermes (stopped|failed|done)$/.test(o.status || "");
-      return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : "Build with Hermes"}</button>
-        <span class="hint">Runs the build on the studio server.</span>`;
+    const r = o.hermes_result || {};
+    if (o.status === "Hermes done" && (r.blueprint_ready || o.blueprint_only)) {
+      return `<button type="button" class="btn btn-primary btn-sm" data-approve-bp="${esc(o.id)}">Approve Blueprint &amp; Build Full Packet</button>
+        <span class="hint">Blueprint + sample page ready. Click to finish all pages &amp; art.</span>`;
     }
-    if (webhook().configured) {
-      return `<button type="button" class="btn btn-primary btn-sm" data-x="${esc(o.id)}">Send to Rossini</button>
-        <span class="hint">Sends the order to your webhook.</span>`;
-    }
-    if (!OW.me || OW.me.role !== "owner") {
-      return `<div class="inline-alert">
-        <span>Rossini isn’t connected yet — the studio owner manages the webhook.</span>
-      </div>`;
-    }
-    return `<div class="inline-alert">
-        <span>Rossini isn’t connected yet — no webhook URL and sender key saved.</span>
-        <button type="button" class="btn btn-secondary btn-sm" data-gosettings>Set up webhook</button>
-      </div>`;
+    const again = /^Hermes (stopped|failed|done)$/.test(o.status || "");
+    return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>
+      <span class="hint">${o.blueprint_only ? "Stops after plan + sample p4." : "Runs the build on the studio server."}</span>`;
   }
 
   function orderCard(o) {
     const building = o.status === "Building (Hermes)";
-    const mode = modeFor(o);
     const tone = STATUS_TONE[o.status] || "neutral";
     const statuses = STATUSES.includes(o.status) ? STATUSES : [o.status, ...STATUSES];
     return `<article class="order-card${building ? " is-building" : ""}" data-id="${esc(o.id)}">
@@ -225,18 +214,9 @@
       ${o.notes ? `<p class="order-notes">${esc(o.notes)}</p>` : ""}
       <div class="order-meta">
         <span>Created ${esc(fmt(o.created))}</span>
-        ${o.sent_at ? `<span>Sent ${esc(fmt(o.sent_at))}</span>` : ""}
       </div>
-      ${o.last_error ? `<p class="note bad">Send failed: ${esc(o.last_error)}</p>` : ""}
       ${hermesInfo(o)}
       <div class="build-row" data-build="${esc(o.id)}">
-        <div class="build-pick">
-          <span class="build-label">Build with</span>
-          <div class="seg seg-sm" role="group" aria-label="Build with for ${esc(o.term)}">
-            <button type="button" class="${mode === "hermes" ? "on" : ""}" data-pick="hermes" data-for="${esc(o.id)}" aria-pressed="${mode === "hermes"}">Hermes</button>
-            <button type="button" class="${mode === "rossini" ? "on" : ""}" data-pick="rossini" data-for="${esc(o.id)}" aria-pressed="${mode === "rossini"}">Rossini</button>
-          </div>
-        </div>
         <div class="build-cta">${buildCta(o)}</div>
       </div>
       <footer class="order-actions">
@@ -316,23 +296,6 @@
     toast("Editing “" + o.term + "”", "info");
   }
 
-  async function sendToRossini(id) {
-    if (!webhook().configured) {
-      OW.showPanel("settings");
-      toast("Set up the Rossini webhook first", "error");
-      return;
-    }
-    try {
-      const r = await api("/api/orders/" + id + "/send", "POST", {});
-      if (r.ok) toast("Sent to Rossini (HTTP " + r.status + ")", "ok");
-      else if (r.error === "not configured") { await ensureWebhook(true); OW.showPanel("settings"); toast("Set up the Rossini webhook first", "error"); }
-      else toast("Send failed: " + (r.status ? "HTTP " + r.status + " " + (r.response || "") : r.error), "error");
-    } catch (x) {
-      toast(x.message, "error");
-    }
-    await loadQueue().catch(() => {});
-  }
-
   async function buildWithHermes(id) {
     const o = orders().find(x => x.id === id);
     const go = await OW.confirm({
@@ -385,19 +348,6 @@
     }
   }
 
-  async function ensureWebhook(force) {
-    if (!force && OW.state.webhook) return OW.state.webhook;
-    // The webhook belongs to the studio owner; asking as a seller only earns a 403.
-    if (!OW.me || OW.me.role !== "owner") {
-      OW.state.webhook = { configured: false, url: "", key_saved: false };
-      renderOrders();
-      return OW.state.webhook;
-    }
-    try { OW.state.webhook = await api("/api/webhook"); } catch (e) { /* keep previous */ }
-    renderOrders();
-    return OW.state.webhook;
-  }
-
   /* ------------------------------------------------------------ init */
   function init() {
     $("#ogr").addEventListener("click", e => {
@@ -407,7 +357,11 @@
       renderForm();
     });
 
-    ["#oterm", "#opages", "#onotes"].forEach(sel => $(sel).addEventListener("input", renderForm));
+    ["#oterm", "#opages", "#onotes", "#oblueprint"].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener("input", renderForm);
+      if (el) el.addEventListener("change", renderForm);
+    });
 
     $("#oadd").addEventListener("click", submitForm);
     $("#ocopy").addEventListener("click", () => {
@@ -417,18 +371,19 @@
     $("#ocancel").addEventListener("click", () => { resetForm(); toast("Edit cancelled", "info"); });
     $("#otodisc").addEventListener("click", () => OW.showPanel("discover"));
 
-    $("#qb").addEventListener("click", e => {
+    $("#qb").addEventListener("click", async e => {
       const btn = e.target.closest("button");
       if (!btn) return;
-      if (btn.hasAttribute("data-pick")) {
-        const id = btn.dataset.for;
-        buildMode[id] = btn.dataset.pick;
-        store.set("ow.buildMode", buildMode);
-        renderOrders();
+      if (btn.hasAttribute("data-approve-bp")) {
+        const oid = btn.dataset.approveBp;
+        try {
+          await api("/api/orders/" + oid, "PUT", { blueprint_only: false });
+          const r = await api("/api/orders/" + oid + "/hermes", "POST", {});
+          toast(r.ok ? "Blueprint approved — building full packet" : r.error, r.ok ? "ok" : "error");
+          await loadQueue();
+        } catch (err) { toast(err.message, "error"); }
         return;
       }
-      if (btn.hasAttribute("data-gosettings")) { OW.showPanel("settings"); return; }
-      if (btn.hasAttribute("data-x")) return sendToRossini(btn.dataset.x);
       if (btn.hasAttribute("data-h")) return buildWithHermes(btn.dataset.h);
       if (btn.hasAttribute("data-hs")) return stopHermes(btn.dataset.hs);
       if (btn.hasAttribute("data-c")) {
@@ -451,10 +406,7 @@
     });
 
     renderForm();
-    return (async () => {
-      await ensureWebhook();
-      await loadQueue();
-    })();
+    return loadQueue();
   }
 
   OW.orders = {
@@ -463,7 +415,6 @@
     refresh: renderOrders,
     setTerm,
     onTerms: () => renderForm(),
-    ensureWebhook,
     orderText,
   };
 })();

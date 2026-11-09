@@ -186,7 +186,7 @@
     ["title_text", "Title on main"], ["background", "Background"], ["footer_bg", "Footer"], ["footer_text", "Footer text"], ["ink", "Ink / frame"]];
   const SIG_DEF = { template: "band-top", colors: { primary: "#2E5E8C", accent: "#F2C14E", accent_text: "#1F1F1F", title_text: "#FFFFFF",
     background: "#FFF8EE", footer_bg: "#1F1F1F", footer_text: "#FFFFFF", ink: "#1F1F1F" }, title_font: "Anton", body_font: "Poppins",
-    title_case: "upper", title_weight: 700, badge: "pill", footer: "split", frame: true, hand: true };
+    title_case: "upper", title_weight: 700, badge: "pill", footer: "split", footer_pos: "bottom", frame: true, hand: true };
   const opt = (vals, cur) => vals.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`).join("");
   const b64 = f => new Promise((res, rej) => { const r = new FileReader();
     r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
@@ -198,7 +198,13 @@
     sig.colors = Object.assign({}, SIG_DEF.colors, (st.signature || {}).colors || {});
     const base = "/api/admin/users/" + u.id + "/style";
     modal("Branding — " + (st.store_name || u.email), `
-      <p class="hint">Upload 1–5 thumbnails whose <b>style</b> you like (PNG/JPG/WebP, max 10 MB). Only colours, font type and layout are taken — never logos, text or artwork.</p>
+      <p class="hint">Import a look: paste the seller's TpT store URL and up to 5 of its product thumbnails are read for <b>colours, font type and layout</b> — never logos, text or artwork.</p>
+      <div style="display:flex;gap:6px;align-items:flex-end;margin-bottom:10px">
+        <label class="small" style="flex:1">TpT store URL
+          <input id="sg-url" class="field" type="url" placeholder="https://www.teacherspayteachers.com/store/…" value=""></label>
+        <button type="button" class="btn btn-primary" id="sg-import">Import store</button>
+      </div>
+      <p class="hint">Or upload 1–5 thumbnails whose <b>style</b> you like (PNG/JPG/WebP, max 10 MB). Only colours, font type and layout are taken — never logos, text or artwork.</p>
       <div id="sg-refs" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0"></div>
       <input id="sg-file" type="file" accept="image/png,image/jpeg,image/webp" multiple>
       <label class="label" for="sg-prefs">Preferences <span class="muted">(optional, e.g. "bold, playful, forest green and mustard")</span></label>
@@ -229,6 +235,7 @@
           <label class="small">Title weight<select class="field" data-k="title_weight">${opt(["400", "500", "600", "700", "800", "900"], String(sig.title_weight))}</select></label>
           <label class="small">Badge (NO PREP pill)<select class="field" data-k="badge">${opt(["pill", "box", "ribbon", "none"], sig.badge)}</select></label>
           <label class="small">Footer<select class="field" data-k="footer">${opt(["split", "solid", "minimal"], sig.footer)}</select></label>
+          <label class="small">Footer position<select class="field" data-k="footer_pos">${opt(["bottom", "top"], sig.footer_pos || "bottom")}</select></label>
           <label class="small"><input type="checkbox" data-b="frame"${sig.frame ? " checked" : ""}> Thin frame</label>
           <label class="small"><input type="checkbox" data-b="hand"${sig.hand ? " checked" : ""}> Child's hand in photos</label>
         </div>`;
@@ -267,13 +274,36 @@
         $("#sg-pv").click(); }
       catch (e) { $("#sg-msg").textContent = e.message; }
     });
+    $("#sg-import").addEventListener("click", async () => {
+      const url = $("#sg-url").value.trim();
+      if (!url) { $("#sg-msg").textContent = "Paste a TpT store URL first."; return; }
+      const btn = $("#sg-import"); btn.disabled = true;
+      $("#sg-msg").textContent = "Reading the store…";
+      try {
+        const r = await api(base + "/import", "POST", { url });
+        sig = Object.assign({}, SIG_DEF, r.signature);
+        sig.colors = Object.assign({}, SIG_DEF.colors, r.signature.colors || {});
+        form(); refs(r.references);
+        const lay = (r.layout && r.layout.recipe) ? r.layout.recipe : null;
+        const layTxt = lay ? (" Layout cloned from the store: header " + Math.round(lay.header * 100) + "%"
+          + (lay.strip ? " + " + Math.round(lay.strip * 100) + "% strip" : "")
+          + ", " + lay.pages + " preview" + (lay.pages === 1 ? "" : "s") + ", footer " + Math.round(lay.footer * 100) + "%.") : "";
+        $("#sg-msg").textContent = "Imported " + r.imported + " thumbnail" + (r.imported === 1 ? "" : "s")
+          + " from " + r.slug + (r.skipped && r.skipped.length ? " (" + r.skipped.length + " skipped)" : "")
+          + (r.gemini && r.gemini.ok ? "" : " — colours only, AI layout read unavailable")
+          + "." + layTxt + " Preview, then Save.";
+        $("#sg-pv").click();
+      } catch (e) { $("#sg-msg").textContent = e.message; }
+      finally { btn.disabled = false; }
+    });
     $("#sg-pv").addEventListener("click", async () => {
       $("#sg-pmsg").textContent = "Rendering… (about 10 s)"; sig.prefs = $("#sg-prefs").value.trim();
       try { const r = await api(base + "/preview", "POST", { signature: sig });
         $("#sg-prev").innerHTML = `<figure><img src="${r.images.cover}" style="width:260px"><figcaption class="small muted">Cover</figcaption></figure>
           <figure><img src="${r.images.thumb1}" style="width:260px"><figcaption class="small muted">Thumbnail 1</figcaption></figure>
           <figure><img src="${r.images.portrait}" style="width:200px"><figcaption class="small muted">PDF cover page</figcaption></figure>`;
-        $("#sg-pmsg").textContent = "Preview of the " + r.template + " template."; }
+        const warn = (r.contrast || []).map(c => `${c.pair} is ${c.ratio}:1 (${c.fg} on ${c.bg})`).join("; ");
+        $("#sg-pmsg").textContent = "Preview of the " + r.template + " template." + (warn ? "  ⚠ Low contrast: " + warn : ""); }
       catch (e) { $("#sg-pmsg").textContent = e.message; }
     });
     $("#sg-save").addEventListener("click", async () => {

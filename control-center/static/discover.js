@@ -49,16 +49,21 @@
     if (r.checked) bits.push("read " + r.checked);
     if (r.med_reviews != null) bits.push("median " + r.med_reviews + " reviews");
     if (r.max_reviews != null) bits.push("max " + r.max_reviews);
+    if (r.med_price != null) bits.push("median $" + Number(r.med_price).toFixed(2));
+    if (r.season_window) bits.push(r.season_window);
+    if (r.competitor_gaps && r.competitor_gaps.differentiation_hint) bits.push(r.competitor_gaps.differentiation_hint);
     bits.push("formula: min(1, sample/" + SAMPLE_DEPTH + ") × " + (r.stale ? "0.6 stale" : "1 fresh"));
     return bits.join(" · ");
   }
 
   function healthBadge(r) {
     if (r.blocked) return '<span class="badge badge-danger" title="' + esc("Banned topic: " + r.blocked) + '">Protected brand</span>';
-    if (r.verdict) return '<span class="badge badge-info" title="' + esc("Checked with a page-1 Top-10 read: " + (r.reason || "no detail")) + '">Top-10</span>';
+    if (r.verdict === "GO") return '<span class="badge badge-ok" title="' + esc("GO: " + (r.reason || "validated")) + '">GO</span>';
+    if (r.verdict === "WATCH") return '<span class="badge badge-warn" title="' + esc("WATCH: " + (r.reason || "validated")) + '">WATCH</span>';
+    if (r.verdict) return '<span class="badge badge-info" title="' + esc("Checked with a page-1 Top-10 read: " + (r.reason || "no detail")) + '">' + esc(r.verdict) + '</span>';
     if (r.stale) return '<span class="badge badge-warn" title="The last usable read is older than its freshness window — re-check before trusting it.">Stale</span>';
     if (r.total != null) return '<span class="badge badge-neutral" title="Listings count known, verdict not run yet.">Listings only</span>';
-    return '<span class="badge badge-neutral" title="Not checked yet — queue it in Search terms to read a page-1 sample.">No signal</span>';
+    return '<span class="badge badge-neutral" title="Not checked yet — click Check or Check top unchecked.">No signal</span>';
   }
 
   function scoreTone(n) { return n >= 70 ? "hi" : n >= 50 ? "mid" : "lo"; }
@@ -66,6 +71,7 @@
   function scoreCell(r) {
     if (r.blocked || r.score == null) return '<span class="muted">—</span>';
     const tip = Object.entries(r.score_parts || {}).map(([k, v]) => k.replace(/_/g, " ") + " " + v).join(" · ")
+      + (r.season_window ? " · " + r.season_window : "")
       + (r.total == null ? " · listings/reviews unknown, scored neutral 50" : "");
     const n = Math.round(r.score);
     return '<span class="score-chip ' + scoreTone(n) + '" title="' + esc(tip) + '">'
@@ -170,6 +176,8 @@
       + '<div class="cell c-sales d-sales" data-label="Sales (est)">' + salesCell(r) + "</div>"
       + '<div class="cell c-act d-act">'
       + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">Add to Queue</button>"
+      + '<button type="button" class="btn btn-sm btn-ghost" data-check="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Verify live competition, reviews &amp; Top-3 gaps on TpT">Check</button>'
+      + '<button type="button" class="btn btn-sm btn-ghost" data-grades="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Expand and score across PreK, K, 1st &amp; 2nd Grade">4-Grades</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" data-seed="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Search TpT for what it suggests for this phrase">Seed</button>'
       + "</div></div>";
   }
@@ -298,8 +306,118 @@
   }
 
   /* ------------------------------------------------------------ events */
+  let qTimer = null;
+
+  async function pollCheckQueue() {
+    const bar = $("#discQueueBar");
+    if (!bar) return;
+    try {
+      const q = await api("/api/terms/queue");
+      if (!q || q.status === "idle") {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      const running = q.status === "running";
+      const paused = q.status === "paused";
+      bar.innerHTML = `<strong>Term Check Queue (${esc(q.status)}):</strong> `
+        + `${q.checked || 0} of ${q.total || 0} checked`
+        + (q.current ? ` · checking “${esc(q.current)}”` : "")
+        + (q.next_in != null && running ? ` · next in ${q.next_in}s` : "")
+        + (q.message ? ` · ${esc(q.message)}` : "")
+        + ` <span style="margin-left:12px">`
+        + (running ? `<button type="button" class="btn btn-sm btn-secondary" data-qcmd="pause">Pause</button> ` : "")
+        + (paused ? `<button type="button" class="btn btn-sm btn-primary" data-qcmd="resume">Resume</button> ` : "")
+        + ((running || paused) ? `<button type="button" class="btn btn-sm btn-ghost" data-qcmd="stop">Stop</button>` : "")
+        + `</span>`;
+      if (running) {
+        clearTimeout(qTimer);
+        qTimer = setTimeout(async () => {
+          await pollCheckQueue();
+          if (OW.data) OW.data.invalidateTerms();
+          await load(true);
+        }, 5000);
+      }
+    } catch (e) {
+      bar.hidden = true;
+    }
+  }
+
+  async function checkSingleTerm(term, btn) {
+    if (!term) return;
+    const orig = btn ? btn.textContent : "Check";
+    if (btn) { btn.disabled = true; btn.textContent = "…"; }
+    try {
+      const r = await api("/api/terms/check", "POST", { term });
+      if (r.ok && r.record) {
+        toast(`Checked “${term}”: ${r.record.verdict} (${r.record.total} listings, med ${r.record.med_reviews} rev)`, "ok");
+      } else {
+        toast(`Check “${term}”: ${r.reason || "no data"}`, "warn");
+      }
+      if (OW.data) OW.data.invalidateTerms();
+      await load(true);
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  }
+
+  async function runGradesMatrix(term, btn) {
+    if (!term) return;
+    const orig = btn ? btn.textContent : "4-Grades";
+    if (btn) { btn.disabled = true; btn.textContent = "…"; }
+    toast(`Expanding “${term}” across PreK, K, 1st & 2nd…`, "info");
+    try {
+      const d = await api("/api/explore/grades", "POST", { term });
+      S.seed = d.base + " (4-Grade Matrix)";
+      S.seedRows = d.rows || [];
+      S.mode = "live";
+      S.page = PAGE;
+      S.q = "";
+      S.pendingNew = "";
+      if (OW.data) OW.data.invalidateTerms();
+      toast(`Scored 4 grade variants for “${d.base}”`, "ok");
+      render();
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = orig; }
+    }
+  }
+
   function wire() {
-    document.addEventListener("ow:panel", e => { if (e.detail === "discover") ensure(); });
+    document.addEventListener("ow:panel", e => { if (e.detail === "discover") { ensure(); pollCheckQueue(); } });
+
+    const qBar = $("#discQueueBar");
+    if (qBar) {
+      qBar.addEventListener("click", async e => {
+        const b = e.target.closest("[data-qcmd]");
+        if (!b) return;
+        try {
+          await api("/api/terms/queue/" + b.dataset.qcmd, "POST", {});
+          await pollCheckQueue();
+        } catch (err) { toast(err.message, "error"); }
+      });
+    }
+
+    const chkBtn = $("#discCheckBatch");
+    if (chkBtn) {
+      chkBtn.addEventListener("click", async () => {
+        const unchecked = currentRows().filter(r => !r.blocked && (!r.verdict || r.stale)).map(r => r.term).slice(0, 25);
+        if (!unchecked.length) { toast("All visible rows are already checked and fresh.", "ok"); return; }
+        chkBtn.disabled = true;
+        try {
+          await api("/api/terms/queue/start", "POST", { terms: unchecked, interval: 20 });
+          toast(`Queued ${unchecked.length} terms for background TpT verification`, "ok");
+          await pollCheckQueue();
+        } catch (e) {
+          toast(e.message, "error");
+        } finally {
+          chkBtn.disabled = false;
+        }
+      });
+    }
 
     $("#discModes").addEventListener("click", e => {
       const b = e.target.closest("[data-m]");
@@ -319,7 +437,22 @@
     $("#discRefresh").addEventListener("click", async () => {
       const btn = $("#discRefresh");
       btn.disabled = true;
-      try { await load(); } finally { btn.disabled = false; }
+      const orig = btn.textContent;
+      btn.textContent = "Pulling TpT…";
+      try {
+        if (OW.me && OW.me.role === "owner") {
+          await api("/api/terms/topsearches/pull", "POST", {}).catch(() => {});
+          await api("/api/refresh", "POST", {}).catch(() => {});
+        }
+        if (OW.data) OW.data.invalidateTerms();
+        await load(true);
+        toast("Live TpT suggestions refreshed", "ok");
+      } catch (e) {
+        toast(e.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
     });
 
 
@@ -348,6 +481,10 @@
         OW.showPanel("orders");
         return;
       }
+      const ck = e.target.closest("[data-check]");
+      if (ck) { checkSingleTerm(ck.dataset.check, ck); return; }
+      const gr = e.target.closest("[data-grades]");
+      if (gr) { runGradesMatrix(gr.dataset.grades, gr); return; }
       const mk = e.target.closest("[data-create]");
       if (mk) { createOrder(mk.dataset.create); return; }
       const sd = e.target.closest("[data-seed]");

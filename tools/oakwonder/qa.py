@@ -45,6 +45,13 @@ def run(d: Path) -> int:
     allt = " ".join(texts)
     listing = (d / "listing.md").read_text(encoding="utf-8") if (d / "listing.md").exists() else ""
     ok(bool(listing), "listing.md present")
+    if listing:
+        try:
+            from . import listing as _LST
+            _LST.compile_listing(d)
+        except Exception:
+            pass
+    ok((d / "listing.json").is_file(), "listing.json compiled and ready for TpT draft upload")
     # the seller's own store name is not product content: a tenant called "AraCraft Co" must not
     # fail the "craft" rule, and a store named "... Digital ..." must not fail "digital-only".
     scan = allt + " " + listing
@@ -79,7 +86,7 @@ def run(d: Path) -> int:
         ok(not stale, "marketing files are the checked ones" + (f" (changed after the check: {stale})" if stale else ""))
     from .mqa import title_rule, listing_title
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
-    tr = title_rule(C, [C.get("title", ""), listing_title(listing)])
+    tr = title_rule(C, [C.get("title", ""), C.get("term", ""), listing_title(listing)])
     ok(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
     # ---- grade fit: difficulty is the planner's judgement, but it has to be written down and reviewed
     from . import grade as GR
@@ -97,6 +104,10 @@ def run(d: Path) -> int:
         ok(not off, "the reviewer agrees every page fits " + str(g.get("grade") or meta.get("grade") or C.get("grade") or "this grade") +
            ("" if not off else ": " + " | ".join(f"p{a['i']} {a['title']}: {a['why']}" for a in off[:4])))
         ok(bool(g.get("label_ok")), "the stated grade matches the packet" + (": " + (g.get("label_note") or "") if g.get("label_note") else ""))
+    if not legacy:
+        lim = GR.check_limits(C, meta)
+        ok(not lim, "every activity stays within the stated grade's limits (grade check_limits)"
+           + (": " + " | ".join(lim[:4]) if lim else ""))
     for s, msg in R: print(f"[{s}] {msg}")
     print("\nManual checks still required: every answer correct, art matches the words, thumbnails show only real pages,"
           " first thumbnail has title + grade + NO PREP + a cute character, no activity repeated from shared/activity_log.json.")

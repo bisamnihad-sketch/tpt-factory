@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=theme-1">
+<link rel="stylesheet" href="/static/theme.css?v=theme-3">
 </head>
 <body>
 
@@ -43,9 +43,13 @@
         <span class="step-n">3</span>
         <span class="step-copy"><span class="step-kicker">Watch the build</span><span class="step-name">Products</span></span>
       </button>
+      <button type="button" class="tab" data-t="bundles" role="tab" aria-selected="false" aria-controls="bundles" aria-label="Bundles">
+        <span class="step-n">4</span>
+        <span class="step-copy"><span class="step-kicker">Group &amp; save</span><span class="step-name">Bundles</span></span>
+      </button>
       <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Settings" hidden>
         <span class="step-n">·</span>
-        <span class="step-copy"><span class="step-kicker">Settings</span><span class="step-name">Webhook</span></span>
+        <span class="step-copy"><span class="step-kicker">Settings</span><span class="step-name">Brand</span></span>
       </button>
       <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Admin" hidden>
         <span class="step-n">·</span>
@@ -82,10 +86,12 @@
           </div>
           <div class="head-actions">
             <p class="muted small mono" id="discScan">Loading…</p>
+            <button type="button" class="btn btn-secondary" id="discCheckBatch">Check top unchecked</button>
             <button type="button" class="btn btn-secondary" id="discRefresh">Refresh live data</button>
             <button type="button" class="btn btn-primary" id="discBest">Find best opportunity</button>
           </div>
         </div>
+        <div class="notice" id="discQueueBar" hidden></div>
 
         <div class="disc-shell">
           <div class="disc-command" aria-label="Research controls">
@@ -159,6 +165,12 @@
               <label class="label" for="onotes">Notes <span class="opt">optional</span></label>
               <textarea id="onotes" class="field" rows="2" placeholder="Anything the builder should know about this pack…"></textarea>
             </div>
+            <div class="field-wrap span2">
+              <label class="inline" style="cursor:pointer;gap:8px">
+                <input id="oblueprint" type="checkbox">
+                <span><b>Blueprint + 1 Sample Page gate</b> <span class="muted small">— stop after planning &amp; 1 sample page (p4) so you can approve before full art spend</span></span>
+              </label>
+            </div>
           </div>
 
           <div class="order-preview empty" id="otext">Pick a term, at least one grade and a page count.</div>
@@ -224,38 +236,47 @@
         </div>
       </section>
 
+      <!-- ======================================================== bundles -->
+      <section id="bundles" class="panel" role="tabpanel" aria-label="Bundles">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Smart packaging</p>
+            <h1>Bundle organizer</h1>
+            <p class="lede">Automatically groups your finished products by grade, season and subject so you can validate the included packets and launch a Bundle Order in one click.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="bndCustomBtn">+ Custom bundle</button>
+            <button type="button" class="btn btn-ghost" id="bndRefresh">Refresh</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="subhead">Suggested bundles</h2>
+          <span class="muted small mono" id="bndCount"></span>
+        </div>
+        <div class="bnd-grid" id="bndSuggested" aria-live="polite">
+          <div class="skeleton-list" aria-hidden="true"><span></span><span></span></div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="subhead">Existing bundles in catalogue</h2>
+          <span class="muted small mono" id="bndExistingCount"></span>
+        </div>
+        <div id="bndExisting" aria-live="polite"></div>
+      </section>
+
       <!-- ======================================================== admin -->
       <!-- ======================================================== settings -->
       <section id="settings" class="panel" role="tabpanel" aria-label="Settings">
         <div class="page-head">
           <div class="page-title">
             <p class="kicker">Owner only</p>
-            <h1>Webhook</h1>
-            <p class="lede">Your store identity and where finished orders are handed to Rossini. The webhook is studio-wide; the brand is yours.</p>
+            <h1>Your brand</h1>
+            <p class="lede">Every page footer, cover and thumbnail your builds produce uses these values. The store name is what buyers see.</p>
           </div>
         </div>
 
         <div class="card form-card">
-          <div class="form-grid">
-            <div class="field-wrap span2">
-              <label class="label" for="whUrl">Webhook URL</label>
-              <input id="whUrl" class="field" placeholder="https://example.com/hook" autocomplete="off">
-            </div>
-            <div class="field-wrap span2">
-              <label class="label" for="whKey">Sender key <span class="opt">leave empty to keep the saved one</span></label>
-              <input id="whKey" class="field" type="password" placeholder="paste a new key" autocomplete="off">
-            </div>
-          </div>
-          <div class="form-actions">
-            <button type="button" class="btn btn-primary" id="whSave">Save webhook</button>
-            <button type="button" class="btn btn-secondary" id="whTest">Send a test</button>
-            <span class="muted small" id="whState" aria-live="polite"></span>
-          </div>
-        </div>
-
-        <div class="section-head"><h2 class="subhead">Your brand</h2></div>
-        <div class="card form-card">
-          <p class="hint">Every page footer, cover and thumbnail your builds produce uses these values. The store name is what buyers see.</p>
           <div class="form-grid">
             <div class="field-wrap span2">
               <label class="label" for="brName">Store name</label>
@@ -373,11 +394,12 @@
 <noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
 
 <script defer src="/static/theme-toggle.js"></script>
-<script defer src="/static/app.js"></script>
-<script defer src="/static/discover.js"></script>
-<script defer src="/static/admin.js"></script>
-<script defer src="/static/orders.js"></script>
-<script defer src="/static/products.js"></script>
-<script src="/static/settings.js"></script>
+<script defer src="/static/app.js?v=2"></script>
+<script defer src="/static/discover.js?v=2"></script>
+<script defer src="/static/admin.js?v=2"></script>
+<script defer src="/static/orders.js?v=2"></script>
+<script defer src="/static/products.js?v=2"></script>
+<script defer src="/static/bundles.js?v=2"></script>
+<script src="/static/settings.js?v=2"></script>
 </body>
 </html>

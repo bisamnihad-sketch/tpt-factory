@@ -341,7 +341,9 @@ def product_post(user, slug, action, d):
             os_ = orders_of(user)
             o = {"id": uuid.uuid4().hex[:8], "term": term, "grades": grades, "pages": int(d.get("pages") or 20),
                  "notes": d.get("notes", ""), "status": "New", "created": datetime.now().isoformat(timespec="seconds"),
-                 "rebuild_of": slug, "output_slug": PR.next_version(c, slug)}
+                 "rebuild_of": slug, "output_slug": PR.next_version(c, slug),
+                 "rebuild_mode": d.get("rebuild_mode") or "targeted",
+                 "rebuild_pages": d.get("rebuild_pages") or []}
             os_.append(o); save_orders(user, os_)
         return 200, o
     return 404, {"error": "unknown action"}
@@ -380,16 +382,22 @@ def terms(explore=None):
         s.add(t); v = seen.get(t, {})
         v = v if isinstance(v, dict) else {}
         g = grade_of(seed, t, gs); sg = sigs.get(t)
-        if sg and not rule(t) and not (v.get("reason") or "").endswith("hard rule"):
-            v = {"verdict": sg.get("verdict"), "total": sg.get("totalCount"), "med_reviews": sg.get("median_evals"),
-                 "max_reviews": sg.get("max_evals"), "date": (sg.get("received_at") or "")[:10], "source": tpt_check.SIGNAL_SOURCE,
-                 "reason": "; ".join(f"{k.replace('_', ' ')} {x}" for k, x in (sg.get("checks") or {}).items()),
-                 "sample": sg.get("sample_size"), "stale": not signal_fresh(t, g, sg), "url": sg.get("url")}
-        row = {"grade": g, "check_failed": None if sg else (fails.get(t) or {}).get("reason"),
+        if sg and not rule(t) and not (v.get("reason") or "").endswith("hard rule") and not v.get("top3_reviews_60d"):
+            v = {"verdict": sg.get("verdict") or v.get("verdict"), "total": sg.get("totalCount") if sg.get("totalCount") is not None else v.get("total"),
+                 "med_reviews": sg.get("median_evals") if sg.get("median_evals") is not None else v.get("med_reviews"),
+                 "max_reviews": sg.get("max_evals") if sg.get("max_evals") is not None else v.get("max_reviews"),
+                 "med_price": sg.get("median_price") if sg.get("median_price") is not None else v.get("med_price"),
+                 "competitor_gaps": v.get("competitor_gaps") or sg.get("competitor_gaps"),
+                 "date": (sg.get("received_at") or "")[:10] or v.get("date"), "source": tpt_check.SIGNAL_SOURCE,
+                 "reason": "; ".join(f"{k.replace('_', ' ')} {x}" for k, x in (sg.get("checks") or {}).items()) or v.get("reason"),
+                 "sample": sg.get("sample_size") or v.get("sample"), "stale": not signal_fresh(t, g, sg), "url": sg.get("url")}
+        _, swin = tpt_check.season_window_score(t, g)
+        row = {"grade": g, "check_failed": None if (sg or v.get("verdict")) else (fails.get(t) or {}).get("reason"),
                "sample": v.get("sample"), "stale": bool(v.get("stale")), "browse_url": browse_url(t),
                "max_reviews": v.get("max_reviews"), "reason": v.get("reason"), "source": v.get("source"), "seed": seed, "term": t, "rank": i,
                "blocked": rule(t), "verdict": v.get("verdict"), "total": v.get("total"),
                "med_reviews": v.get("med_reviews"), "med_price": v.get("med_price"), "checked": v.get("date"),
+               "competitor_gaps": v.get("competitor_gaps"), "season_window": swin,
                "origin": origin, "src_label": src_label, "src_list": src_list, "captured_at": captured,
                "seen_before": t in seen or t in shared_seen, "order": len(rows),
                "is_seed": t in builtin, "mine": t in mine_set_}
@@ -465,6 +473,44 @@ def explore_forget(kw):
         e = exp_load(); e["kws"].pop(k, None); e["history"] = [x for x in e["history"] if x != k]; wj(EXP_P, e)
     return 200, {"ok": True}
 
+def explore_grades(term_phrase: str):
+    """Expand any seed/seasonal phrase across PreK, K, 1st, 2nd, run quick browse checks
+    on unchecked variants, and return the 4 grade rows ranked by opportunity score."""
+    base = re.sub(r"\b(pre[\s-]?k|preschool|kindergarten|kinder|1st\s+grade|first\s+grade|2nd\s+grade|second\s+grade|1st|2nd)\b",
+                  "", (term_phrase or "").strip().lower(), flags=re.I)
+    base = re.sub(r"\s{2,}", " ", base).strip()
+    if not base:
+        return 400, {"error": "term required"}
+    if rule(base):
+        return 400, {"error": "banned topic: " + rule(base)}
+    variants = [
+        ("PreK", f"{base} preschool"),
+        ("K", f"{base} kindergarten"),
+        ("1st", f"{base} 1st grade"),
+        ("2nd", f"{base} 2nd grade"),
+    ]
+    seen_p = os.path.join(DATA, "seen_terms.json")
+    today = time.strftime("%Y-%m-%d")
+    seen = rj(seen_p, {}) or {}
+    for _g, vt in variants:
+        if vt not in seen and not rule(vt):
+            try:
+                rec = tpt_check.check(vt, quick=True)
+                rec["date"] = today
+                rec["source"] = tpt_check.SOURCE
+                with LOCK:
+                    s_cur = rj(seen_p, {}) or {}
+                    s_cur[vt] = rec
+                    wj(seen_p, s_cur)
+            except Exception:
+                pass
+        mine_set(vt, base, True)
+    rows = terms(explore=(base, [vt for _, vt in variants]))["rows"]
+    for r, (g_tag, _) in zip(rows, variants):
+        r["grade"] = g_tag
+    rows.sort(key=lambda r: -(r.get("score") or 0))
+    return 200, {"base": base, "rows": rows}
+
 def mine_set(term, frm, on=True):
     t = (term or "").strip().lower()
     if not t: return 400, {"error": "term missing"}
@@ -498,8 +544,11 @@ HERMES_DEFAULT = {
                "`tools/ow progress {id} init --activities <activity_pages> --slug <slug>`, then run `tools/ow progress {id} set <page> <status> --item \"...\"` "
                "every time a page or asset changes state or finishes (pages a1..aN, k1..kN, cover, thumb-1..thumb-4, listing; statuses art, layout, key, done) "
                "and `tools/ow progress {id} step \"<step number and name>\"` when you start each playbook step. "
-               "If the order has output_slug, it is a rebuild of products/<rebuild_of>: use exactly output_slug as the slug for build/ and products/, "
-               "read the old product for reference only and never modify or overwrite products/<rebuild_of> or any other existing products folder. "
+               "If the order has output_slug, it is a rebuild of products/<rebuild_of>: run "
+               "`tools/ow rebuild_prep <rebuild_of> <output_slug> --order {id}` first to clone the existing build, "
+               "art and QA verdicts into build/<output_slug>, and unless the order notes ask for a FULL REBUILD from scratch, "
+               "rebuild ONLY the corrupted, failed or requested pages while keeping all passing pages, art and SHA-verified verdicts untouched; "
+               "never modify or overwrite products/<rebuild_of> or any other existing products folder. "
                "Stop at step 10 for Yassine's review; never publish or upload anything. "
                "When finished, write orders/{id}.done.json with keys output_folder (path), qa_passed (true/false) and summary. "
                "On failure, write orders/{id}.failed.json with keys reason and step.")}
@@ -594,8 +643,9 @@ def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, 
         if st.get("status", "done" if st.get("folder_id") else "") == "done" and st.get("fingerprint", fp) == fp and not force:
             return 200, {"ok": True, "already": True, "url": st.get("url", ""), "folder_id": st.get("folder_id"),
                          "files": [], "store": {"name": st.get("store", "")}, "log": ["already delivered"]}
-        resume = st.get("folder_id") if (st.get("status") in ("partial", "failed") and st.get("fingerprint") == fp
-                                         and not force) else None
+        in_place_update = bool(st.get("folder_id") and st.get("fingerprint") and st.get("fingerprint") != fp and not force)
+        resume = st.get("folder_id") if ((st.get("status") in ("partial", "failed") and st.get("fingerprint") == fp
+                                          and not force) or in_place_update) else None
         base = {"fingerprint": fp, "order_id": order_id or st.get("order_id"), "auto": auto,
                 "attempts": int(st.get("attempts") or 0) + 1, "tried_at": db_now()}
         logs = []
@@ -604,7 +654,8 @@ def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, 
             try: wj(sp, dict(base, status="partial", folder_id=fid, store=store["name"]))
             except Exception: pass
         try:
-            res = DV.deliver_product(user, slug, files, log=logs.append, folder_id=resume, on_folder=on_folder)
+            res = DV.deliver_product(user, slug, files, log=logs.append, folder_id=resume,
+                                     on_folder=on_folder, update_existing=in_place_update)
         except Exception as e:
             cur = rj(sp, {}) or {}
             try: wj(sp, dict(base, status="failed", error=str(e)[:300], folder_id=cur.get("folder_id") or resume,
@@ -630,24 +681,87 @@ def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, 
                  "files": res["files"], "skipped": res.get("skipped", []), "store": res["store"], "log": logs}
 
 
+def _tg_config() -> tuple[str, str]:
+    tok = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = os.environ.get("TELEGRAM_HOME_CHAT", "8308289676").strip()
+    if not tok and os.path.isfile("/root/.hermes/.env"):
+        try:
+            for line in open("/root/.hermes/.env", encoding="utf-8"):
+                line = line.strip()
+                if line.startswith("TELEGRAM_BOT_TOKEN="):
+                    tok = line.split("=", 1)[1].strip().strip("\"'")
+                elif line.startswith("TELEGRAM_HOME_CHAT="):
+                    chat = line.split("=", 1)[1].strip().strip("\"'") or chat
+        except Exception:
+            pass
+    return tok, chat
+
+
+def notify_telegram(user, oid: str, status: str, result: dict | None = None, drive_url: str = "", error: str = "") -> bool:
+    """Send a concise build completion/failure alert to Telegram (Drive link on line 1).
+    Never runs in test environments and never raises."""
+    if os.environ.get("TPT_NO_TELEGRAM") == "1" or "ow-tests-" in os.environ.get("TPT_DB", ""):
+        return False
+    tok, chat = _tg_config()
+    if not tok or not chat:
+        return False
+    try:
+        o = next((x for x in orders_of(user) if x.get("id") == oid), {}) or {}
+        term = o.get("term") or oid
+        grades = ", ".join(o.get("grades") or [])
+        slug = os.path.basename(os.path.normpath(str((result or {}).get("output_folder") or "")))
+        lines = []
+        if drive_url:
+            lines.append(drive_url)
+        if status == "done":
+            bp = (result or {}).get("blueprint_ready")
+            tag = "Blueprint + 1-page sample ready" if bp else "Build complete"
+            lines.append(f"✅ iTPT {tag}: {term} ({grades}) [#{oid}]")
+            if slug:
+                lines.append(f"• Folder: products/{slug}")
+            sm_txt = (result or {}).get("summary")
+            if sm_txt:
+                lines.append(f"• Summary: {str(sm_txt)[:180]}")
+        else:
+            lines.append(f"❌ iTPT Build {status}: {term} ({grades}) [#{oid}]")
+            if error:
+                lines.append(f"• Reason: {error[:200]}")
+        body = json.dumps({"chat_id": chat, "text": "\n".join(lines), "disable_web_page_preview": False}).encode()
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{tok}/sendMessage",
+            data=body, headers={"Content-Type": "application/json"}, method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
 def drive_auto_deliver(user, oid, result):
     """After a successful build: upload its deliverables. Never raises - a Drive problem
     is logged and shown on the product (drive.json) and order, and can be retried by hand."""
     try:
+        if (result or {}).get("blueprint_ready"):
+            notify_telegram(user, oid, "done", result=result)
+            return
         if (user.get("drive_email") or "").strip().lower().endswith(".invalid") or "[no-drive]" in (user.get("notes") or ""):
             print("drive auto-deliver %s: skipped (placeholder email / no-drive account)" % oid, flush=True)
             _set_order(user, oid, drive_status="skipped", drive_error="Drive disabled for this account")
+            notify_telegram(user, oid, "done", result=result)
             return
         slug = os.path.basename(os.path.normpath(str((result or {}).get("output_folder") or "")))
         if not slug or not PR.folder(pctx(user), slug):
             print("drive auto-deliver %s: no product folder in done.json" % oid, flush=True)
             _set_order(user, oid, drive_status="skipped", drive_error="no output_folder in done.json")
+            notify_telegram(user, oid, "done", result=result)
             return
         code, out = drive_deliver_product(user, slug, None, "", order_id=oid, auto=True)
         if code == 200:
             _set_order(user, oid, drive_status="done", drive_url=out.get("url", ""), drive_error="")
+            notify_telegram(user, oid, "done", result=result, drive_url=out.get("url", ""))
         else:
             _set_order(user, oid, drive_status="failed", drive_error=str(out.get("error", ""))[:300])
+            notify_telegram(user, oid, "done", result=result, error="Drive: " + str(out.get("error", ""))[:120])
         print("drive auto-deliver %s/%s: %s" % (oid, slug, code), flush=True)
     except Exception as e:
         print("drive auto-deliver %s crashed: %s" % (oid, e), flush=True)
@@ -1140,7 +1254,7 @@ def pid_alive(pid):
         out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
         return "hermes" in out
     except Exception: return True
-def build_prompt(c, oid, user=None):
+def build_prompt(c, oid, user=None, order=None):
     """The exact Hermes prompt for an order (no side effects; also used by dry runs)."""
     prompt = c["prompt"].replace("{id}", oid)
     hand = True
@@ -1157,6 +1271,17 @@ def build_prompt(c, oid, user=None):
     if hand:
         prompt += (" DESK PHOTOS: the brand has the child's hand ON - every desk scene in art_plan.json uses a "
                    "desk_scene_coral_hand_* template (tools/ow art maps the others automatically); never set \"hand\": false.")
+    if order and order.get("blueprint_only"):
+        prompt += (" BLUEPRINT + 1 SAMPLE PAGE GATE: This order is in Blueprint Gate mode. "
+                   "Write build/<slug>/brief.json, build/<slug>/content.json (using built-in packet.TYPES), "
+                   "and build/<slug>/art_plan.json. Run `tools/ow content_check build/<slug>/content.json` and "
+                   "`tools/ow grade build/<slug>` to verify 0 errors. Then generate clipart ONLY for Activity 1 (page 4) "
+                   "and STOP before generating the remaining art or full marketing set. Write orders/%s.done.json with "
+                   "keys `blueprint_ready: true`, `output_folder: \"build/<slug>\"`, `qa_passed: true`, and `summary` "
+                   "naming the 20 planned activities and sample page 4." % oid)
+    else:
+        prompt += (" Always run `tools/ow content_check build/<slug>/content.json` before `tools/ow grade`, "
+                   "and run `tools/ow listing build/<slug>` before `tools/ow qa build/<slug>` so listing.json is compiled.")
     return prompt
 
 def hermes_start(o, user=None):
@@ -1169,11 +1294,14 @@ def hermes_start(o, user=None):
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     wj(os.path.join(od, oid + ".json"), {"order_id": oid, "term": o["term"], "grades": o["grades"], "activity_pages": o["pages"],
        "answer_key_pages": o["pages"], "notes": o.get("notes", ""), "created_at": o.get("created", now),
-       **({"output_slug": o["output_slug"], "rebuild_of": o.get("rebuild_of")} if o.get("output_slug") else {})})
+       "blueprint_only": bool(o.get("blueprint_only")),
+       **({"output_slug": o["output_slug"], "rebuild_of": o.get("rebuild_of"),
+           "rebuild_mode": o.get("rebuild_mode", "targeted"),
+           "rebuild_pages": o.get("rebuild_pages", [])} if o.get("output_slug") else {})})
     for ext in (".done.json", ".failed.json"):
         f = os.path.join(od, oid + ext)
         if os.path.exists(f): os.replace(f, f + ".old")
-    prompt = build_prompt(c, oid, user)
+    prompt = build_prompt(c, oid, user, order=o)
     pf = os.path.join(od, oid + ".prompt.txt")
     with open(pf, "w", encoding="utf-8") as f: f.write(prompt)
     args = [exe] + [a.replace("{project}", proj).replace("{prompt_file}", pf).replace("{prompt}", prompt).replace("{id}", oid) for a in c["args"]]
@@ -1201,6 +1329,9 @@ def hermes_check(o, user=None):
     alive = pid_alive(o["hermes_pid"]); now = datetime.now().astimezone().isoformat(timespec="seconds")
     if os.path.exists(fail) or os.path.exists(done):
         ok = not os.path.exists(fail); r = rj(done if ok else fail, {}) or {}
+        if isinstance(r.get("summary"), dict):
+            sm = r["summary"]
+            r["summary"] = "%s: %s. %s. %s." % (sm.get("title", ""), sm.get("packet", ""), sm.get("subject_mix", ""), sm.get("qa", ""))
         if not alive or o.get("status") == "Building (Hermes)":
             o["status"] = "Hermes done" if ok else "Hermes failed"; o["hermes_result"] = r; o.setdefault("hermes_finished", now)
     elif not alive and o.get("status") == "Building (Hermes)":
@@ -1408,6 +1539,7 @@ def _finish_build(b, status=None, reason=""):
         LIM.refund(b["user_id"])
         _set_order(user, oid, status="Hermes failed", hermes_finished=now,
                    hermes_result={"reason": reason or "failed"})
+        notify_telegram(user, oid, "failed", result=result, error=reason or "failed")
     else:
         _set_order(user, oid, status="Hermes stopped", hermes_finished=now,
                    hermes_result={"reason": reason or "stopped"})
@@ -1963,7 +2095,7 @@ class H(BaseHTTPRequestHandler):
             m = re.match(r"^/api/products/([\w.-]+)/(rebuild|remove|restore)$", p)
             if m:
                 code, out = product_post(user, m.group(1), m.group(2), d); return self.send(code, out)
-            if p in ("/api/explore", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
+            if p in ("/api/explore", "/api/explore/grades", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
                 if not user: return self.send(401, {"error": "sign in first"})
                 owner = is_local(self)              # the *role* is the gate, not the TCP peer
                 if p == "/api/explore":
@@ -1971,6 +2103,10 @@ class H(BaseHTTPRequestHandler):
                     if not owner and not seed_ok(user.get("id") or ""):
                         return self.send(429, {"error": "too many searches seeded this hour, try again later"})
                     code, out = explore(d.get("keyword"), bool(d.get("refresh")) and owner)
+                elif p == "/api/explore/grades":
+                    if not owner and not seed_ok(user.get("id") or ""):
+                        return self.send(429, {"error": "too many searches seeded this hour, try again later"})
+                    code, out = explore_grades(d.get("term") or d.get("keyword"))
                 else:
                     if not owner: return self.send(403, {"error": "owner only"})
                     if p == "/api/explore/forget": code, out = explore_forget(d.get("keyword"))
@@ -2037,6 +2173,7 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/orders":
                 o = {"id": uuid.uuid4().hex[:8], "term": str(d.get("term", "")).strip(), "grades": d.get("grades", []),
                      "pages": int(d.get("pages") or 20), "notes": d.get("notes", ""), "status": "New",
+                     "blueprint_only": bool(d.get("blueprint_only")),
                      "created": datetime.now().isoformat(timespec="seconds")}
                 if not o["term"] or not o["grades"]: return self.send(400, {"error": "term and at least one grade required"})
                 with LOCK:
@@ -2067,8 +2204,8 @@ class H(BaseHTTPRequestHandler):
                     f = ojson(user); os_ = rj(f, [])
                     for o in os_:
                         if o["id"] == m.group(1):
-                            for k in ("term", "grades", "pages", "notes", "status"):
-                                if k in d: o[k] = int(d[k]) if k == "pages" else d[k]
+                            for k in ("term", "grades", "pages", "notes", "status", "blueprint_only"):
+                                if k in d: o[k] = int(d[k]) if k == "pages" else (bool(d[k]) if k == "blueprint_only" else d[k])
                             wj(f, os_); return self.send(200, o)
                     return self.send(404, {"error": "no such order"})
                 m = re.match(r"^/api/products/([\w.-]+)$", p)

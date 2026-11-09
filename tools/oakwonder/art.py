@@ -8,11 +8,17 @@ big tail feathers", "kind": "object"|"scene"}], "scenes": [{"name": "desk1", "te
   tools/ow art build/<slug>/art_plan.json --dry-run  # prints prompts only
 """
 from __future__ import annotations
-import argparse, json, os, time, threading
+import argparse, json, os, re, shutil, time, threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from .common import ROOT
 from . import lineart
+
+SHARED_CLIPART = ROOT / "shared" / "clipart"   # cross-build cache of object clipart (raw/ + clean/)
+MAX_CACHE_SHARE = float(os.environ.get("ART_MAX_CACHE_SHARE", "0.35"))
+STRIP_MODS = ("smiling", "happy", "cute", "big", "small", "little", "tiny", "friendly", "cartoon",
+              "simple", "kawaii", "thanksgiving", "november", "fall", "autumn", "winter", "christmas",
+              "holiday", "veterans", "baby", "single", "whole", "fresh", "warm", "cozy")
 
 PROMPTS = ROOT / "shared" / "prompts"
 WORKERS = 4          # threads waiting on the pacer; raise with ART_CONCURRENCY
@@ -78,6 +84,84 @@ def scene_template(sc: dict, brand: dict | None = None) -> tuple[str, bool]:
     if want: t = HAND_TEMPLATES.get(t, t)
     return t, "_hand_" in t
 
+
+def _canonical_candidates(name: str, subject: str = "") -> list[str]:
+    """Ordered candidate cache keys for an object clipart request: exact name first,
+    then stripped adjective/season modifiers and singular/plural stems."""
+    raw = re.sub(r"[^a-z0-9_]+", "_", (name or "").strip().lower()).strip("_")
+    cands: list[str] = []
+    def add(s: str):
+        s = re.sub(r"_+", "_", s.strip("_"))
+        if s and s not in cands:
+            cands.append(s)
+    add(raw)
+    base = re.sub(r"_?\d+$", "", raw)
+    add(base)
+    toks = [t for t in base.split("_") if t and t not in STRIP_MODS]
+    if toks:
+        joined = "_".join(toks)
+        add(joined)
+        if len(toks) > 1:
+            add(toks[-1])
+    for c in list(cands):
+        if c.endswith("ies") and len(c) > 4:
+            add(c[:-3] + "y")
+        elif c.endswith("ves") and len(c) > 4:
+            add(c[:-3] + "f")
+        elif c.endswith("es") and len(c) > 4:
+            add(c[:-2])
+        elif c.endswith("s") and not c.endswith("ss") and len(c) > 3:
+            add(c[:-1])
+        else:
+            add(c + "s")
+    return cands
+
+
+def available_clipart() -> list[str]:
+    """Sorted list of cleaned object clipart names in shared/clipart/clean."""
+    cdir = SHARED_CLIPART / "clean"
+    if not cdir.is_dir():
+        return []
+    return sorted(p.stem for p in cdir.glob("*.png") if p.is_file())
+
+
+def _find_cached_clipart(name: str, subject: str = "") -> tuple[Path, Path] | None:
+    """Cross-build cache for OBJECT clipart only (never desk scenes, and off with ART_NO_CACHE=1).
+
+    Looks in shared/clipart/raw+clean first, then in every existing build's art/raw + art/clean
+    pair, preferring builds whose page check passed. Matches exact name first, then canonical
+    alias candidates so 'smiling_turkey' reuses 'turkey' without burning a Vertex call."""
+    if os.environ.get("ART_NO_CACHE") == "1": return None
+    cands = _canonical_candidates(name, subject)
+    found: list[tuple[int, int, Path, Path]] = []
+    for rank_idx, cand in enumerate(cands):
+        sr, sc = SHARED_CLIPART / "raw" / f"{cand}.png", SHARED_CLIPART / "clean" / f"{cand}.png"
+        if sr.is_file() and sc.is_file():
+            found.append((0, rank_idx, sr, sc))
+    for bdir in sorted((ROOT / "build").glob("*")):
+        if not bdir.is_dir(): continue
+        try: good = json.loads((bdir / "qa" / "pages.json").read_text()).get("status") == "pass"
+        except Exception: good = False
+        tier = 1 if good else 2
+        for rank_idx, cand in enumerate(cands):
+            r, c = bdir / "art" / "raw" / f"{cand}.png", bdir / "art" / "clean" / f"{cand}.png"
+            if r.is_file() and c.is_file():
+                found.append((tier, rank_idx, r, c))
+                break
+    if not found: return None
+    found.sort(key=lambda x: (x[0], x[1]))
+    return found[0][2], found[0][3]
+
+
+def _seed_shared(name: str, raw_p: Path, clean_p: Path) -> None:
+    """Copy a generated raw+clean pair into shared/clipart so every future build reuses it."""
+    for sub, src in (("raw", raw_p), ("clean", clean_p)):
+        dst = SHARED_CLIPART / sub / f"{name}.png"
+        if dst.is_file() or not src.is_file(): continue
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(src, dst)
+        except Exception: pass
+
 def run(plan_path: Path, dry=False, only=None, workers=None):
     P = json.loads(plan_path.read_text(encoding="utf-8")); base = plan_path.parent
     raw, clean = base / "art/raw", base / "art/clean"; jobs = []
@@ -96,6 +180,9 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     from lib.generate import generate_image, GenerationLog
     log = GenerationLog(P["slug"], root=base)
     lock = threading.Lock()
+    obj_total = sum(1 for j in jobs if j[3].parent == raw)
+    max_cache = obj_total if obj_total < 6 else max(1, int(round(obj_total * float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE))))))
+    cache_used = [0]
     # line art lands in a 140-160 px box, so 1K is already ~600 dpi; only the desk scenes
     # (composited into 1600 px marketing) need 2K. Halving the pixels halves the latency.
     def size_for(it, out):
@@ -104,6 +191,21 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     def one(job):
         n, pr, ar, out, it = job
         if out.exists(): return ("skip", n, "")
+        if out.parent == raw and n not in set(only or []):   # object clipart: reuse a past build's art (up to reuse cap)
+            hit = _find_cached_clipart(n, it.get("subject", ""))
+            if hit:
+                with lock:
+                    allow = cache_used[0] < max_cache
+                    if allow:
+                        cache_used[0] += 1
+                if allow:
+                    r, c = hit
+                    raw.mkdir(parents=True, exist_ok=True); clean.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(r, out); shutil.copyfile(c, clean / f"{n}.png")
+                    _seed_shared(n, r, c)
+                    with lock:
+                        log.record(n, pr, image_size=size_for(it, out), aspect_ratio=ar, extra={"source": f"cache: {r}"})
+                    return ("cached", n, "")
         size = size_for(it, out)
         err = ""
         lane = _lane()                   # which model lane this job rides
@@ -128,6 +230,7 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
             from PIL import Image
             k = Image.open(out).width / 2048                      # 2K art: scenes +2 px, objects +4 px (as tuned); scale for 1K
             lineart.clean(out, clean / f"{n}.png", thicken=max(1, round((2 if it.get("kind") == "scene" else 4) * k)))
+            _seed_shared(n, out, clean / f"{n}.png")              # future builds reuse it without Vertex
         return ("ok", n, "")
 
     w = workers or int(os.environ.get("ART_CONCURRENCY", str(WORKERS)))
@@ -136,7 +239,7 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     with ThreadPoolExecutor(max_workers=max(1, w)) as ex:
         results = list(ex.map(one, jobs))
     failed = [(n, e) for s, n, e in results if s == "fail"]
-    for s, n, _ in results: print(("skip (exists)" if s == "skip" else "ok" if s == "ok" else "FAILED"), n)
+    for s, n, _ in results: print("skip (exists)" if s == "skip" else "cached" if s == "cached" else "ok" if s == "ok" else "FAILED", n)
     if failed:
         for n, e in failed: print(f"\ncould not generate {n}: {e}\nRegenerating the same prompt again will fail the same way. Change the prompt or accept the gap.")
         raise SystemExit(4)

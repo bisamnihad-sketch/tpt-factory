@@ -56,8 +56,8 @@ belongs to a different grade band than the packet claims, and "keep" when it fit
 def _grade_key(meta: dict) -> str:
     g = " ".join([str(meta.get("grade") or "")] + [str(x) for x in (meta.get("grades") or [])]).lower()
     if "pre" in g: return "prek"
-    if "first" in g or g.strip() in {"1", "1st"} or " 1" in g: return "1"
-    if "second" in g or g.strip() in {"2", "2nd"}: return "2"
+    if "first" in g or "1st" in g or g.strip() in {"1"} or " 1" in g: return "1"
+    if "second" in g or "2nd" in g or g.strip() in {"2"}: return "2"
     return "k"
 
 
@@ -68,15 +68,51 @@ def _condense(a: dict) -> dict:
         if "svg" in str(k).lower():                       # artwork is judged from the render, not the string
             keep[k] = "<artwork, see page>"; continue
         if isinstance(v, str) and len(v) > 120: v = v[:120] + "..."
-        if isinstance(v, list) and v and not isinstance(v[0], (dict, list)):
+        if isinstance(v, list) and v and not isinstance(v[0], (dict, list, tuple)):
             keep[k] = f"{len(v)} items {v[0]}..{v[-1]}" if len(v) > 2 else v
         elif isinstance(v, (str, int, float)):
             keep[k] = v
         elif isinstance(v, list):
-            keep[k] = f"{len(v)} items"
+            # lists of dicts/tuples (words, sentences, items, questions, rows): the reviewer must
+            # see the actual words, sentence lengths, counts and questions, so keep the first 6
+            # entries, minus svg keys and long strings (artwork is judged from the render).
+            keep[k] = [{kk: (vv[:80] + "..." if isinstance(vv, str) and len(vv) > 80 else vv)
+                        for kk, vv in x.items() if "svg" not in str(kk).lower()}
+                       if isinstance(x, dict) else x for x in v[:6]]
     if a.get("type") == "custom_svg":
         keep.setdefault("svg", "custom artwork (see page render)")
     return keep
+
+
+def check_limits(content: dict, meta: dict | None = None) -> list[str]:
+    """Deterministic, obvious numerical/structural grade violations, caught without the LLM.
+
+    These run before (or alongside) the reviewer so a PreK packet that asks for sentence reading
+    or a K page that counts past 20 never reaches the PDF: `tools/ow grade` prints them, the
+    reviewer prompt carries them, and qa fails the build while any of them stand.
+    """
+    key = _grade_key(meta or content); out = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        if key == "prek":
+            if t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search") or t == "trace_sentences":
+                out.append(f"PreK activity p{i} '{title}' requires sentence reading/writing ({t}); "
+                           f"PreK allows letters, single words, and picture tasks only.")
+            for lk in ("items", "numbers"):
+                for n in (p.get(lk) or []):
+                    c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
+                    if isinstance(c, (int, float)) and c > 10:
+                        out.append(f"PreK activity p{i} '{title}' uses number/count {c} > 10 (PreK max is 10, ideally 5).")
+        elif key == "k":
+            if t == "trace_sentences" and p.get("copy") is True:
+                out.append(f"Kindergarten activity p{i} '{title}' has trace_sentences copy=True "
+                           f"(independent sentence copying belongs to 1st grade; use trace-only at K).")
+            for lk in ("items", "numbers"):
+                for n in (p.get(lk) or []):
+                    c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
+                    if isinstance(c, (int, float)) and c > 20:
+                        out.append(f"Kindergarten activity p{i} '{title}' uses number/count {c} > 20 (K max is 20).")
+    seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
 
 def build_prompt(content: dict, meta: dict) -> str:
@@ -86,9 +122,14 @@ def build_prompt(content: dict, meta: dict) -> str:
         acts.append({"i": i, "type": a.get("type"), "title": a.get("title"), "skill": a.get("skill"),
                      "standard": a.get("standard"), "why_this_level": a.get("why_this_level"),
                      "instr": a.get("instr"), "params": _condense(a)})
-    return PROMPT.format(title=content.get("title") or meta.get("slug"), grade=meta.get("grade") or "Kindergarten",
-                         theme=content.get("theme") or "", anchors=ANCHORS[key],
-                         activities=json.dumps(acts, indent=1, ensure_ascii=False))
+    prompt = PROMPT.format(title=content.get("title") or meta.get("slug"), grade=meta.get("grade") or "Kindergarten",
+                           theme=content.get("theme") or "", anchors=ANCHORS[key],
+                           activities=json.dumps(acts, indent=1, ensure_ascii=False))
+    warn = check_limits(content, meta)
+    if warn:
+        prompt += ("\n\nDeterministic checks already flag these grade violations - confirm each of them in your "
+                   "verdicts (verdict \"adjust\" for the page it belongs to):\n" + "\n".join(f"- {w}" for w in warn))
+    return prompt
 
 
 def missing_fields(content: dict) -> list:
@@ -122,7 +163,9 @@ def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict
     from .text import ask
     from .common import ow_cfg
     content = json.loads((build / "content.json").read_text())
-    meta = json.loads((build / "meta.json").read_text())
+    mp = build / "meta.json"
+    meta = (json.loads(mp.read_text()) if mp.exists() else
+            {"slug": content.get("slug"), "grade": content.get("grade"), "grades": content.get("grades")})
     prompt = build_prompt(content, meta)
     if dry_run: print(prompt); return {}
     raw = None

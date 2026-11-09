@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import layouts as L
 
-MODELS = ("gemini-2.5-flash-lite", "gemini-2.0-flash-lite")
+MODELS = ("gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
 FONT_MAP = {  # category -> (title font candidates, body font)
     "condensed-sans": (["Anton", "Bebas Neue", "Oswald"], "Poppins"),
     "rounded": (["Fredoka", "Baloo2", "Nunito"], "Nunito"),
@@ -83,13 +83,29 @@ ABSTRACT visual system only (never transcribe text, logos or characters). Reply 
  "background": "photo|flat|mixed",
  "font_category": "condensed-sans|rounded|geometric-sans|script|slab|handwritten|playful-display",
  "title_case": "upper|title|as-is",
- "badge": "pill|box|ribbon|none",
- "footer": "split|solid|minimal",
+ "badge": "pill|box|ribbon|starburst|none",
+ "footer": "split|solid|minimal|corner-tag",
  "frame": true|false,
  "template": "band-top|band-bottom|split-side|full-photo-overlay|frame-border|minimal-clean",
  "colors_mentioned": ["#RRGGBB", ...],
+ "regions": {
+   "header": {"y0": 0.0, "y1": 0.0, "filled": false},
+   "strip": {"y0": 0.0, "y1": 0.0},
+   "footer": {"y0": 0.0, "y1": 0.0}
+ },
+ "badge_position": "top-right|top-left|bottom-right|bottom-left|none",
  "mood": "3-6 words"}
 Seller preferences: """
+
+REGION_PROMPT_NOTE = """
+For "regions", give fractional VERTICAL extents (0..1 from the top of the thumbnail) of:
+ - header: the TITLE block. Set "filled": true only if it sits on a solid colour band that
+   spans the full width; false if the title sits directly on the page/artwork.
+ - strip: a narrow full-width band of colour (often carrying a subtitle in reversed type).
+   Use y0=y1=0 if there is no such band.
+ - footer: a band or tag at the bottom holding the seller's name. Use y0=y1=0 if none.
+Report nothing about artwork content, only these abstract bands.
+"""
 
 def gemini(paths, prefs, stats):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -101,7 +117,7 @@ def gemini(paths, prefs, stats):
     for p in paths[:5]:
         im = Image.open(p).convert("RGB"); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, "JPEG", quality=80)
         parts.append(types.Part.from_bytes(data=b.getvalue(), mime_type="image/jpeg"))
-    parts.append(PROMPT + (prefs or "(none)"))
+    parts.append(PROMPT + REGION_PROMPT_NOTE + "\nSeller preferences: " + (prefs or "(none)"))
     last = None
     for m in MODELS:
         try:

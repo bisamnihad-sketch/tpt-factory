@@ -106,6 +106,9 @@ def _sig(sig):
     if not s.get("template"): s["template"] = (REC or {}).get("template") or "band-top"
     s.setdefault("frame", s["template"] in FRAMED)
     s.setdefault("footer", "split")
+    # where the footer was drawn; recorded at render time so a top-footer set is not
+    # graded as if the band were still at the bottom
+    s.setdefault("footer_pos", (REC or {}).get("footer_pos") or "bottom")
     return s
 
 
@@ -116,7 +119,9 @@ def signature_checks(im, sig, fh=120):
     small = im.resize((200, 200)); P = _hx(c["primary"])
     share = sum(1 for px in small.getdata() if _near(px, P, 22)) / 40000
     R.append(("store main colour %s present" % c["primary"], share >= 0.03 or sig.get("template") == "minimal-clean", f"{share:.1%} of pixels"))
-    y = H - fh // 2; L = im.getpixel((14, y)); Rr = im.getpixel((W - 14, y)); fs = sig.get("footer", "split")
+    # the footer may sit at either edge; sample where it was actually drawn
+    y = (fh // 2) if sig.get("footer_pos") == "top" else (H - fh // 2)
+    L = im.getpixel((14, y)); Rr = im.getpixel((W - 14, y)); fs = sig.get("footer", "split")
     want = {"split": ((255, 255, 255), _hx(c["footer_bg"])), "solid": (_hx(c["footer_bg"]),) * 2, "minimal": (_hx(c["background"]),) * 2}[fs]
     R.append(("footer (%s)" % fs, _near(L, want[0], 12) and _near(Rr, want[1], 12), f"left {L}, right {Rr}"))
     if sig.get("frame", True):
@@ -126,25 +131,85 @@ LOOK_FOR_SIG = "store signature '%s' template: title + subtitle badge readable a
 GHOST_MAX = 0.025     # share of the page area; a visible second-sheet edge measures >= 3%, edge antialiasing ~1-2%
 LOOK_FOR = "title band + yellow strip readable and spelled right; each page flat and inside its sheet (no second sheet edge); no prop covers words on the page; colored art fully colored; bottom bar '%s'"
 
-# HARD RULE: what a title promises must be what most of the packet is.
+# HARD RULE: what a title or search term promises must be what the packet actually contains.
+WRITING_TYPES = ("trace_words", "trace_and_copy_words", "trace_sentences", "label_picture", "sentence_starter", "list_writing", "letter_sound_write")
+READING_TYPES = ("reading_comprehension", "read_and_match", "fill_in_the_blank")
+SYLLABLE_TYPES = ("syllable_clap", "word_search")
+MATH_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "addition_pictures",
+              "subtraction_crossout", "number_line_jumps", "number_bonds", "compare_quantities",
+              "missing_numbers", "pattern_ab")
+
+MATH_WORDS_RX = r"\b(number|numeral|count(ing)?|math|sum|add(ition|ing|s)?|subtract(ion|ing)?|ten[ -]?frame|more or fewer|bigger|smaller|equal|tally|graph|coin|money|clock|time|even or odd|bonds?|doubles?)\b"
+ELA_WORDS_RX = r"\b(literacy|ela|phonics|reading|comprehension|writ(e|ing)|sight[ -]?words?|cvc|vowel|consonant|blend|digraph|rhym(e|ing)|syllables?|sentences?|letters?|alphabet|abc|words?|story|passage|grammar|noun|verb)\b"
+
+def _act_text(a: dict) -> str:
+    return (a.get("title", "") + " " + a.get("skill", "")).lower()
+
+def _is_math(a: dict) -> bool:
+    if a.get("kind") == "math" or a.get("type") in MATH_TYPES: return True
+    t = _act_text(a)
+    return bool(re.search(MATH_WORDS_RX, t)) and not bool(re.search(r"\b(syllables?|claps?|words?|letters?|sentences?)\b", t))
+
+def _is_writing(a: dict) -> bool:
+    """A writing page: kind/type says so, or title+skill names writing and stays clear of math."""
+    if a.get("kind") == "writing": return True
+    if a.get("type") in WRITING_TYPES: return True
+    t = _act_text(a)
+    writes = bool(re.search(r"\b(writ(e|ing)|trac(e|ing)\s+(the\s+)?(word|sentence|letter|line)|copy|sentence|label|list|opinion|prompt|letter)\b", t))
+    maths = bool(re.search(MATH_WORDS_RX, t))
+    return writes and not maths
+
+def _is_reading_comp(a: dict) -> bool:
+    """A reading / comprehension page: passage + questions, sentence-picture match, fill-in-the-blank, story order."""
+    if a.get("kind") in ("reading", "comprehension"): return True
+    if a.get("type") in READING_TYPES: return True
+    t = _act_text(a)
+    reads = bool(re.search(r"\b(read(ing)?|comprehension|passage|story|questions?|sentence|match.*word|word.*match|sight[ -]?word|decodable|fill.*blank|true or false|who|what|where|main idea|first.*next.*last|sequenc)\b", t))
+    return reads and not _is_math(a)
+
+def _is_ela(a: dict) -> bool:
+    if (a.get("kind") or "") in ("literacy", "writing", "reading", "comprehension", "phonics", "ela"): return True
+    if a.get("type") in WRITING_TYPES + READING_TYPES + SYLLABLE_TYPES: return True
+    return (_is_writing(a) or _is_reading_comp(a) or bool(re.search(ELA_WORDS_RX, _act_text(a)))) and not _is_math(a)
+
 CLAIMS = [
-    (r"word ?search", "word searches", lambda a: a.get("type") == "word_search" or "search" in (a.get("title", "") + a.get("skill", "")).lower()),
+    (r"word ?search", "word searches", lambda a: a.get("type") == "word_search" or "search" in _act_text(a)),
     (r"colou?r(ing)? (pages?|packet|book)|color by", "coloring pages", lambda a: a.get("type") == "color_by_code" or "color" in a.get("title", "").lower()),
     (r"\bmazes?\b", "mazes", lambda a: a.get("type") == "maze" or "maze" in a.get("title", "").lower()),
     (r"tracing|handwriting", "tracing pages", lambda a: a.get("type", "").startswith("trace") or "trac" in a.get("title", "").lower()),
-    (r"\bmath\b", "math pages", lambda a: a.get("kind") == "math"),
-    (r"literacy|phonics|reading", "literacy pages", lambda a: a.get("kind") == "literacy"),
+    (r"\bwriting\b", "writing pages", _is_writing),
+    (r"\bcomprehension\b", "reading & comprehension pages", _is_reading_comp),
+    (r"\bmath\b", "math pages", _is_math),
+    (r"\b(literacy|phonics|reading|ela|sight ?words?|cvc)\b", "ELA / literacy pages", _is_ela),
 ]
 def title_rule(content: dict, texts: list[str], share=0.5, both=0.3) -> list[str]:
-    """Every claim a title makes must cover >= 50% of activities (>= 30% each when it names
-    two things, e.g. 'Math & Literacy'). Returns problems ([] = OK)."""
+    """Every claim a title/term makes must cover >= 50% of activities (>= 30% each when it names
+    two things, e.g. 'Math & Literacy'), AND a single-subject order/title (pure ELA/Reading/Writing
+    or pure Math) must NOT include off-subject pages (0 math pages in an ELA packet; 0 ELA pages in
+    a Math packet). Returns problems ([] = OK)."""
     acts = content.get("activities", []); n = max(1, len(acts)); bad = []
-    for t in [x for x in texts if x]:
+    clean_texts = [x for x in texts if x]
+    for t in clean_texts:
         hits = [(lab, f) for rx, lab, f in CLAIMS if re.search(rx, t, re.I)]
-        need = share if len(hits) <= 1 else both
+        # Note: 'reading and comprehension' or 'writing and literacy' are both ELA, not two separate subjects like Math & Literacy
+        subj_families = {("math" if lab == "math pages" else "ela" if lab in ("writing pages", "reading & comprehension pages", "ELA / literacy pages") else lab) for lab, _ in hits}
+        need = share if len(subj_families) <= 1 else both
         for lab, f in hits:
             k = sum(1 for a in acts if f(a))
             if k / n < need: bad.append(f"'{t}' promises {lab}, but only {k} of {n} activities are {lab} (needs {need:.0%}). Rename it or rebalance the activities.")
+
+    # Subject exclusivity across the packet's primary identity (title + order term):
+    primary = " ".join(x for x in [content.get("title", ""), content.get("term", "")] + clean_texts[:2] if x)
+    wants_ela = bool(re.search(ELA_WORDS_RX, primary, re.I))
+    wants_math = bool(re.search(MATH_WORDS_RX, primary, re.I))
+    if wants_ela and not wants_math and acts:
+        math_pages = [f"p{i+4} '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_math(a)]
+        if math_pages:
+            bad.append(f"ELA/Reading/Writing packet ('{content.get('term') or content.get('title')}') contains math activity page(s): {', '.join(math_pages)}. Replace all math pages with ELA/reading/writing activities.")
+    elif wants_math and not wants_ela and acts:
+        ela_pages = [f"p{i+4} '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_ela(a) and not _is_math(a)]
+        if ela_pages:
+            bad.append(f"Math packet ('{content.get('term') or content.get('title')}') contains ELA/literacy page(s): {', '.join(ela_pages)}. Replace all ELA pages with math activities.")
     return bad
 
 def listing_title(md: str) -> str:
@@ -170,7 +235,7 @@ def run(build_dir: Path) -> dict:
     texts_all = [content.get("title", ""), listing_title(md)] + [x for t in spec.get("thumbs", []) for x in (t.get("title"), t.get("strip"))] + [spec.get("cover", {}).get("title"), spec.get("cover", {}).get("strip")]
     if any((v or {}).get("style") in ("coral", "signature") for v in pq.values()):
         texts_all = [content.get("title", ""), listing_title(md)] + [x for k_, v in pq.items() if k_ != "cover-page" for x in (v.get("title"), v.get("strip"))]
-    rule = title_rule(content, texts_all)
+    rule = title_rule(content, texts_all + [content.get("term", "")])   # the order's term counts too: 'november writing activities' must be mostly writing even if the title is renamed
     out = []; sigm = any((v or {}).get("style") == "signature" for v in pq.values())
     coral = sigm or any((v or {}).get("style") == "coral" for v in pq.values())
     for f, size in (CORAL_ASSETS if coral else ASSETS).items():

@@ -251,6 +251,29 @@
       </section>
 
       <section class="det-sec">
+        <h3 class="label">TpT Listing &amp; Draft Readiness</h3>
+        ${(() => {
+          const ld = r.listing_data || {};
+          const ready = Boolean(r.draft_ready);
+          const badge = ready
+            ? `<span class="badge badge-ok">listing.json ready for TpT Draft</span>`
+            : `<span class="badge badge-warn">listing.md only</span>`;
+          const metaLine = [
+            ld.price != null ? "$" + Number(ld.price).toFixed(2) : "$5.99",
+            (ld.grades || []).join(", "),
+            (ld.subjects || []).join(", "),
+          ].filter(Boolean).join(" · ");
+          return `<div class="det-badges" style="margin-bottom:8px">${badge} <span class="muted small">${esc(metaLine)}</span></div>`
+            + (ld.title ? `<p class="small"><b>Title (${ld.title.length}/80):</b> ${esc(ld.title)}</p>` : "")
+            + `<div class="inline" style="gap:8px;flex-wrap:wrap">`
+            + `<button type="button" class="btn btn-sm btn-secondary" id="pdet-cp-title"${ld.title ? "" : " disabled"}>Copy Title</button>`
+            + `<button type="button" class="btn btn-sm btn-secondary" id="pdet-cp-desc"${ld.description ? "" : " disabled"}>Copy Description</button>`
+            + `<button type="button" class="btn btn-sm btn-secondary" id="pdet-cp-tags"${(ld.tags || []).length ? "" : " disabled"}>Copy ${(ld.tags || []).length || 20} Tags</button>`
+            + `</div>`;
+        })()}
+      </section>
+
+      <section class="det-sec">
         <h3 class="label">QA results</h3>
         <div class="qa-cols">
           <div>
@@ -276,6 +299,14 @@
       } catch (x) { toast("Drive: " + x.message, "error"); }
       openDetail(id);
     });
+
+    const ld = r.listing_data || {};
+    const cpT = body.querySelector("#pdet-cp-title");
+    if (cpT) cpT.addEventListener("click", () => OW.copy(ld.title || ""));
+    const cpD = body.querySelector("#pdet-cp-desc");
+    if (cpD) cpD.addEventListener("click", () => OW.copy(ld.description || ""));
+    const cpG = body.querySelector("#pdet-cp-tags");
+    if (cpG) cpG.addEventListener("click", () => OW.copy((ld.tags || []).join(", ")));
 
     // Page previews only exist when the build rendered them. If page 1 is missing,
     // replace the whole strip with a note instead of 44 blank tiles.
@@ -329,8 +360,41 @@
   /* ------------------------------------------------------------ row actions */
   async function rebuild(p) {
     const rb = p.rebuild || {};
+    let det = null;
+    try {
+      det = await api("/api/products/" + encodeURIComponent(p.id) + "/detail");
+    } catch (e) { det = null; }
+    const qp = det && det.qa_pages;
+    const qm = det && det.qa_marketing;
+    const allPages = (qp && qp.pages) || [];
+    const badPages = allPages.filter(e => !e.ok || (e.failed || []).length);
+    const badMk = ((qm && qm.assets) || []).filter(a => !a.ok);
+    const titleIssues = (qm && qm.title_rule) || [];
+    const badSet = new Set(badPages.map(e => e.n));
+
+    const diagParts = [];
+    if (badPages.length) diagParts.push(`Failed pages: ${badPages.map(e => "p" + e.n + (e.title ? " (" + e.title + ")" : "")).join(", ")}`);
+    if (badMk.length) diagParts.push(`Failed marketing: ${badMk.map(a => a.asset).join(", ")}`);
+    if (titleIssues.length) diagParts.push(`Title rule: ${titleIssues.join(" · ")}`);
+
+    const pageChips = allPages.filter(e => e.kind === "activity" || !e.ok).map(e => {
+      const isBad = badSet.has(e.n);
+      const lbl = `p${e.n}${e.title ? ": " + e.title : " (" + (e.kind || "page") + ")"}`;
+      return `<button type="button" class="chip rb-pg${isBad ? " on" : ""}" data-pg="p${e.n}" aria-pressed="${isBad}" title="${esc((e.failed || []).join(" · ") || e.note || "")}">${esc(lbl)}${isBad ? " ✕" : ""}</button>`;
+    }).join("");
+
     let req = null;
-    const body = `<p class="muted small">Makes a new order and builds it into a new folder (the next free <code>${esc(p.id.replace(/-v\d+$/, ""))}-vN</code>). The current product is not changed.</p>
+    const body = `<p class="muted small">Clones <code>products/${esc(p.id)}</code> into the next free <code>${esc(p.id.replace(/-v\d+$/, ""))}-vN</code> and rebuilds only what needs fixing. The current product is not changed.</p>
+      <span class="label" id="rbm-label">Rebuild mode</span>
+      <div class="chips" id="rbm" role="radiogroup" aria-labelledby="rbm-label">
+        <button type="button" class="chip on" data-mode="targeted" aria-pressed="true">Fix corrupted / selected pages only (keep good pages &amp; art)</button>
+        <button type="button" class="chip" data-mode="full" aria-pressed="false">Full rebuild from scratch</button>
+      </div>
+      <div id="rb-target-box">
+        ${diagParts.length ? `<p class="note warn small">${esc(diagParts.join(" — "))}</p>` : `<p class="muted small">All QA checks passed on record. Click any pages below to rebuild them, or describe what to fix in the notes.</p>`}
+        ${pageChips ? `<span class="label" id="rbpg-label">Pages to rebuild <span class="opt">(click to toggle; leave empty to auto-detect from QA &amp; notes)</span></span>
+        <div class="chips" id="rbpg" role="group" aria-labelledby="rbpg-label">${pageChips}</div>` : ""}
+      </div>
       <label class="label" for="rbt">Term</label>
       <input id="rbt" class="field" value="${esc(rb.term || p.title)}">
       <span class="label" id="rbg-label">Grades</span>
@@ -339,19 +403,28 @@
       </div>
       <label class="label" for="rbp">Activity pages</label>
       <input id="rbp" class="field field-narrow" type="number" min="1" max="60" value="${esc(rb.pages || 20)}">
-      <label class="label" for="rbn">What should change? <span class="opt">optional</span></label>
-      <textarea id="rbn" class="field" rows="3" placeholder="e.g. bigger pictures, swap the maze for a counting page…"></textarea>
+      <label class="label" for="rbn">What should change on those pages? <span class="opt">optional</span></label>
+      <textarea id="rbn" class="field" rows="3" placeholder="e.g. replace non-writing pages with writing activities, fix page 6 layout…"></textarea>
       <p class="note bad" id="rberr" role="alert"></p>`;
 
     const v = await OW.modal({
       title: "Rebuild " + p.title,
       body,
-      autofocus: "#rbt",
+      autofocus: "#rbn",
       actions: [{ label: "Create order", value: "ok", variant: "primary" }, { label: "Cancel", value: "" }],
       onMount(root) {
-        $$("#rbg .chip", root).forEach(c => c.addEventListener("click", () => {
+        $$("#rbg .chip, #rbpg .chip", root).forEach(c => c.addEventListener("click", () => {
           const on = c.classList.toggle("on");
           c.setAttribute("aria-pressed", String(on));
+        }));
+        $$("#rbm .chip", root).forEach(c => c.addEventListener("click", () => {
+          $$("#rbm .chip", root).forEach(x => {
+            const on = x === c;
+            x.classList.toggle("on", on);
+            x.setAttribute("aria-pressed", String(on));
+          });
+          const tbox = root.querySelector("#rb-target-box");
+          if (tbox) tbox.hidden = c.dataset.mode === "full";
         }));
       },
       onPick(val, root) {
@@ -362,11 +435,24 @@
           root.querySelector("#rberr").textContent = "A term and at least one grade are required.";
           return false;
         }
+        const modeBtn = root.querySelector("#rbm .chip.on");
+        const mode = (modeBtn && modeBtn.dataset.mode) || "targeted";
+        const selPages = $$("#rbpg .chip.on", root).map(c => c.dataset.pg);
+        const userNote = root.querySelector("#rbn").value.trim();
+        let notes;
+        if (mode === "full") {
+          notes = (`FULL REBUILD from scratch of products/${p.id}. ` + userNote).trim();
+        } else {
+          const pgPart = selPages.length ? ` Pages to rebuild: ${selPages.join(", ")}.` : " Auto-detect corrupted/failed pages or title-rule mismatches from rebuild_prep.";
+          notes = (`TARGETED REBUILD of products/${p.id} (run tools/ow rebuild_prep ${p.id} <output_slug> --order <id> first; keep all passing pages, art, and verdicts untouched; rebuild ONLY the corrupted/selected pages).${pgPart} ` + userNote).trim();
+        }
         req = {
           term,
           grades,
           pages: parseInt(root.querySelector("#rbp").value, 10) || 20,
-          notes: ("Rebuild of products/" + p.id + ". " + root.querySelector("#rbn").value.trim()).trim(),
+          rebuild_mode: mode,
+          rebuild_pages: selPages,
+          notes,
         };
         return true;
       },
@@ -426,8 +512,13 @@
         e.stopPropagation();
         const menu = menuBtn.closest(".menu");
         const was = menu.classList.contains("open");
-        $$(".menu.open").forEach(m => { m.classList.remove("open"); const b = m.querySelector("[data-menu]"); if (b) b.setAttribute("aria-expanded", "false"); });
-        if (!was) { menu.classList.add("open"); menuBtn.setAttribute("aria-expanded", "true"); }
+        $$(".menu.open").forEach(m => { m.classList.remove("open", "drop-up"); const b = m.querySelector("[data-menu]"); if (b) b.setAttribute("aria-expanded", "false"); });
+        if (!was) {
+          const rect = menuBtn.getBoundingClientRect();
+          if (window.innerHeight - rect.bottom < 160 && rect.top > 160) menu.classList.add("drop-up");
+          menu.classList.add("open");
+          menuBtn.setAttribute("aria-expanded", "true");
+        }
         return;
       }
       const openBtn = e.target.closest("[data-open]");
@@ -530,7 +621,7 @@
 
   function closeMenus() {
     $$(".menu.open").forEach(m => {
-      m.classList.remove("open");
+      m.classList.remove("open", "drop-up");
       const b = m.querySelector("[data-menu]");
       if (b) b.setAttribute("aria-expanded", "false");
     });

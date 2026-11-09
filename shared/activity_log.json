@@ -647,6 +647,741 @@
     }
    ],
    "note": "breaks current rules, see products/fall-pre-k-centers/REVIEW.md"
+  },
+  {
+   "slug": "gingerbread-activities-kindergarten",
+   "theme": "gingerbread baking / winter cookies",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Trace and Count",
+     "skill": "numeral writing 1-10 with one-to-one dots",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Count the Treats",
+     "skill": "counting sets to 6",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "How Many Cookies?",
+     "skill": "count a set and write the numeral",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Ten Frame Treats",
+     "skill": "showing numbers to 10 in a ten frame",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Cookie Tray Graph",
+     "skill": "picture graph, one square per object",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Gingerbread Shapes",
+     "skill": "naming and drawing four shapes",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Gingerbread Maze",
+     "skill": "pencil control through a maze",
+     "type": "maze"
+    },
+    {
+     "title": "Trace the Cookie Words",
+     "skill": "word tracing with a picture cue",
+     "type": "trace_words"
+    },
+    {
+     "title": "Beginning Sounds",
+     "skill": "first sound in a word",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Match the Letters",
+     "skill": "matching capital and lowercase letters",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Sentences",
+     "skill": "sentence tracing and word spacing",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "november-activities-kindergarten",
+   "theme": "november / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Trace the Numbers",
+     "skill": "number formation 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Count the Leaves",
+     "skill": "counting sets to 6",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "How Many?",
+     "skill": "count and write to 10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Our Leaf Graph",
+     "skill": "picture graph and compare",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Number",
+     "skill": "number and color word match",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Squirrel Maze",
+     "skill": "visual tracking and fine motor",
+     "type": "maze"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "word tracing with picture support",
+     "type": "trace_words"
+    },
+    {
+     "title": "Big and Small Letters",
+     "skill": "upper and lowercase matching",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Count the Words",
+     "skill": "concepts of print, one tap per word",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Last Letter Sounds",
+     "skill": "isolate the final sound",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Find the Sight Words",
+     "skill": "sight word recognition",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Label the Pictures",
+     "skill": "labeling with a word bank",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "november-reading-comprehension-k",
+   "theme": "november / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "A Fall Day",
+     "skill": "answer questions about a read-aloud story",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "My Turkey Tom",
+     "skill": "find details in a read-aloud story",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Read and Match",
+     "skill": "match a reread sentence to its picture",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Where Is the Cat?",
+     "skill": "use position words in sentences",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "First, Next, Last",
+     "skill": "order story pictures first, next, last",
+     "type": "sequence_123"
+    },
+    {
+     "title": "First Sounds",
+     "skill": "write the first letter of a word",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Finish the Sentence",
+     "skill": "use sight words to finish a sentence",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Sentence Match",
+     "skill": "match four read sentences to pictures",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Trace the Sentences",
+     "skill": "trace complete sentences",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "trace fall words letter by letter",
+     "type": "trace_words"
+    },
+    {
+     "title": "Label the Pictures",
+     "skill": "label pictures with bank words",
+     "type": "label_picture"
+    }
+   ]
+  },
+  {
+   "slug": "november-writing-activities-kindergarten",
+   "theme": "november / fall writing",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Trace and Copy Words",
+     "skill": "tracing and copying November words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Sentences",
+     "skill": "tracing and writing whole sentences",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Write the First Letter",
+     "skill": "writing the letter a word starts with",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Count and Write",
+     "skill": "counting sets and writing numerals to 6",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Write Missing Numbers",
+     "skill": "writing missing numbers in sequences",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Letter",
+     "skill": "letter and color word code matching",
+     "type": "color_by_code"
+    },
+    {
+     "title": "How Many Claps",
+     "skill": "clapping syllables and writing the number",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Word Match",
+     "skill": "reading words and matching pictures",
+     "type": "custom_svg"
+    },
+    {
+     "title": "My November List",
+     "skill": "list writing with a word bank",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Pie or Turkey",
+     "skill": "opinion writing: circle and write",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Number the Steps",
+     "skill": "putting two sets of steps in order",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Corn Maze",
+     "skill": "pencil control through a closed maze",
+     "type": "maze"
+    }
+   ]
+  },
+  {
+   "slug": "pumpkin-life-cycle-kindergarten",
+   "theme": "pumpkin life cycle / fall harvest",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "How Many Pictures?",
+     "skill": "counting 1-10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Count and Circle",
+     "skill": "counting 2-7",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Trace the Numbers",
+     "skill": "numbers 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Circle the Bigger Number",
+     "skill": "comparing numbers 1-10",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Life Cycle Match",
+     "skill": "visual matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Pumpkin Patch Maze",
+     "skill": "fine motor",
+     "type": "maze"
+    },
+    {
+     "title": "First, Next, Last",
+     "skill": "sequencing",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "word tracing",
+     "type": "trace_words"
+    },
+    {
+     "title": "Letter Hunt: P",
+     "skill": "letter recognition P",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Sentences",
+     "skill": "sentence tracing",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-kindergarten",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Count the Feathers",
+     "skill": "counting sets to 6",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "How Many at the Feast?",
+     "skill": "count and write to 10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Trace the Numbers",
+     "skill": "numeral formation 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Find the Corn",
+     "skill": "pencil path tracking",
+     "type": "maze"
+    },
+    {
+     "title": "Color the Leaves",
+     "skill": "number to colour key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Which Has More?",
+     "skill": "comparing groups to 10",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Add the Feast",
+     "skill": "joining groups within 5",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Sort the Feast",
+     "skill": "classify and count",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Feast",
+     "skill": "word tracing with picture support",
+     "type": "trace_words"
+    },
+    {
+     "title": "Big and Small Letters",
+     "skill": "upper and lowercase matching",
+     "type": "custom_svg"
+    },
+    {
+     "title": "First Sounds",
+     "skill": "initial sound letter match",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Clap the Syllables",
+     "skill": "syllable counting 1-2",
+     "type": "custom_svg"
+    },
+    {
+     "title": "How Many Words?",
+     "skill": "concepts of print, one tap per word",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-preschool",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Trace the Numbers",
+     "skill": "number formation 1-5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Count the Pictures",
+     "skill": "counting sets to 4",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "How Many?",
+     "skill": "count and write to 5",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Color by Number",
+     "skill": "numbers 1-2 and color words",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Gobble Maze",
+     "skill": "fine motor tracking",
+     "type": "maze"
+    },
+    {
+     "title": "Same Picture Pairs",
+     "skill": "picture matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "word tracing with picture support",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Paths",
+     "skill": "pencil control",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Circle the Group With More",
+     "skill": "comparing quantities to 4",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Letters",
+     "skill": "uppercase letter formation",
+     "type": "custom_svg"
+    },
+    {
+     "title": "What Starts With P?",
+     "skill": "beginning sound /p/",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-ela-activities-prek-v2",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Letter Match",
+     "skill": "matching uppercase and lowercase letters",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Letter",
+     "skill": "matching lowercase letters to colors",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Rhyme Time",
+     "skill": "rhyming words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Clap and Count",
+     "skill": "counting syllables in spoken words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace and Copy",
+     "skill": "copying short vocabulary words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Label the Pictures",
+     "skill": "labeling pictures using a word bank",
+     "type": "label_picture"
+    },
+    {
+     "title": "What Comes Next?",
+     "skill": "naming the letter that comes next",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Word Match",
+     "skill": "matching a printed word to a picture",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Circle the Capitals",
+     "skill": "telling capital letters from lowercase",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Listen and Find",
+     "skill": "listening for spoken words",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-ela-activities-prek",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Letter Match",
+     "skill": "matching uppercase and lowercase letters",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Letter",
+     "skill": "matching lowercase letters to colors",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Rhyme Time",
+     "skill": "rhyming words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Clap and Count",
+     "skill": "counting syllables in spoken words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace and Copy",
+     "skill": "copying short vocabulary words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Label the Pictures",
+     "skill": "labeling pictures using a word bank",
+     "type": "label_picture"
+    },
+    {
+     "title": "What Comes Next?",
+     "skill": "naming the letter that comes next",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Word Match",
+     "skill": "matching a printed word to a picture",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Circle the Capitals",
+     "skill": "telling capital letters from lowercase",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Listen and Find",
+     "skill": "listening for spoken words",
+     "type": "custom_svg"
+    }
+   ]
+  },
+  {
+   "slug": "veterans-day-kindergarten-v2",
+   "theme": "veterans day / patriotic",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "Count the Flags",
+     "skill": "counting to 6",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Trace the Numbers",
+     "skill": "numbers 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "How Many?",
+     "skill": "counting to 6",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Ten Frame Stars",
+     "skill": "numbers to 10",
+     "type": "custom_svg"
+    },
+    {
+     "title": "More or Fewer",
+     "skill": "comparing groups",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "word tracing",
+     "type": "trace_words"
+    },
+    {
+     "title": "Beginning Sounds",
+     "skill": "beginning sounds",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Trace the Sentences",
+     "skill": "sentence tracing",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Label the Pictures",
+     "skill": "labeling with a word bank",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Color by Number",
+     "skill": "number and color words",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "veterans-day-kindergarten",
+   "theme": "veterans day",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-09",
+   "activities": [
+    {
+     "title": "How Many?",
+     "skill": "How Many?",
+     "type": "activity"
+    },
+    {
+     "title": "Count and Circle",
+     "skill": "Count and Circle",
+     "type": "activity"
+    },
+    {
+     "title": "Trace the Numbers",
+     "skill": "Trace the Numbers",
+     "type": "activity"
+    },
+    {
+     "title": "Ordinal Stars",
+     "skill": "Ordinal Stars",
+     "type": "activity"
+    },
+    {
+     "title": "Count and Graph",
+     "skill": "Count and Graph",
+     "type": "activity"
+    },
+    {
+     "title": "Eagle Maze",
+     "skill": "Eagle Maze",
+     "type": "activity"
+    },
+    {
+     "title": "Same Amount",
+     "skill": "Same Amount",
+     "type": "activity"
+    },
+    {
+     "title": "Trace the Words",
+     "skill": "Trace the Words",
+     "type": "activity"
+    },
+    {
+     "title": "Match the Letters",
+     "skill": "Match the Letters",
+     "type": "activity"
+    },
+    {
+     "title": "Circle the Sound",
+     "skill": "Circle the Sound",
+     "type": "activity"
+    },
+    {
+     "title": "Clap and Count",
+     "skill": "Clap and Count",
+     "type": "activity"
+    },
+    {
+     "title": "Picture Pairs",
+     "skill": "Picture Pairs",
+     "type": "activity"
+    },
+    {
+     "title": "Odd One Out",
+     "skill": "Odd One Out",
+     "type": "activity"
+    },
+    {
+     "title": "Letter Hunt: V",
+     "skill": "Letter Hunt: V",
+     "type": "activity"
+    },
+    {
+     "title": "Picture and Word",
+     "skill": "Picture and Word",
+     "type": "activity"
+    }
+   ]
   }
  ]
 }

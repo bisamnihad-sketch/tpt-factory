@@ -43,6 +43,84 @@ class Justification(unittest.TestCase):
         self.assertTrue(grade.is_legacy(tmp))
 
 
+class Condense(unittest.TestCase):
+    def test_list_of_dicts_keeps_words_counts_and_questions(self):
+        a = {"type": "reading_comprehension", "title": "Read", "params": {
+            "words": [{"word": "leaf", "art": "leaf"}, {"word": "pie", "art": "pie"}],
+            "sentences": [{"sentence": "I see a red leaf."}, {"sentence": "The turkey is big."}],
+            "items": [{"art": "dot", "count": 3}, {"art": "dot", "count": 5}],
+            "questions": [{"q": "What is big?", "choices": ["turkey", "leaf"], "answer": "turkey"}]}}
+        keep = grade._condense(a)
+        self.assertEqual(keep["words"], [{"word": "leaf", "art": "leaf"}, {"word": "pie", "art": "pie"}])
+        self.assertEqual(keep["sentences"][1]["sentence"], "The turkey is big.")
+        self.assertEqual(keep["items"][1]["count"], 5)
+        self.assertEqual(keep["questions"][0]["answer"], "turkey")
+
+    def test_only_the_first_six_entries_are_kept(self):
+        a = {"params": {"words": [{"word": f"w{i}"} for i in range(9)]}}
+        self.assertEqual(len(grade._condense(a)["words"]), 6)
+
+    def test_svg_keys_and_long_strings_are_stripped_inside_entries(self):
+        a = {"params": {"questions": [{"q": "x" * 200, "base_svg": "<path/>", "answer": "a"}]}}
+        q = grade._condense(a)["questions"][0]
+        self.assertNotIn("base_svg", q)
+        self.assertEqual(len(q["q"]), 83)          # 80 chars + "..."
+        self.assertTrue(q["q"].endswith("..."))
+
+
+class CheckLimits(unittest.TestCase):
+    def test_prek_sentence_reading_and_writing_is_flagged(self):
+        for t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "trace_sentences"):
+            c = {"grade": "PreK", "activities": [{"type": t, "title": "Read It", "params": {}}]}
+            w = grade.check_limits(c)
+            self.assertEqual(len(w), 1, t)
+            self.assertIn(f"PreK activity p1 'Read It' requires sentence reading/writing ({t})", w[0])
+
+    def test_prek_count_over_10_is_flagged(self):
+        c = {"grade": "PreK", "activities": [{"type": "count_and_write", "title": "Count", "params": {"items": [{"art": "dot", "count": 12}]}}]}
+        w = grade.check_limits(c)
+        self.assertEqual(len(w), 1)
+        self.assertIn("uses number/count 12 > 10", w[0])
+
+    def test_prek_number_list_over_10_is_flagged(self):
+        c = {"grade": "PreK", "activities": [{"type": "trace_numbers", "title": "Trace", "params": {"numbers": [2, 5, 11]}}]}
+        self.assertIn("uses number/count 11 > 10", grade.check_limits(c)[0])
+
+    def test_prek_within_the_limits_is_clean(self):
+        c = {"grade": "PreK", "activities": [
+            {"type": "trace_numbers", "title": "Trace 1-5", "params": {"numbers": [1, 2, 3, 4, 5]}},
+            {"type": "count_and_write", "title": "Count", "params": {"items": [{"art": "dot", "count": 5}, {"art": "dot", "count": 10}]}}]}
+        self.assertEqual(grade.check_limits(c), [])
+
+    def test_k_trace_sentences_with_copy_is_flagged(self):
+        c = {"grade": "Kindergarten", "activities": [{"type": "trace_sentences", "title": "Copy It", "params": {"copy": True, "sentences": [{"sentence": "I see a leaf."}]}}]}
+        w = grade.check_limits(c)
+        self.assertEqual(len(w), 1)
+        self.assertIn("has trace_sentences copy=True", w[0])
+        self.assertIn("belongs to 1st grade", w[0])
+
+    def test_k_trace_only_is_fine_but_a_count_over_20_is_not(self):
+        c = {"grade": "Kindergarten", "activities": [
+            {"type": "trace_sentences", "title": "Trace It", "params": {"sentences": [{"sentence": "I see a leaf."}]}},
+            {"type": "count_and_write", "title": "Count", "params": {"items": [{"art": "dot", "count": 21}]}}]}
+        w = grade.check_limits(c)
+        self.assertEqual(len(w), 1)
+        self.assertIn("p2 'Count' uses number/count 21 > 20", w[0])
+        c["activities"][1]["params"]["items"][0]["count"] = 20
+        self.assertEqual(grade.check_limits(c), [])
+
+    def test_first_grade_copy_is_not_flagged(self):
+        c = {"grade": "1st Grade", "activities": [{"type": "trace_sentences", "title": "Copy It", "params": {"copy": True, "sentences": [{"sentence": "I see a leaf."}]}}]}
+        self.assertEqual(grade.check_limits(c), [])
+
+    def test_warnings_reach_the_reviewer_prompt(self):
+        c = {"title": "T", "grade": "Kindergarten", "activities": [
+            {"type": "trace_sentences", "title": "Copy It", "params": {"copy": True, "sentences": []}}]}
+        prompt = grade.build_prompt(c, {"grade": "Kindergarten"})
+        self.assertIn("Deterministic checks", prompt)
+        self.assertIn("has trace_sentences copy=True", prompt)
+
+
 class Review(unittest.TestCase):
     def _review(self, raw):
         from oakwonder import text
@@ -69,6 +147,16 @@ class Review(unittest.TestCase):
         self.assertFalse(rep["label_ok"])
         self.assertEqual(len(grade.offenders(rep)), 1)
         self.assertIn("needs work", grade.summary(rep))
+
+    def test_review_runs_before_meta_json_exists(self):
+        """Step 3.3: grade right after content.json is written, before the PDF render makes meta.json."""
+        tmp = Path(tempfile.mkdtemp(prefix="grade-")); b = _build(tmp)
+        (b / "meta.json").unlink()
+        self._review(GOOD)
+        rep = grade.review(b)
+        self.assertTrue(rep["label_ok"])
+        self.assertEqual(rep["grade"], "Kindergarten")     # fell back to the content's own grade
+        self.assertFalse(grade.load(b)["stale"])
 
     def test_malformed_json_is_parsed_when_it_is_only_a_trailing_comma(self):
         tmp = Path(tempfile.mkdtemp(prefix="grade-")); b = _build(tmp)

@@ -40,40 +40,6 @@
   }
 
   function wire() {
-    const save = $("#whSave");
-    if (!save) return;
-    save.addEventListener("click", async () => {
-      save.disabled = true;
-      say("Saving…");
-      try {
-        const w = await OW.api("/api/webhook", "POST", {
-          url: ($("#whUrl").value || "").trim(),
-          key: ($("#whKey").value || "").trim(),
-        });
-        $("#whKey").value = "";
-        say(w.configured ? "Saved — the webhook is live." : "Saved, but no URL yet.", !w.configured);
-      } catch (e) {
-        say(e.message || "Save failed.", true);
-      } finally {
-        save.disabled = false;
-      }
-    });
-
-    const test = $("#whTest");
-    if (test) test.addEventListener("click", async () => {
-      test.disabled = true;
-      say("Sending a test…");
-      try {
-        const r = await OW.api("/api/webhook/test", "POST", {});
-        if (r.ok) say("Test delivered (HTTP " + r.status + ").");
-        else say("Test failed: " + (r.error || ("HTTP " + r.status)), true);
-      } catch (e) {
-        say(e.message || "Test failed.", true);
-      } finally {
-        test.disabled = false;
-      }
-    });
-
     const brSave = $("#brSave");
     if (brSave) brSave.addEventListener("click", async () => {
       brSave.disabled = true;

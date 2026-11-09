@@ -11,7 +11,16 @@ Templates (all: cover 1600x1600, cover-page 1632x2112 portrait, thumb-1..4 1600x
   full-photo-overlay  full-bleed desk photo, title on a rounded card above the pages, footer
   frame-border        thick colour border, title top, photo window, badge bottom, footer
   minimal-clean       light background, accent bar, title, real pages flat with shadow (no photo)
+  split-right         mirror of split-side: photo left, colour panel right, title left-aligned
+  diagonal-split      angled colour wedge with the title, photo to one side, footer
+  center-band         thin title band across the middle of a full-bleed photo, footer
+  corner-tabs         small colour tabs in two corners with the title, photo between, footer
+  stacked-cards       two real pages as overlapping cards on a colour field, title above
+  badge-hero          colour field, title top, badge strip, one real page hero with shadow
 Real pages only, never text on the photo except inside the title card / footer.
+Every template must fill the full 1600xH canvas: unlike Oak & Wonder's fixed coral set,
+a seller's cover-page render is 1632x2112 after a non-uniform resize, so a template that
+quietly sizes itself by width (H=W) leaves a blank strip at the bottom of the PDF page.
 """
 from __future__ import annotations
 import json, os, random
@@ -23,7 +32,9 @@ from . import marketing_coral as MC
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 W = 1600
-TEMPLATES = ["band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean"]
+TEMPLATES = ["band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean",
+             "split-right", "diagonal-split", "center-band", "corner-tabs", "stacked-cards", "badge-hero",
+             "from-store"]
 FONT_DIRS = [HERE / "fonts", ROOT / "brand-vault" / "fonts", ROOT / "control-center" / "static" / "fonts"]
 
 # ------------------------------------------------------------------ fonts
@@ -90,7 +101,7 @@ DEFAULT_SIG = {
     "colors": {"primary": "#2E5E8C", "accent": "#F2C14E", "accent_text": "#1F1F1F", "title_text": "#FFFFFF",
                "background": "#FFF8EE", "footer_bg": "#1F1F1F", "footer_text": "#FFFFFF", "ink": "#1F1F1F"},
     "title_font": "Anton", "body_font": "Poppins", "title_case": "upper", "title_weight": 700,
-    "badge": "pill", "footer": "split", "frame": True, "hand": True,
+    "badge": "pill", "footer": "split", "footer_pos": "bottom", "frame": True, "hand": True,
 }
 
 class Style:
@@ -100,11 +111,35 @@ class Style:
         self.s = s; self.store = store; self.extra = extra_dirs
         c = {k: rgb(v) for k, v in s["colors"].items()}
         self.primary, self.accent, self.bg, self.ink = c["primary"], c["accent"], c["background"], c["ink"]
-        self.title_on_primary = on(self.primary, c["title_text"], (255, 255, 255), self.ink)
+        # The operator's explicit colour wins. `on()` keeps whatever it is given once it clears
+        # 4.5:1 and otherwise silently substitutes white/ink — so on a mid-tone primary (teal at
+        # 2.99:1) EVERY explicit title colour collapsed to ink and "change the title colour" looked
+        # broken. Honour the pick and record the contrast instead, so the UI can warn without lying.
+        self.colors = c
+        self.title_on_primary = c["title_text"] or on(self.primary, (255, 255, 255), self.ink)
         self.title_on_bg = on(self.bg, self.primary, self.ink)
-        self.accent_text = on(self.accent, c["accent_text"], self.ink, (255, 255, 255))
+        self.accent_text = c["accent_text"] or on(self.accent, self.ink, (255, 255, 255))
         self.footer_bg = c["footer_bg"]; self.footer_text = on(self.footer_bg, c["footer_text"], (255, 255, 255), self.ink)
         self.template = s["template"] if s["template"] in TEMPLATES else "band-top"
+        self.footer_pos = "top" if s.get("footer_pos") == "top" else "bottom"
+
+    def contrast_warnings(self) -> list:
+        """Readable-but-low-contrast combinations worth telling the operator about.
+
+        Not a refusal: the operator may want a deliberately low-contrast look. The
+        preview surfaces these so a failed WCAG check is a visible choice, not a
+        silent substitution after the fact.
+        """
+        out = []
+        for label, fg, bg in (("title on main", self.title_on_primary, self.primary),
+                              ("badge text", self.accent_text, self.accent),
+                              ("footer text", self.footer_text, self.footer_bg)):
+            k = contrast(fg, bg)
+            if k < 4.5:
+                out.append({"pair": label, "ratio": round(k, 2),
+                            "fg": "#%02X%02X%02X" % tuple(fg), "bg": "#%02X%02X%02X" % tuple(bg)})
+        return out
+
 
     def tf(self, size): return font(self.s["title_font"], size, int(self.s.get("title_weight") or 700), self.extra)
     def bf(self, size, weight=700): return font(self.s["body_font"], size, weight, self.extra)
@@ -155,6 +190,23 @@ def badge(c, cx, cy, text, S, maxw, size=70, anchor="center", behind=None):
         d.text(((x0 + 50 if anchor == "center" else x0) - bb[0], y0 + 23 - bb[1]), text, font=f, fill=col); return y0 + ph
     if style == "pill": d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], ph // 2, fill=S.accent)
     elif style == "box": d.rectangle([x0, y0, x0 + pw, y0 + ph], fill=S.accent)
+    elif style == "starburst":
+        # A starburst is a signature element on this class of cover: a many-pointed star
+        # in the accent colour with dark text. Drawn as alternating radii around a circle
+        # so it reads as a seal rather than a blob.
+        import math
+        cx, cy = x0 + pw / 2, y0 + ph / 2
+        r_out = max(pw, ph) / 2 + 26
+        r_in = r_out * 0.74
+        pts = 14
+        poly = []
+        for i in range(pts * 2):
+            ang = math.pi * i / pts - math.pi / 2
+            r = r_out if i % 2 == 0 else r_in
+            poly.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        d.polygon(poly, fill=S.accent)
+        d.text((cx - bb[0], cy - bb[1] - th / 2), text, font=f, fill=S.accent_text, anchor="lt")
+        return y0 + ph
     else:  # ribbon
         n = ph * 0.35
         d.polygon([(x0 - n, y0), (x0 + pw + n, y0), (x0 + pw, y0 + ph / 2), (x0 + pw + n, y0 + ph), (x0 - n, y0 + ph), (x0, y0 + ph / 2)], fill=S.accent)
@@ -178,6 +230,17 @@ def footer(c, y0, h, S, right, x0=0, x1=None):
         d.rectangle([x0, y0, x1, y0 + h], fill=S.footer_bg)
         d.text((x0 + mx, cy), left, font=f, fill=S.footer_text, anchor="lm")
         d.text((x1 - mx, cy), right, font=f, fill=S.footer_text, anchor="rm")
+    elif st == "corner-tag":
+        # The seller signs the cover with a small credit block in one corner rather than
+        # a full-width band. Drawn as a compact rounded tag so the clone reproduces the
+        # TREATMENT without copying their logo or name.
+        tw = min(int((x1 - x0) * 0.42), int(f.getlength(left) + 96))
+        th = int(h * 0.66)
+        tx0 = x1 - mx - tw if S.s.get("footer_tag_side", "right") == "right" else x0 + mx
+        ty0 = y0 + (h - th) // 2
+        d.rounded_rectangle([tx0, ty0, tx0 + tw, ty0 + th], th // 3, fill=S.footer_bg)
+        d.text((tx0 + tw / 2, ty0 + th / 2), left, font=S.bf(min(40, th // 2)),
+               fill=S.footer_text, anchor="mm")
     else:  # minimal
         d.rectangle([x0, y0, x1, y0 + h], fill=S.bg); d.rectangle([x0 + mx, y0 + 6, x1 - mx, y0 + 12], fill=S.accent)
         col = on(S.bg, S.ink)
@@ -311,6 +374,13 @@ def t_split_side(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_full_photo_overlay(asset, base, S, H, right):
+    """Full-bleed photo with the title on a rounded card above it.
+
+    The card is filled with the store's main colour: an outline-only card left the
+    cover 0% primary, so signature QA ("store main colour present") failed every
+    tenant who picked this template. Filling the card is both the fix and the
+    better read — the store's colour is what should own the top third.
+    """
     lines = _title_lines(asset, S)
     CH = 450 if len(lines) > 1 else 380; M = 70
     c = Image.new("RGB", (W, H), S.bg)
@@ -320,9 +390,9 @@ def t_full_photo_overlay(asset, base, S, H, right):
     dc.rounded_rectangle([M + 8, M + 14, W - M + 8, M + CH + 14], 48, fill=(0, 0, 0, 70))
     card = card.filter(ImageFilter.GaussianBlur(14)); c.paste(card, (0, 0), card)
     d = ImageDraw.Draw(c)
-    d.rounded_rectangle([M, M, W - M, M + CH], 48, fill=S.bg, outline=S.primary, width=8)
-    ty = draw_title(c, (M + 60, M + 30, W - M - 60, M + CH - 140), lines, S, S.title_on_bg)
-    badge(c, W / 2, (ty + M + CH) / 2 + 2, S.case(asset["sub"]), S, W - 2 * M - 160, size=64)
+    d.rounded_rectangle([M, M, W - M, M + CH], 48, fill=S.primary, outline=S.accent, width=8)
+    ty = draw_title(c, (M + 60, M + 30, W - M - 60, M + CH - 140), lines, S, S.title_on_primary)
+    badge(c, W / 2, (ty + M + CH) / 2 + 2, S.case(asset["sub"]), S, W - 2 * M - 160, size=64, behind=S.primary)
     footer(c, H - FH, FH, S, right); return c
 
 def t_frame_border(asset, base, S, H, right):
@@ -348,8 +418,287 @@ def t_minimal_clean(asset, base, S, H, right):
     c.paste(flat_pages(asset, base, W, H - FH - top, S.bg, pad=0.05), (0, top))
     footer(c, H - FH, FH, S, right); return c
 
+def t_split_right(asset, base, S, H, right):
+    """Mirror of split-side: photo left, colour panel right, title left-aligned in it."""
+    lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
+    PW = int(W * (0.30 if len(asset["pages"]) > 1 else 0.40)); c = Image.new("RGB", (W, H), S.primary)
+    c.paste(photo(asset, base, W - PW, H - FH, S=S, pad=0.045), (0, 0))
+    ImageDraw.Draw(c).rectangle([W - PW - 3, 0, W - PW + 3, H - FH], fill=S.accent)
+    top = int((H - FH) * 0.08)
+    ty = draw_title(c, (W - PW + 50, top, W - 60, int((H - FH) * 0.66)), lines, S, S.title_on_primary,
+                    align="left", start=420)
+    y = ty + 70
+    for r in _wrap_sub(asset["sub"], S, PW - 190, rows=3):
+        y = badge(c, W - PW + 50, y + 40, r, S, PW - 110, size=50, anchor="left", behind=S.primary) + 14
+    footer(c, H - FH, FH, S, right); return c
+
+def t_diagonal_split(asset, base, S, H, right):
+    """A photo panel with an angled colour wedge carrying the title.
+
+    The wedge is drawn on a mask so the photo edge is the actual diagonal, not a
+    rectangle with a triangle painted on top; the title stays inside the wedge's
+    safe area (the widest part), never on the angled edge.
+    """
+    lines = _title_lines(asset, S)
+    PW = int(W * 0.46); SK = int(H * 0.16)
+    c = Image.new("RGB", (W, H), S.primary)
+    c.paste(photo(asset, base, W - PW, H - FH, S=S, pad=0.05), (PW, 0))
+    # the wedge: full height on the left, slanted on its right edge
+    mask = Image.new("L", (PW + 40, H - FH), 0)
+    ImageDraw.Draw(mask).polygon([(0, 0), (PW, 0), (PW - SK, H - FH), (0, H - FH)], fill=255)
+    c.paste(S.primary, (0, 0), mask)
+    # an accent hairline along the same slant
+    ImageDraw.Draw(c).line([(PW, 0), (PW - SK, H - FH)], fill=S.accent, width=10)
+    ty = draw_title(c, (60, int(H * 0.10), PW - SK - 40, int(H * 0.62)), lines, S, S.title_on_primary,
+                    align="left", start=360)
+    y = ty + 60
+    for r in _wrap_sub(asset["sub"], S, PW - SK - 160, rows=3)[:3]:
+        y = badge(c, 60, y + 34, r, S, PW - SK - 110, size=48, anchor="left", behind=S.primary) + 12
+    footer(c, H - FH, FH, S, right); return c
+
+def t_center_band(asset, base, S, H, right):
+    """Full-bleed photo with a solid title band across the middle.
+
+    The band is opaque and sits over the photo's quiet middle, so the title never
+    competes with the page art above and below it.
+    """
+    lines = _title_lines(asset, S)
+    c = Image.new("RGB", (W, H), S.primary)
+    c.paste(photo(asset, base, W, H - FH, S=S, pad=0.03), (0, 0))
+    BH = 430 if len(lines) > 1 else 350; by = int((H - FH - BH) / 2)
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, by, W, by + BH], fill=S.primary)
+    d.rectangle([0, by - 4, W, by], fill=S.accent); d.rectangle([0, by + BH, W, by + BH + 4], fill=S.accent)
+    ty = draw_title(c, (70, by + 30, W - 70, by + BH - 120), lines, S, S.title_on_primary)
+    badge(c, W / 2, (ty + by + BH) / 2 + 6, S.case(asset["sub"]), S, W - 220, size=60, behind=S.primary)
+    footer(c, H - FH, FH, S, right); return c
+
+def t_corner_tabs(asset, base, S, H, right):
+    """Colour tabs in opposite corners frame a full-bleed photo.
+
+    The tabs own the corners so the title has a guaranteed clean area; the photo
+    keeps the middle and is never overprinted outside the tabs. The subtitle sits
+    horizontally in the bottom-right tab, rotated only if it cannot fit — a rotated
+    subtitle is unreadable at thumbnail size, so wrapping wins over rotating.
+    """
+    lines = _title_lines(asset, S)
+    c = Image.new("RGB", (W, H), S.bg)
+    c.paste(photo(asset, base, W, H - FH, S=S, pad=0.03), (0, 0))
+    d = ImageDraw.Draw(c); TW = int(W * 0.58); TH = 200
+    d.rectangle([0, 0, TW, TH], fill=S.primary)
+    d.rectangle([0, TH, TW, TH + 5], fill=S.accent)
+    draw_title(c, (44, 16, TW - 44, TH - 16), lines[:2], S, S.title_on_primary, align="left", start=150)
+    # bottom-right tab: subtitle wrapped to the tab's width, right-aligned
+    rows = _wrap_sub(S.case(asset["sub"]), S, TW - 90, rows=2)
+    size = 44
+    while size > 22 and max(S.bf(size).getlength(r) for r in rows) > TW - 90:
+        size -= 4
+    f = S.bf(size); lh = f.size * 1.18
+    tabh = int(max(TH, len(rows) * lh + 56))
+    d.rectangle([W - TW, H - FH - tabh, W, H - FH], fill=S.primary)
+    d.rectangle([W - TW, H - FH - tabh - 5, W, H - FH - tabh], fill=S.accent)
+    for i, r in enumerate(rows):
+        d.text((W - 44, H - FH - tabh + 28 + i * lh + lh / 2), r, font=f,
+               fill=S.title_on_primary, anchor="rm")
+    footer(c, H - FH, FH, S, right); return c
+
+def t_stacked_cards(asset, base, S, H, right):
+    """Two real pages as overlapping cards on a colour field.
+
+    Cards, not a desk photo: this is the template for a seller with no scene bank.
+    Both pages are the real sheets, tilted a few degrees so the pair reads as a set.
+    """
+    lines = _title_lines(asset, S)
+    c = Image.new("RGB", (W, H), S.primary); d = ImageDraw.Draw(c)
+    TH = 400 if len(lines) > 1 else 320
+    ty = draw_title(c, (80, 40, W - 80, TH - 110), lines, S, S.title_on_primary)
+    badge(c, W / 2, ty + 66, S.case(asset["sub"]), S, W - 260, size=58, behind=S.primary)
+    top = int(ty + 130); bh = H - FH - top - 30
+    pgs = [Image.open(base / p).convert("RGB") for p in asset["pages"]][:2]
+    n = len(pgs); h = bh * 0.86; w = h * pgs[0].width / pgs[0].height
+    if w * (1 + 0.10 * (n - 1)) > W * 0.86: w = W * 0.86 / (1 + 0.10 * (n - 1)); h = w * pgs[0].height / pgs[0].width
+    step = w * 0.24 if n > 1 else 0
+    tot = w + step * (n - 1); x = (W - tot) / 2
+    for i, p in enumerate(pgs):
+        im = p.resize((int(w), int(h)), Image.LANCZOS)
+        ang = -4 if i % 2 == 0 else 4
+        im2 = im.convert("RGBA").rotate(ang, expand=True, resample=Image.BICUBIC)
+        sh = Image.new("L", c.size, 0)
+        ImageDraw.Draw(sh).rectangle([x + 14, top + 26, x + w + 14, top + h + 26], fill=120)
+        sh = sh.filter(ImageFilter.GaussianBlur(22))
+        sc = tuple(int(v * 0.58) for v in S.primary)
+        c = Image.composite(Image.new("RGB", c.size, sc), c, sh)
+        c.paste(im2, (int(x + step * i - (im2.width - w) / 2), int(top + (bh - im2.height) / 2)), im2)
+    footer(c, H - FH, FH, S, right); return c
+
+def t_badge_hero(asset, base, S, H, right):
+    """One real page as the hero, on a colour field, capped by a title + badge strip.
+
+    The single-page read: when a packet has one signature page worth showing, show
+    that one large rather than two small ones.
+    """
+    lines = _title_lines(asset, S)
+    c = Image.new("RGB", (W, H), S.primary); d = ImageDraw.Draw(c)
+    TH = 380 if len(lines) > 1 else 300
+    ty = draw_title(c, (80, 38, W - 80, TH - 96), lines, S, S.title_on_primary)
+    y = badge(c, W / 2, ty + 62, S.case(asset["sub"]), S, W - 240, size=62, behind=S.primary)
+    d.rectangle([0, y + 34, W, y + 40], fill=S.accent)
+    top = int(y + 76); bh = H - FH - top - 24
+    pgs = [Image.open(base / p).convert("RGB") for p in asset["pages"]][:1]
+    p = pgs[0] if pgs else None
+    if p is not None:
+        h = bh * 0.94; w = h * p.width / p.height
+        if w > W * 0.72: w = W * 0.72; h = w * p.height / p.width
+        x, y0 = (W - w) / 2, top + (bh - h) / 2
+        sh = Image.new("L", c.size, 0)
+        ImageDraw.Draw(sh).rectangle([x + 16, y0 + 24, x + w + 16, y0 + h + 24], fill=125)
+        sh = sh.filter(ImageFilter.GaussianBlur(26))
+        sc = tuple(int(v * 0.55) for v in S.primary)
+        c = Image.composite(Image.new("RGB", c.size, sc), c, sh)
+        c.paste(p.resize((int(w), int(h)), Image.LANCZOS), (int(x), int(y0)))
+    footer(c, H - FH, FH, S, right); return c
+
+def t_from_store(asset, base, S, H, right):
+    """Render the layout measured from a seller's thumbnails, with OUR colours and art.
+
+    The recipe holds proportions only (header / strip / footer / content), never
+    pixels, so this reproduces the ARRANGEMENT a store uses — where the title band
+    sits, how tall it is, whether a thin accent strip follows it, how much room the
+    previews get — while every colour and every page in the result is ours.
+
+    The header is a PAINTED BAND, not the canvas colour. Filling the whole canvas
+    with the primary and drawing the title on it produces one flat region from y=0 to
+    the previews, which measures back as no header at all — the rendered cover did not
+    hold the proportions it was built from.
+    """
+    rc = S.s.get("recipe") or {}
+    fh_total = H - FH
+    # header 0 is meaningful ONLY when it was measured: a recipe that explicitly says
+    # header 0.0 describes a bandless cover. A signature with NO recipe at all is
+    # missing data, not a bandless design, so it keeps the normal banded default.
+    has_recipe = "header" in rc
+    raw_h = float(rc.get("header") or 0.0)
+    banded = (raw_h > 0.0) or not has_recipe
+    hh = int((max(0.10, min(0.45, raw_h if has_recipe else 0.22)) if banded else 0.22) * fh_total)
+    sh = int(max(0.0, min(0.15, float(rc.get("strip") or 0.0))) * fh_total)
+    ch = max(120, fh_total - hh - sh)
+
+    lines = _title_lines(asset, S)
+    c = Image.new("RGB", (W, H), S.bg)
+    d = ImageDraw.Draw(c)
+
+    # 1. header: a painted band when the source has one, otherwise type on the page.
+    # Bandless covers must still carry the brand: the title is drawn in the primary, so
+    # the store's main colour is present on the canvas. Without this a bandless cover
+    # rendered entirely in page + ink and the store colour vanished (QA caught it).
+    bandless = S.ink
+    if not banded and contrast(S.primary, S.bg) >= 1.6:
+        bandless = S.primary
+    if banded:
+        d.rectangle([0, 0, W, hh], fill=S.primary)
+    ty = draw_title(c, (70, 26, W - 70, hh - (110 if sh == 0 else 92)), lines, S,
+                    S.title_on_primary if banded else bandless)
+    if sh == 0:
+        # no strip in the reference -> the subtitle belongs INSIDE the header area
+        sub = S.case(asset["sub"])
+        size = 52
+        while size > 18 and S.bf(size).getlength(sub) > W - 220:
+            size -= 2
+        sub_y = min(ty + 52, hh - 34)
+        d.text((W / 2, sub_y), sub, font=S.bf(size),
+               fill=S.title_on_primary if banded else bandless, anchor="mm")
+    else:
+        sub_y = hh
+    # A bandless cover is type-only, so the brand colour needs a real element or the
+    # cover reads as colourless. BUT if the source store has its own thin strip, that
+    # strip IS the brand element — painting an extra bar on top of it invented a 5%
+    # black block on a store whose real bands measure 0.8%.
+    if not banded and bandless == S.primary and not sh:
+        bar_h = max(28, int(fh_total * 0.050))
+        bar_y = sub_y + 34
+        d.rectangle([0, bar_y, W, bar_y + bar_h], fill=S.primary)
+        # push the previews down so the bar never overlaps them
+        hh = min(fh_total, max(hh, bar_y + bar_h + int(fh_total * 0.02)))
+        ch = max(120, fh_total - hh - sh)
+
+    # 2. subtitle strip: only when the SOURCE store actually has one. Its colour comes
+    # from the measured band, not from the accent: this store's strip is BLACK, and
+    # painting it in the badge yellow put the store's most rigid element in its seal
+    # colour. A synthetic accent strip is never invented.
+    if sh:
+        # `strip_bg` is a hex string; `S.accent` is already an (r,g,b) tuple. Passing the
+        # tuple back through rgb() threw and fell back to BLACK, so a green-striped source
+        # rendered a black strip and the bug hid behind a store whose strip really is black.
+        sb = rc.get("colors", {}).get("strip_bg")
+        strip_fill = rgb(sb) if sb else S.accent
+        strip_text = "#FFFFFF" if sum(strip_fill) < 380 else "#1F1F1F"
+        d.rectangle([0, hh, W, hh + sh], fill=strip_fill)
+        sub = S.case(asset["sub"])
+        size = 54
+        while size > 20 and S.bf(size).getlength(sub) > W - 200:
+            size -= 2
+        d.text((W / 2, hh + sh / 2), sub, font=S.bf(size), fill=strip_text, anchor="mm")
+
+    # 3. content: the real pages, laid out on the tile grid measured from the store
+    tl = rc.get("tiles") or {}
+    cols = max(1, min(4, int(tl.get("cols") or rc.get("pages") or 1)))
+    want = max(1, cols * max(1, min(2, int(rc.get("pages") or 1))) if cols > 1 else int(rc.get("pages") or 1))
+    pages = [Image.open(base / p).convert("RGB") for p in asset["pages"]][:want]
+    n = len(pages)
+    rows = max(1, (n + cols - 1) // cols)
+    pad = int(ch * 0.05); gap = int(ch * 0.04)
+    cell_h = (ch - 2 * pad - gap * (rows - 1)) / float(rows)
+    cell_w = (W - 2 * pad - gap * (cols - 1)) / float(cols)
+    asp = pages[0].width / float(pages[0].height)
+    ph_ = cell_h; pw_ = ph_ * asp
+    if pw_ > cell_w:
+        pw_ = cell_w; ph_ = pw_ / asp
+    for i, p in enumerate(pages):
+        r_, c_ = divmod(i, cols)
+        x = pad + c_ * (cell_w + gap) + (cell_w - pw_) / 2
+        y = hh + sh + pad + r_ * (cell_h + gap) + (cell_h - ph_) / 2
+        if tl.get("shadow", True):
+            sh_l = Image.new("L", c.size, 0)
+            ImageDraw.Draw(sh_l).rectangle([x + 12, y + 18, x + pw_ + 12, y + ph_ + 18], fill=110)
+            sh_l = sh_l.filter(ImageFilter.GaussianBlur(18))
+            sc = tuple(int(v * 0.58) for v in S.primary)
+            c = Image.composite(Image.new("RGB", c.size, sc), c, sh_l)
+        c.paste(p.resize((int(pw_), int(ph_)), Image.LANCZOS), (int(x), int(y)))
+
+    # 4. badge: a starburst/pill is often THE signature element of a cover, and this
+    # template never drew one — every clone came out with the store's colours and bands
+    # but none of its visual hook. Position comes from the measured badge corner, then
+    # CLAMPED into the content area: placed by a naive header fraction it straddled the
+    # black strip and the band bisected its bottom points.
+    bpos = S.s.get("badge_pos") or "top-right"
+    if S.s.get("badge", "pill") != "none" and bpos != "none":
+        btx = asset.get("badge") or "20 PAGES"
+        maxw = int(W * 0.34)
+        r_pad = int(maxw / 2 + 40)                     # badge's outer radius + margin
+        cx = W - r_pad if "right" in bpos else r_pad
+        lo, hi = hh + sh + r_pad, fh_total - r_pad
+        if hi < lo:                                    # tiny content area: sit under the header
+            lo = hi = hh + sh + int(ch * 0.30)
+        by = lo if "top" in bpos else hi
+        badge(c, cx, by, str(btx), S, maxw, size=64)
+
+    footer(c, H - FH, FH, S, right); return c
+
+def _wrap_sub(sub, S, maxw, rows=3):
+    """Split a subtitle into up to `rows` lines that fit `maxw` in the body font."""
+    words = S.case(sub).split(); out, cur = [], ""
+    for w_ in words:
+        t = (cur + " " + w_).strip()
+        if S.bf(50).getlength(t) > maxw and cur: out.append(cur); cur = w_
+        else: cur = t
+    out.append(cur)
+    return out[:rows]
+
 RENDER = {"band-top": t_band_top, "band-bottom": t_band_bottom, "split-side": t_split_side,
-          "full-photo-overlay": t_full_photo_overlay, "frame-border": t_frame_border, "minimal-clean": t_minimal_clean}
+          "full-photo-overlay": t_full_photo_overlay, "frame-border": t_frame_border, "minimal-clean": t_minimal_clean,
+          "split-right": t_split_right, "diagonal-split": t_diagonal_split, "center-band": t_center_band,
+          "corner-tabs": t_corner_tabs, "stacked-cards": t_stacked_cards, "badge-hero": t_badge_hero,
+          "from-store": t_from_store}
 
 def render(asset, base, S: Style, grade_label, pages, H=W):
     right = f"{grade_label} • {pages} PAGES"
@@ -357,9 +706,35 @@ def render(asset, base, S: Style, grade_label, pages, H=W):
     ac = dict(asset); c = RENDER[S.template](ac, base, S, H, right)
     for k in ("_hand", "_hand_expected", "_frame"):      # photo() records these on the copy
         if k in ac: asset[k] = ac[k]
+    # Footer at the top: every template composes its footer into the band at the BOTTOM of the
+    # canvas (y = H-FH). Moving it is therefore one canvas operation: lift the content, drop the
+    # band above it, and redraw the footer there — no template needs to know. The cover-page
+    # render is H=2070 pre-resize, so the shift is measured on the real canvas, not on W.
+    if S.footer_pos == "top":
+        c = _footer_to_top(c, H, right, S)
     if S.s.get("frame", True):
         ImageDraw.Draw(c).rectangle([0, 0, W - 1, H - 1], outline=S.ink, width=6)
     return c
+
+
+def _footer_to_top(c, H, right, S):
+    """Move the rendered footer band from the bottom edge to the top edge.
+
+    A pure translation: the band is cut from the bottom, the content slides down by
+    exactly FH, and the band is pasted in the space that opens at the top. Content
+    height is H-FH and it is pasted at y=FH, so it covers the canvas exactly — no
+    pixel is lost, cropped or resized. (The templates all reserve the footer band at
+    y=H-FH and draw nothing else there, which is what makes this safe.)
+    """
+    try:
+        band = c.crop((0, H - FH, W, H))
+        out = c.crop((0, 0, W, H - FH))
+        full = Image.new("RGB", (W, H), S.bg)
+        full.paste(band, (0, 0))
+        full.paste(out, (0, FH))
+        return full
+    except Exception:
+        return c
 
 def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=None, extra_dirs=()):
     """Writes cover.png, thumb-1..4.png (1600), *-820 previews, cover-page.png (1632x2112), _qa.json."""
@@ -380,7 +755,8 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
     col = S.s["colors"]
     rec = {"store": (store or "My Store").upper(), "copyright": (store or "My Store"),
            "style": "signature", "template": S.template, "header": col.get("primary"), "pill": col.get("accent"),
-           "cream": col.get("background"), "ink": col.get("ink"), "footer_bg": col.get("footer_bg")}
+           "cream": col.get("background"), "ink": col.get("ink"), "footer_bg": col.get("footer_bg"),
+           "footer": S.s.get("footer", "split"), "footer_pos": S.footer_pos}
     qa["brand"] = rec
     (out / "_qa.json").write_text(json.dumps(qa, indent=1), encoding="utf-8")
     (out / "_coral.json").write_text(json.dumps({"style": "signature", "template": S.template, "brand": rec,

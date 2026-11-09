@@ -14,6 +14,7 @@ _TMP = tempfile.mkdtemp(prefix="ow-tests-")
 os.environ["TPT_DB"] = os.path.join(_TMP, "app.db")   # never the live DB, even if exported
 os.environ["TPT_AUTH"] = "1"
 os.environ["OAK_BRAND"] = os.path.join(FIXTURES, "brand.json")
+os.environ.setdefault("ART_MIN_INTERVAL", "0")
 os.environ.pop("OAK_ROOT", None)
 
 for p in (os.path.join(ROOT, "control-center"), os.path.join(ROOT, "tools")):

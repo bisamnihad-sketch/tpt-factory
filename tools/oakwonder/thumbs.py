@@ -47,7 +47,9 @@ def _skills(acts: list[dict]) -> str:
     kinds = {a.get("kind") for a in acts}
     words = []
     if "math" in kinds: words.append("NUMBERS")
-    if "literacy" in kinds: words.append("LETTERS")
+    if kinds & {"literacy", "writing", "reading", "comprehension", "phonics", "ela"}: words.append("LETTERS")
+    if "reading" in kinds or "comprehension" in kinds: words.append("READING")
+    if "writing" in kinds: words.append("WRITING")
     if "readiness" in kinds: words.append("READINESS")
     return " \u2022 ".join(words) or "SKILL PRACTICE"
 
@@ -94,7 +96,7 @@ def derive(build: Path, pack: str | None = None) -> dict:
     cover_p = toc[0]
     rest = [p for p in toc if p != cover_p]
     colour = [p for p, a in zip(toc, acts) if a.get("type") == "color_by_code"]
-    literacy = [p for p, a in zip(toc, acts) if (a.get("kind") or "") == "literacy"]
+    literacy = [p for p, a in zip(toc, acts) if (a.get("kind") or "") in ("literacy", "writing", "reading", "comprehension", "phonics", "ela")]
     pool = rest + [p for p in keymap.values()] + [2] + toc
 
     cover = pick([cover_p])

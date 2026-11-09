@@ -1280,8 +1280,10 @@ def build_prompt(c, oid, user=None, order=None):
                    "keys `blueprint_ready: true`, `output_folder: \"build/<slug>\"`, `qa_passed: true`, and `summary` "
                    "naming the 20 planned activities and sample page 4." % oid)
     else:
-        prompt += (" Always run `tools/ow content_check build/<slug>/content.json` before `tools/ow grade`, "
-                   "and run `tools/ow listing build/<slug>` before `tools/ow qa build/<slug>` so listing.json is compiled.")
+        prompt += (" If build/<slug>/content.json and build/<slug>/art_plan.json already exist from an approved "
+                   "Blueprint Gate run for this order, keep them untouched and resume directly at Step 4 "
+                   "(`tools/ow art build/<slug>/art_plan.json`). Always run `tools/ow content_check build/<slug>/content.json` "
+                   "before `tools/ow grade`, and run `tools/ow listing build/<slug>` before `tools/ow qa build/<slug>` so listing.json is compiled.")
     return prompt
 
 def hermes_start(o, user=None):
@@ -1528,7 +1530,10 @@ def _finish_build(b, status=None, reason=""):
             except Exception: result = {}
     BU.mark(oid, status=status, ended_at=now, error=(reason or "")[:500])
     if status == "done":
-        LIM.add_finished(b["user_id"])
+        if (result or {}).get("blueprint_ready"):
+            LIM.refund(b["user_id"])
+        else:
+            LIM.add_finished(b["user_id"])
         _set_order(user, oid, status="Hermes done", hermes_finished=now, hermes_result=result)
         if user and os.environ.get("TPT_DRIVE_AUTO", "1") != "0":
             threading.Thread(target=drive_auto_deliver, args=(user, oid, result), daemon=True).start()

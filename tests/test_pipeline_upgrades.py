@@ -163,6 +163,33 @@ class SeasonalityAndGradeMatrixAndBlueprintGate(unittest.TestCase):
         p = server.build_prompt(c, "ord123", order={"id": "ord123", "blueprint_only": True})
         self.assertIn("BLUEPRINT + 1 SAMPLE PAGE GATE", p)
         self.assertIn("blueprint_ready: true", p)
+        p_full = server.build_prompt(c, "ord123", order={"id": "ord123", "blueprint_only": False})
+        self.assertIn("tools/ow autobuild", p_full)
+
+    def test_sentence_starter_draw_label_is_start_anchored_inside_margins(self):
+        fn = PK.TYPES["sentence_starter"](_make_art(), {
+            "starter": "In November, I see a ",
+            "words": ["leaf", "pie"],
+            "draw_box": True,
+        })
+        b_svg, _ = fn(False)
+        self.assertIn("text-anchor='start'", b_svg)
+        from oakwonder import pagecheck as PC  # type: ignore
+        boxes = [tb for tb in PC.text_boxes(b_svg) if "Draw your picture" in tb["s"]]
+        self.assertEqual(len(boxes), 1)
+        self.assertGreaterEqual(boxes[0]["x0"], 60, "Draw your picture must not spill left of x=60 box")
+
+    def test_autobuild_sheet_mapping_and_listing_writer(self):
+        from oakwonder import autobuild as AB  # type: ignore
+        meta = {"slug": "s", "DIV": 6, "NP": 8, "activities": 2,
+                "TOC": [(4, "Act 1", "skill 1", "math"), (5, "Act 2", "skill 2", "literacy")],
+                "KEYMAP": {"4": 7, "5": 8}}
+        sheets = AB._sheet_pages(meta, {1, 2, 3, 4, 5, 6, 7, 8})
+        self.assertEqual(sheets, [("front.png", [1, 2, 3, 6]), ("pair-01.png", [4, 7, 5, 8])])
+        tmp = Path(_support.tmpdir("ab-lst"))
+        md = AB.write_default_listing_md(tmp, {"title": "Fall Math Packet", "grades": ["K"], "activities": [{"title": "Act 1", "skill": "counting"}]}, meta)
+        self.assertTrue(md.is_file())
+        self.assertIn("8 Total Pages", md.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

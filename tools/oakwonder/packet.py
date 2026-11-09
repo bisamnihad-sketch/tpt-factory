@@ -282,7 +282,7 @@ def act_sentence_starter(art, p):
             if icons.get(w): b += art.img(cx - 28, 198, 56, 42, icons[w]) + T(cx, 276, w, 20, bold=True)
             else: b += T(cx, 246, w, 22, bold=True)
         b += box(60, 310, 696, 320)
-        if p.get("draw_box", True): b += T(78, 344, "Draw your picture", 20, fill="#999")
+        if p.get("draw_box", True): b += T(78, 344, "Draw your picture", 20, "start", fill="#999")
         if p.get("art"): b += art.img(288, 336, 240, 240, p["art"])
         o = ""
         for i, y in enumerate((660, 760, 860)):

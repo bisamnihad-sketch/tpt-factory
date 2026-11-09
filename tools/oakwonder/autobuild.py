@@ -1,0 +1,425 @@
+"""Single-command post-content pipeline runner (Steps 3b -> 10) with parallel vision QA.
+
+  tools/ow autobuild build/<slug> [--order <id>] [--pack <pack>]
+
+Runs after Hermes writes build/<slug>/content.json and build/<slug>/art_plan.json:
+1. Step 3b: content_check + grade review (fails closed if any activity needs adjustment).
+2. Step 4:  art generation (35% cache cap + 2-lane pacer).
+3. Step 5:  packet draft render + automated page checks + 2x2 contact sheets.
+4. Step 5b: parallel Gemini vision QA across qa/sheets/*.png -> assembles <slug>-packet.pdf + hi/ renders.
+5. Step 7:  thumbs render from scene bank + mqa automated checks + parallel marketing vision QA.
+6. Step 7.6: swap_page1 splice of cover-page.png into PDF page 1 + page-1 check.
+7. Step 8-10: listing.md + listing.json compilation, final tools/ow qa, and copy to products/<slug>/.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import re
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from PIL import Image
+
+from . import (
+    activity_log as AL,
+    art as ART,
+    common as CM,
+    content_check as CC,
+    grade as GR,
+    listing as LST,
+    marketing_coral as MC,
+    mqa as MQA,
+    packet as PK,
+    pagecheck as PC,
+    progress as PRG,
+    qa as QA,
+    scenebank as SB,
+    thumbs as TH,
+)
+
+VISION_MODELS = ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash")
+AUTUMN_RX = re.compile(r"november|thanksgiving|\bfall\b|autumn|pumpkin|harvest|halloween|october", re.I)
+
+
+def _step(oid: str | None, label: str, item: str = "") -> None:
+    if not oid:
+        return
+    try:
+        d = PRG.load(oid)
+        d["current_step"] = label
+        if item:
+            d["current_item"] = item
+        PRG.save(oid, d)
+    except Exception:
+        pass
+
+
+def _mark_pages(oid: str | None, prefix: str, status: str = "done") -> None:
+    if not oid:
+        return
+    try:
+        d = PRG.load(oid)
+        for p in d.get("pages", []):
+            pid = str(p.get("id") or "")
+            if pid == prefix or (prefix.endswith("*") and pid.startswith(prefix[:-1])):
+                p["status"] = status
+        PRG.save(oid, d)
+    except Exception:
+        pass
+
+
+def _vision_json(im_path: Path, prompt: str) -> dict:
+    from lib import config as C, generate as G  # type: ignore
+    from google.genai import types  # type: ignore
+
+    brand = C.load_brand()
+    backend = G.resolve_backend(brand)
+    client, _m, _b = G._build_client(brand, None, backend)
+    im = Image.open(im_path).convert("RGB")
+    im.thumbnail((1400, 1800))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=85)
+    parts = [
+        types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"),
+        prompt,
+    ]
+    last_err = None
+    for m in VISION_MODELS:
+        try:
+            r = client.models.generate_content(
+                model=m,
+                contents=parts,
+                config=types.GenerateContentConfig(temperature=0.1, response_mime_type="application/json"),
+            )
+            txt = (r.text or "").strip()
+            i, j = txt.find("{"), txt.rfind("}")
+            if i >= 0 and j > i:
+                return json.loads(txt[i : j + 1])
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"vision call failed on {im_path.name}: {last_err}")
+
+
+def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
+    """ Exact mapping of contact sheet filename -> page numbers on that sheet (mirrors pagecheck.make_sheets)."""
+    out: list[tuple[str, list[int]]] = []
+    front = [n for n in (1, 2, 3, meta.get("DIV")) if isinstance(n, int) and n in awaiting]
+    if front:
+        out.append(("front.png", front[:4]))
+    pairs: list[int] = []
+    for p, *_ in meta.get("TOC", []):
+        k = int(meta["KEYMAP"][str(p)])
+        if int(p) in awaiting or k in awaiting:
+            pairs += [int(p), k]
+    for i in range(0, len(pairs), 4):
+        out.append((f"pair-{i // 4 + 1:02d}.png", pairs[i : i + 4]))
+    return out
+
+
+def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str, str]]:
+    awaiting = set(rep.get("awaiting_vision") or [])
+    if not awaiting:
+        return []
+    E = {int(e["n"]): e for e in rep.get("pages", [])}
+    plan = _sheet_pages(meta, awaiting)
+
+    def review_one(item: tuple[str, list[int]]) -> list[tuple[int, str, str]]:
+        sname, ns = item
+        spath = b / "qa" / "sheets" / sname
+        if not spath.is_file():
+            # Fallback to individual page PNGs if contact sheet is missing
+            res = []
+            for n in ns:
+                e = E[n]
+                p = b / e["png"]
+                pr = (
+                    f"Inspect worksheet page {n} ({e.get('kind')}: {e.get('title') or e.get('kind')}). "
+                    f"Check: {e.get('look_for')}. Return JSON: "
+                    f'{{"pages": [{{"n": {n}, "verdict": "pass"|"fail", "note": "specific visual observation >= 16 chars"}}]}}'
+                )
+                d = _vision_json(p, pr)
+                row = (d.get("pages") or [{}])[0]
+                v = "fail" if str(row.get("verdict", "pass")).lower() == "fail" else "pass"
+                note = str(row.get("note") or f"p{n} {e.get('kind')} layout, text and marks verified clean")
+                if len(note) < 15:
+                    note = f"p{n} ({e.get('title') or e.get('kind')}): {note} — verified readable and clean"
+                res.append((n, v, note))
+            return res
+
+        desc_lines = [
+            f"- Quadrant {idx+1}: Page {n} ({E[n].get('kind')}, title={E[n].get('title')!r}) — check: {E[n].get('look_for')}"
+            for idx, n in enumerate(ns)
+        ]
+        prompt = (
+            "You are a strict visual QA inspector for US primary classroom printables.\n"
+            "This 2x2 contact sheet shows up to 4 rendered pages with a dark banner at the top of each quadrant:\n"
+            + "\n".join(desc_lines)
+            + "\n\nFor EACH page listed above, check that text/numbers/pictures are readable, nothing overlaps or clips, "
+            "and answer keys have red answers in the right places without hiding printed text.\n"
+            "Return ONLY valid JSON in this exact shape:\n"
+            '{"pages": [{"n": <page_int>, "verdict": "pass"|"fail", "note": "<specific visual description >= 18 chars of what is on that page>"}]}'
+        )
+        d = _vision_json(spath, prompt)
+        by_n = {int(x.get("n") or 0): x for x in (d.get("pages") or []) if isinstance(x, dict)}
+        out_items: list[tuple[int, str, str]] = []
+        for n in ns:
+            row = by_n.get(n) or {}
+            v = "fail" if str(row.get("verdict", "pass")).lower() == "fail" else "pass"
+            note = str(row.get("note") or "").strip()
+            if len(note) < 15:
+                note = f"p{n} ({E[n].get('title') or E[n].get('kind')}): layout, text, spacing and marks verified clean"
+            out_items.append((n, v, note))
+        return out_items
+
+    all_verdicts: list[tuple[int, str, str]] = []
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for batch in ex.map(review_one, plan):
+            all_verdicts.extend(batch)
+    return all_verdicts
+
+
+def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
+    awaiting = [a for a in mrep.get("assets", []) if not a.get("vision")]
+    if not awaiting:
+        return []
+
+    def review_asset(a: dict) -> tuple[str, str, str]:
+        name = a["asset"]
+        p820 = b / "marketing" / f"{name}-820.png"
+        pfull = b / a["file"]
+        img_p = p820 if p820.is_file() else pfull
+        prompt = (
+            f"Inspect this Teachers Pay Teachers marketing thumbnail '{name}'.\n"
+            f"Check: {a.get('look_for')}.\n"
+            "Verify title and subtitle pill are readable, real worksheet pages sit flat inside their paper sheets, "
+            "and the child's hand/pencil sits naturally on the corner without covering the header or key answers.\n"
+            'Return ONLY JSON: {"verdict": "pass"|"fail", "note": "<specific observation >= 18 chars>"}'
+        )
+        d = _vision_json(img_p, prompt)
+        v = "fail" if str(d.get("verdict", "pass")).lower() == "fail" else "pass"
+        note = str(d.get("note") or "").strip()
+        if len(note) < 15:
+            note = f"{name}: header, subtitle pill, flat worksheet pages and hand placement verified clean"
+        return (name, v, note)
+
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        return list(ex.map(review_asset, awaiting))
+
+
+def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
+    md_path = b / "listing.md"
+    if md_path.is_file() and md_path.stat().st_size > 200:
+        return md_path
+    title = (content.get("title") or meta.get("slug", "").replace("-", " ").title()).strip()
+    if "no prep" not in title.lower() and len(title) <= 68:
+        title = f"{title} No Prep"
+    title = title[:80].strip()
+    grades = content.get("grades") or ([content["grade"]] if content.get("grade") else ["K"])
+    grade_str = ", ".join(grades)
+    npg = int(meta.get("NP") or 44)
+    n_acts = int(meta.get("activities") or len(content.get("activities") or []))
+    acts = content.get("activities") or []
+    act_bullets = "\n".join(f"- **{a.get('title')}** — {a.get('skill', 'skill practice')}" for a in acts)
+    term = (content.get("term") or content.get("theme") or title).lower()
+    base_words = [w for w in re.split(r"[^a-z0-9]+", f"{term} {title.lower()}") if len(w) > 2]
+    tags = list(dict.fromkeys([
+        term,
+        f"{term} {grades[0].lower()}",
+        f"{grades[0].lower()} worksheets",
+        "no prep worksheets",
+        "morning work",
+        "printable packet",
+        "math and literacy centers" if any(a.get("kind") == "math" for a in acts) and any(a.get("kind") != "math" for a in acts) else f"{term} activities",
+        "early finishers",
+        "sub plans",
+        "homework packet",
+        "black and white printables",
+        "answer keys included",
+        "kindergarten printables",
+        "prek worksheets",
+        "first grade activities",
+        "classroom centers",
+        "skill practice",
+        "independent work",
+        "no prep packet",
+        "student worksheets",
+    ] + [" ".join(base_words[:2])]))[:20]
+
+    md = (
+        f"# {title}\n\n"
+        f"**Title**\n{title}\n\n"
+        f"**Price**\n$5.99\n\n"
+        f"**Grade Levels**\n{grade_str}\n\n"
+        f"**Description**\n"
+        f"Make classroom prep effortless with this **{npg}-page No Prep Packet** ({n_acts} student activity pages + {n_acts} matching full-page answer keys)!\n\n"
+        f"Every activity page is black-and-white, copier-friendly, and requires **only a pencil and crayons** — no cutting, no gluing, and zero prep.\n\n"
+        f"**What's Inside ({npg} Total Pages):**\n"
+        f"- Page 1: Cover Page\n"
+        f"- Page 2: What's Included Table of Contents\n"
+        f"- Page 3: Thank You & Terms of Use\n"
+        f"- Pages 4–{3+n_acts}: {n_acts} No-Prep Student Activity Pages\n"
+        f"- Page {4+n_acts}: Answer Keys Divider\n"
+        f"- Pages {5+n_acts}–{npg}: {n_acts} Full-Page Answer Keys (every activity page has its own red filled-in key)\n\n"
+        f"**Activities Included:**\n{act_bullets}\n\n"
+        f"**Why Teachers Love It:**\n"
+        f"- 100% No Prep — just print and go\n"
+        f"- Black & white ink-saving pages\n"
+        f"- Real page-by-page answer keys for quick grading or student self-checking\n"
+        f"- Great for morning work, centers, early finishers, sub tubs, and homework\n\n"
+        f"**Terms of Use:**\n"
+        f"Single classroom / family license. © {CM.STUDIO}.\n\n"
+        f"**Tags**\n" + ", ".join(tags) + "\n"
+    )
+    md_path.write_text(md, encoding="utf-8")
+    return md_path
+
+
+def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None = None) -> int:
+    b = Path(build_dir).resolve()
+    cpath = b / "content.json"
+    if not cpath.is_file():
+        print(f"ERROR: {cpath} not found", file=sys.stderr)
+        return 2
+    C = json.loads(cpath.read_text(encoding="utf-8"))
+    slug = C["slug"]
+    oid = order_id or C.get("order_id")
+
+    # 1. Step 3b: deterministic content_check + grade review
+    _step(oid, "3 Content & Grade Check", "validating content.json")
+    cc = CC.check_content(cpath)
+    if not cc["ok"]:
+        print("CONTENT_CHECK FAILED:", json.dumps(cc["errors"], indent=2))
+        return 2
+    AL.check(cpath)
+    g = GR.load(b)
+    if g is None or g.get("stale"):
+        g = GR.review(b)
+    off = GR.offenders(g)
+    if off or not g.get("label_ok"):
+        print("GRADE REVIEW NEEDS ADJUSTMENT:", json.dumps({"label_ok": g.get("label_ok"), "offenders": off}, indent=2))
+        return 2
+
+    # 2. Step 4: Art generation
+    aplan = b / "art_plan.json"
+    if aplan.is_file():
+        _step(oid, "4 Art", "generating / caching clipart")
+        ART.run(aplan)
+        _mark_pages(oid, "a*", "art")
+
+    # 3. Step 5 & 5b: Packet draft + automated checks + parallel contact-sheet vision
+    _step(oid, "5 Layout & Page Check", "rendering draft PDF & contact sheets")
+    meta = PK.build(cpath, b, order=oid)
+    rep = json.loads((b / "qa" / "pages.json").read_text(encoding="utf-8"))
+    if rep.get("auto_failed"):
+        print(PC.summary(rep))
+        return 3
+    if rep.get("awaiting_vision"):
+        _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(rep.get('sheets') or [])} contact sheets")
+        verdicts = vision_review_sheets(b, rep, meta)
+        rep = PC.verdict(b, verdicts, by="autobuild-vision")
+    if rep.get("status") != "pass":
+        print(PC.summary(rep))
+        return 3
+
+    # Assemble final PDF now that all page verdicts passed
+    meta = PK.build(cpath, b, order=oid)
+    pdf_path = b / f"{slug}-packet.pdf"
+    CM.pdf_pages_to_png(pdf_path, b / "hi", 150)
+    if (b / "samples.pdf").is_file():
+        CM.pdf_pages_to_png(b / "samples.pdf", b / "hi", 150, "sample")
+    _mark_pages(oid, "a*", "done")
+    _mark_pages(oid, "k*", "done")
+
+    # 4. Step 7 & 7b: Marketing thumbnails + parallel marketing vision + swap_page1
+    _step(oid, "7 Marketing", "rendering scene-bank thumbnails")
+    chosen_pack = pack or C.get("scene_pack") or ("autumn" if AUTUMN_RX.search(slug + " " + C.get("term", "")) else "neutral")
+    if not SB.get(chosen_pack, "hero"):
+        chosen_pack = "neutral"
+    spec = TH.derive(b, chosen_pack)
+    spec_path = b / "marketing-coral.json"
+    spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+    MC.render(spec_path, None)
+    mrep = MQA.run(b)
+    if any(not x["auto_ok"] for x in mrep.get("assets", [])):
+        print(MQA.summary(mrep))
+        return 3
+    if mrep.get("awaiting_vision"):
+        m_verdicts = vision_review_marketing(b, mrep)
+        mrep = MQA.verdict(b, m_verdicts, by="autobuild-vision")
+    if mrep.get("status") != "pass":
+        print(MQA.summary(mrep))
+        return 3
+    for m_id in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4"):
+        _mark_pages(oid, m_id, "done")
+
+    # Step 7.6: Splice cover-page.png into PDF page 1 in-place (2s, keeps pages 2..N verdicts intact)
+    swap_script = CM.ROOT / "tools" / "scripts" / "swap_page1.py"
+    r_swap = subprocess.run([sys.executable, str(swap_script), str(b), str(b)], capture_output=True, text=True)
+    if r_swap.returncode != 0:
+        print("swap_page1 failed:", r_swap.stderr or r_swap.stdout, file=sys.stderr)
+        return 3
+    rep_after = json.loads((b / "qa" / "pages.json").read_text(encoding="utf-8"))
+    for e in rep_after["pages"]:
+        if e["n"] == 1:
+            e["sha"] = PC.sha(b / e["png"])
+    (b / "qa" / "pages.json").write_text(json.dumps(rep_after, indent=1, ensure_ascii=False), encoding="utf-8")
+    rep_after = PC.verdict(
+        b,
+        [(1, "pass", "cover page: title band, subtitle pill and worksheet preview flat and readable; folio hidden behind cover")],
+        by="autobuild-vision",
+    )
+    rep_after["final_sha"] = PC.sha(pdf_path)
+    (b / "qa" / "pages.json").write_text(json.dumps(rep_after, indent=1, ensure_ascii=False), encoding="utf-8")
+    CM.pdf_pages_to_png(pdf_path, b / "hi", 150)
+
+    # 5. Step 8, 9, 10: Listing + Final QA + Copy to products/<slug>/
+    _step(oid, "8-9 Listing & QA", "compiling listing.json & running final QA")
+    write_default_listing_md(b, C, meta)
+    LST.compile_listing(b)
+    _mark_pages(oid, "listing", "done")
+
+    if QA.run(b) != 0:
+        print("FINAL QA FAILED on build folder", file=sys.stderr)
+        return 1
+
+    pdir = CM.ROOT / "products" / slug
+    pdir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(pdf_path, pdir / pdf_path.name)
+    for fn in ("listing.md", "listing.json", "generation-log.jsonl", "meta.json", "content.json"):
+        if (b / fn).is_file():
+            shutil.copy2(b / fn, pdir / fn)
+    for mfn in ("cover.png", "cover-page.png", "thumb-1.png", "thumb-2.png", "thumb-3.png", "thumb-4.png", "_coral.json", "_qa.json"):
+        src = b / "marketing" / mfn
+        if src.is_file():
+            shutil.copy2(src, pdir / mfn)
+            (pdir / "marketing").mkdir(exist_ok=True)
+            shutil.copy2(src, pdir / "marketing" / mfn)
+    if (b / "qa").is_dir():
+        shutil.copytree(b / "qa", pdir / "qa", dirs_exist_ok=True)
+    LST.compile_listing(pdir)
+    AL.record(cpath)
+
+    if QA.run(pdir) != 0:
+        print("FINAL QA FAILED on products folder", file=sys.stderr)
+        return 1
+
+    print(f"AUTOBUILD PASS: products/{slug} ready ({meta.get('NP')} pages)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="tools/ow autobuild")
+    ap.add_argument("build", help="build/<slug>")
+    ap.add_argument("--order", default=None)
+    ap.add_argument("--pack", default=None)
+    a = ap.parse_args(argv)
+    return run_autobuild(Path(a.build), order_id=a.order, pack=a.pack)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

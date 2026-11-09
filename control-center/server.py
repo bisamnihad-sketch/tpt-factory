@@ -1281,9 +1281,13 @@ def build_prompt(c, oid, user=None, order=None):
                    "naming the 20 planned activities and sample page 4." % oid)
     else:
         prompt += (" If build/<slug>/content.json and build/<slug>/art_plan.json already exist from an approved "
-                   "Blueprint Gate run for this order, keep them untouched and resume directly at Step 4 "
-                   "(`tools/ow art build/<slug>/art_plan.json`). Always run `tools/ow content_check build/<slug>/content.json` "
-                   "before `tools/ow grade`, and run `tools/ow listing build/<slug>` before `tools/ow qa build/<slug>` so listing.json is compiled.")
+                   "Blueprint Gate run for this order, keep them untouched and run "
+                   "`tools/ow autobuild build/<slug> --order %s` directly. Otherwise, after writing "
+                   "build/<slug>/brief.json, build/<slug>/content.json (using built-in packet.TYPES), and "
+                   "build/<slug>/art_plan.json, run `tools/ow autobuild build/<slug> --order %s` to execute "
+                   "Steps 3b through 10 (content_check, grade, art, packet, parallel contact-sheet vision, thumbs, "
+                   "swap_page1, listing.json, qa, and copy to products/<slug>/) in one command; only step in manually "
+                   "if autobuild reports a specific activity or image to fix." % (oid, oid))
     return prompt
 
 def hermes_start(o, user=None):

@@ -28,7 +28,7 @@ for f in (PDF, P / "qa/pages.json"):
         shutil.copyfile(f, bak / f.name)
 print("backup", bak)
 
-r = subprocess.run([sys.executable, "/root/.hermes/cache/scratch/swap_page1.py", str(B), str(P)],
+r = subprocess.run([sys.executable, str(Path(__file__).with_name("swap_page1.py")), str(B), str(P)],
                    capture_output=True, text=True)
 print((r.stdout or "").strip().splitlines()[-3:])
 if r.returncode:

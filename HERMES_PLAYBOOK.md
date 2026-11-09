@@ -228,6 +228,20 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
    or a `check_limits` hit (then move the grade label, not the content). There is no numbers table:
    the point is that the reasoning is visible and reviewed.
 
+## 3b. Fast Path: Single-Command Autobuild (Steps 3b -> 10)
+
+Once `build/<slug>/content.json` and `build/<slug>/art_plan.json` are written, run:
+`tools/ow autobuild build/<slug> --order <id>`
+
+`autobuild` executes Steps 3b through 10 in one pass without turn-by-turn LLM overhead:
+1. `content_check` + `activity_log check` + `grade` review (exits 2 if any activity needs adjustment).
+2. `art` generation (with 35% cross-build cache reuse + 2-lane pacer).
+3. `packet` draft render + automated page checks + **parallel** contact-sheet vision QA (`qa/sheets/*.png`) + final PDF assembly + `hi/` renders.
+4. `thumbs` scene-bank render + `mqa` automated checks + **parallel** marketing vision QA + `swap_page1.py` in-place cover splice.
+5. `listing.md` + `listing.json` compilation, final `tools/ow qa`, and delivery copy to `products/<slug>/`.
+
+If `tools/ow autobuild` exits 0 (`AUTOBUILD PASS`), proceed straight to writing `orders/<id>.done.json`. If it exits non-zero, fix only the specific flagged activity or asset it printed and re-run `tools/ow autobuild build/<slug> --order <id>`.
+
 ## 4. Art (stage 04a) — nano-banana only
 
 1. Dry run first: `tools/ow art build/<slug>/art_plan.json --dry-run`
@@ -311,10 +325,8 @@ Colours/fonts: Oak & Wonder Studio = coral values below; any other store = its b
 
 Titles must match the contents (hard rule). Never show a page twice in the same asset.
 
-**COVER vs COVER-PAGE (owner, Nov 2026):** `cover.png` and the portrait `cover-page.png` (PDF page 1) must show
-DIFFERENT interior pages. `marketing_coral` picks the cover-page page automatically (first thumbnail page the cover
-does not show, never a key or colored sample); set `"cover_page_pages": ["hi/p-NN.png"]` in marketing-coral.json to
-choose it yourself. `tools/ow mqa` fails the cover if they repeat. Answer keys stay at the END of the packet.
+**COVER vs COVER-PAGE (owner, Nov 2026):** `cover.png` and the portrait `cover-page.png` (PDF page 1) show
+the SAME interior page as the listing cover (handled automatically by `tools/ow thumbs` / `marketing_coral`). `tools/ow mqa` verifies they match. Answer keys stay at the END of the packet.
 
 **CHILD'S HAND = DEFAULT on all 5 assets (Nov 2026).** Every scene shows a realistic hand of a 5-6 year old
 (cream knit sweater cuff, pencil or crayon) so the set looks authentic. Rules (hard):

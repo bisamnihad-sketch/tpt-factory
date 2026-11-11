@@ -49,7 +49,7 @@ def line(label: str, value: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Diagnose the image generation setup.")
-    parser.add_argument("--backend", choices=["auto", "gemini_api", "vertex"], default=None)
+    parser.add_argument("--backend", choices=["auto", "gemini_api", "vertex", "xai"], default=None)
     parser.add_argument("--list-models", action="store_true", help="List models the project can reach")
     args = parser.parse_args(argv)
 

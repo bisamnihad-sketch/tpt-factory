@@ -120,16 +120,18 @@
     "always_ship_line_art": true
   },
   "image_generation": {
-    "backend": "vertex",
+    "backend": "xai",
     "_backend_values": [
       "auto",
       "gemini_api",
-      "vertex"
+      "vertex",
+      "xai"
     ],
-    "_backend_note": "auto prefers a service account when one is configured, because Vertex AI with a service account avoids the API key restriction problems that Gemini API keys run into.",
+    "_backend_note": "xai uses the Hermes-managed xAI OAuth token (~/.hermes/auth.json, refreshed automatically) against Grok Imagine. auto prefers a service account when one is configured, because Vertex AI with a service account avoids the API key restriction problems that Gemini API keys run into.",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
-      "vertex": "gemini-nano-banana-2.1"
+      "vertex": "gemini-nano-banana-2.1",
+      "xai": "grok-imagine-image-2.0"
     },
     "_vertex_model_note": "Confirmed reachable on Vertex AI in this project on the day it was configured: publishers/google/models/gemini-nano-banana-2.1. gemini-3.1-flash-image and gemini-3-pro-image are also available if this one is ever retired. Run tools/py tools/scripts/check_api.py to re-list what the project can reach.",
     "vertex": {

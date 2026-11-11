@@ -24,18 +24,17 @@ PROMPTS = ROOT / "shared" / "prompts"
 WORKERS = 4          # threads waiting on the pacer; raise with ART_CONCURRENCY
 ATTEMPTS = 6         # every attempt goes through the pacer, so retries are cheap
 # Each Vertex image model gets its own concurrency slot: a second request to the
-# SAME model inside its window returns 429 in 0.2 s. Firing a thread pool at one
-# model makes the herd worse, because every rejected call then sleeps in
-# exponential backoff and collides with the next dispatch. Measured 2026-11-08:
-#   4 parallel, one model   -> 1/4 succeeded
-#   ~20 s apart, one model  -> 3/5
-#   ~40 s apart, one model  -> 5/6
-# So dispatch is paced per model, and two models are driven in parallel: the lanes
-# do not share a bucket, which roughly doubles throughput at the same wall clock.
-# Quality parity was checked side by side on the same prompt (both give clean
-# black/wire line art, solid white fill, no grey, no text).
+# SAME model inside its window returns 429 in 0.2 s, so Vertex lanes are paced
+# ~22 s apart. xAI Grok Imagine has no such window — measured 2026-11-11: 10
+# back-to-back calls and 8 concurrent calls all returned 200 — so its lane runs
+# unpaced and throughput is just generation latency (~7-14 s).
 MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "22"))
-MODELS = [m for m in os.environ.get("ART_MODELS", "gemini-nano-banana-2.1,gemini-3.1-flash-image").split(",") if m]
+_XAI_MODELS = {"grok-imagine-image", "grok-imagine-image-2.0"}
+MODELS = [m for m in os.environ.get(
+    "ART_MODELS",
+    "grok-imagine-image-2.0" if os.environ.get("ART_BACKEND", "xai") == "xai"
+    else "gemini-nano-banana-2.1,gemini-3.1-flash-image",
+).split(",") if m]
 
 _PACE_LOCK = threading.Lock()
 _PACE_LAST: dict[str, list[float]] = {}
@@ -55,7 +54,10 @@ def _lane() -> str:
 
 def _pace(model: str, interval: float) -> None:
     """Sleep until this caller may dispatch on `model`. The lock is held across
-    the sleep, so threads leave in order, exactly `interval` apart per lane."""
+    the sleep, so threads leave in order, exactly `interval` apart per lane.
+    xAI lanes are unpaced: the API accepts concurrent calls."""
+    if model in _XAI_MODELS:
+        return
     with _PACE_LOCK:
         last = _PACE_LAST.setdefault(model, [0.0])
         wait = last[0] + interval - time.time()
@@ -216,14 +218,15 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 # exponential backoff (base 20 s, doubling) is what made a 429
                 # cost minutes and collide with the next dispatch.
                 generate_image(pr, out, aspect_ratio=ar, image_size=size,
-                               model=lane, max_retries=0)
+                               model=lane, backend=os.environ.get("ART_BACKEND", "xai"),
+                               max_retries=0)
                 err = ""
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
         if err: return ("fail", n, err)
         with lock:
-            log.record(n, pr, image_size=size, aspect_ratio=ar)
+            log.record(n, pr, model=lane, image_size=size, aspect_ratio=ar)
         if "template" in it:   # what the desk photo really contains, read by marketing + mqa
             out.with_suffix(".meta.json").write_text(json.dumps({"template": it["template"], "hand": it["hand"]}), encoding="utf-8")
         if out.parent == raw:

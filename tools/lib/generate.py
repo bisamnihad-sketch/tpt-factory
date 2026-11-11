@@ -1,22 +1,28 @@
-"""Image generation, with a provenance log and two supported backends.
+"""Image generation, with a provenance log and three supported backends.
 
 Backends
 --------
+xai
+    xAI Grok Imagine (`grok-imagine-image-2.0`) via `POST /v1/images/generations`.
+    Auth is the Hermes-managed xAI OAuth token in `~/.hermes/auth.json`, refreshed
+    here under the same auth lock Hermes uses, so it survives the 6h token expiry.
+    Set `image_generation.backend` to "xai". Flat $0.04 per image at any resolution.
+
 gemini_api
     A Gemini API key, sent to generativelanguage.googleapis.com. Keys look like
     `AIza...`. A key that starts with `AQ.` is a Vertex AI Express key and will NOT work
     here; see `tools/README.md` for that failure mode.
 
 vertex
-    A Google service account JSON, sent to the Vertex AI endpoint. Set
-    `image_generation.backend` to "vertex", or leave it on "auto" and the service account
-    is used whenever one is configured. Vertex avoids the per-key API restriction problems
-    that the Gemini API keys hit, which is why auto prefers it.
+    A Google service account JSON, sent to the Vertex AI endpoint. Leave
+    `image_generation.backend` on "auto" and the service account is used whenever one is
+    configured. Vertex avoids the per-key API restriction problems that the Gemini API
+    keys hit, which is why auto prefers it.
 
 Which backend and model to use is decided in `tools/config/brand.json`, never here.
 
-Cost, from Google's published pricing: about $0.034 per 1K image, $0.050 per 2K, $0.076
-per 4K. `GenerationLog.cost_estimate` totals a run.
+Cost: Grok Imagine is a flat $0.04 per image; Google's published pricing is about $0.034
+per 1K image, $0.050 per 2K, $0.076 per 4K. `GenerationLog.cost_estimate` totals a run.
 """
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ from pathlib import Path
 
 DEFAULT_GEMINI_MODEL = "gemini-nano-banana-2.1"
 DEFAULT_VERTEX_MODEL = "gemini-3.1-flash-image"
+DEFAULT_XAI_MODEL = "grok-imagine-image-2.0"
 
 VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
@@ -95,9 +102,9 @@ def _vertex_available(settings: dict) -> bool:
 
 
 def resolve_backend(brand: dict, requested: str | None = None) -> str:
-    """Return 'vertex' or 'gemini_api'."""
+    """Return 'xai', 'vertex', or 'gemini_api'."""
     chosen = requested or _generation_config(brand).get("backend") or "auto"
-    if chosen in {"vertex", "gemini_api"}:
+    if chosen in {"xai", "vertex", "gemini_api"}:
         return chosen
     if _vertex_available(_vertex_settings(brand)):
         return "vertex"
@@ -142,6 +149,145 @@ def read_service_account(settings: dict) -> tuple[str, str, dict]:
             "Set the project explicitly in tools/config/brand.json."
         )
     return path, project, info
+
+
+def _xai_model(brand: dict) -> str:
+    gen = _generation_config(brand)
+    return (gen.get("models", {}) or {}).get("xai") or DEFAULT_XAI_MODEL
+
+
+# ---------------------------------------------------------------------------
+# xAI OAuth token (shared with Hermes)
+# ---------------------------------------------------------------------------
+
+# xAI access tokens last 6h. Refresh this long before expiry so a token that dies
+# mid-batch never reaches the API.
+_XAI_REFRESH_SKEW_S = 300
+_XAI_CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828"
+_XAI_AUTH_FILE = Path(os.environ.get("HERMES_HOME", str(Path.home() / ".hermes"))) / "auth.json"
+
+
+def _xai_token_fresh(tokens: dict, now: float) -> bool:
+    access = str(tokens.get("access_token") or "")
+    if not access:
+        return False
+    try:
+        payload = access.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+        return float(claims["exp"]) - _XAI_REFRESH_SKEW_S > now
+    except Exception:  # noqa: BLE001 - an unreadable token is simply not fresh
+        return False
+
+
+def _xai_refresh(refresh_token: str, endpoint: str) -> dict:
+    import urllib.request
+    import urllib.parse
+
+    body = urllib.parse.urlencode({
+        "grant_type": "refresh_token",
+        "client_id": _XAI_CLIENT_ID,
+        "refresh_token": refresh_token,
+    }).encode()
+    req = urllib.request.Request(
+        endpoint, data=body,
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            payload = json.loads(resp.read().decode())
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(
+            f"xAI OAuth refresh failed: {exc}. Run `hermes auth add xai-oauth` to log in again."
+        ) from exc
+    if not payload.get("access_token"):
+        raise GenerationError("xAI OAuth refresh returned no access_token.")
+    return payload
+
+
+def _xai_bearer() -> str:
+    """A valid xAI access token, refreshed and persisted under Hermes's auth lock.
+
+    The refresh token is single-use, so the read-refresh-write must be atomic against
+    Hermes itself refreshing in parallel. `fcntl.flock` on `auth.lock` is exactly the
+    lock Hermes takes (`hermes_cli.auth._auth_store_lock`).
+    """
+    import fcntl
+
+    auth_file = _XAI_AUTH_FILE
+    if not auth_file.is_file():
+        raise GenerationError(
+            f"No Hermes auth store at {auth_file}. Run `hermes auth add xai-oauth` first."
+        )
+    lock_path = auth_file.with_suffix(".lock")
+    with open(lock_path, "a+") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            store = json.loads(auth_file.read_text(encoding="utf-8-sig"))
+            state = (store.get("providers") or {}).get("xai-oauth") or {}
+            tokens = dict(state.get("tokens") or {})
+            if _xai_token_fresh(tokens, time.time()):
+                return tokens["access_token"]
+
+            refresh_token = str(tokens.get("refresh_token") or "")
+            if not refresh_token:
+                raise GenerationError(
+                    "xAI OAuth has no refresh token. Run `hermes auth add xai-oauth`."
+                )
+            endpoint = ((state.get("discovery") or {}).get("token_endpoint")
+                        or "https://auth.x.ai/oauth2/token")
+            payload = _xai_refresh(refresh_token, endpoint)
+
+            tokens["access_token"] = payload["access_token"]
+            tokens["refresh_token"] = str(payload.get("refresh_token") or refresh_token)
+            if payload.get("id_token"):
+                tokens["id_token"] = payload["id_token"]
+            if payload.get("expires_in") is not None:
+                tokens["expires_in"] = payload["expires_in"]
+            state["tokens"] = tokens
+            state["last_refresh"] = _dt.datetime.now(_dt.timezone.utc).isoformat().replace("+00:00", "Z")
+            store.setdefault("providers", {})["xai-oauth"] = state
+            store["updated_at"] = state["last_refresh"]
+            tmp = auth_file.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(store, indent=2), encoding="utf-8")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, auth_file)
+            return tokens["access_token"]
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def _xai_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:
+    """One image from the xAI Imagine API, returned as raw bytes."""
+    import urllib.error
+    import urllib.request
+
+    body = json.dumps({
+        "model": model,
+        "prompt": prompt,
+        "n": 1,
+        "aspect_ratio": aspect_ratio,
+        "resolution": image_size.lower(),
+        "response_format": "b64_json",
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.x.ai/v1/images/generations", data=body,
+        headers={"Authorization": "Bearer " + _xai_bearer(), "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=240) as resp:
+            payload = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode()[:300]
+        raise GenerationError(f"xAI image generation failed: HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(f"xAI image generation failed: {exc}") from exc
+
+    try:
+        encoded = payload["data"][0]["b64_json"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise GenerationError("xAI image generation returned no image data.") from exc
+    return base64.b64decode(encoded)
 
 
 def _build_client(brand: dict, api_key_value: str | None, backend: str):
@@ -270,12 +416,15 @@ def _generate_bytes(
 ) -> tuple[bytes, str]:
     """Return (image_bytes, api_used).
 
-    On Vertex, only the models API is attempted. That was established by testing: the
+    xAI is a single REST call. On Vertex, only the models API is attempted: the
     Interactions API rejects these image models outright with "Unsupported model
     interaction", so trying it only adds a misleading second error to every genuine
     failure. On the Gemini API key backend the Interactions API is the documented path,
     so it goes first there.
     """
+    if backend == "xai":
+        return _xai_generate(prompt, model, aspect_ratio, image_size), "xai.images.generations"
+
     problems: list[str] = []
     order = ("models",) if backend == "vertex" else ("interactions", "models")
 
@@ -332,7 +481,10 @@ def generate_image(
 
     brand = brand or load_brand()
     resolved = resolve_backend(brand, backend)
-    client, model_id, backend_used = _build_client(brand, api_key, resolved)
+    if resolved == "xai":
+        client, model_id, backend_used = None, _xai_model(brand), "xai"
+    else:
+        client, model_id, backend_used = _build_client(brand, api_key, resolved)
     model_in_use = model or model_id
 
     target = Path(out_path)
@@ -468,7 +620,13 @@ class GenerationLog:
     def cost_estimate(self, prices: dict[str, float] | None = None) -> float:
         """Total estimated spend for this log, using published per-image prices."""
         table = prices or {"1K": 0.0336, "2K": 0.0504, "4K": 0.0756}
-        return round(sum(table.get(entry.get("image_size", "2K"), 0.0) for entry in self.entries()), 4)
+        total = 0.0
+        for entry in self.entries():
+            if str(entry.get("model", "")).startswith("grok-imagine"):
+                total += 0.04
+            else:
+                total += table.get(entry.get("image_size", "2K"), 0.0)
+        return round(total, 4)
 
 
 def generate_pair(

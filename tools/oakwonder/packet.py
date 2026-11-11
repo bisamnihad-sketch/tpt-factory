@@ -20,8 +20,10 @@ from . import lineart
 F = "font-family='Andika'"
 def T(x, y, s, size=22, anchor="middle", bold=False, fill="#000", extra=""):
     return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='{anchor}' fill='{fill}' {'font-weight=\"bold\"' if bold else ''} {extra}>{esc(s)}</text>"
-def TR(x, y, s, size, anchor="middle", col="#666"):          # dashed trace-able text
-    return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='{anchor}' fill='none' stroke='{col}' stroke-width='2.2' stroke-dasharray='6 4'>{esc(s)}</text>"
+def TR(x, y, s, size, anchor="middle", col="#222"):
+    # Teaching Print Dotted: the dots are the letter, one row per stroke. Do not stroke it.
+    return (f"<text x='{x}' y='{y}' font-family='TeachingPrintDotted' font-size='{size}' "
+            f"text-anchor='{anchor}' fill='{col}'>{esc(s)}</text>")
 def ln(x, y, w, sw=2): return f"<line x1='{x}' y1='{y}' x2='{x+w}' y2='{y}' stroke='#000' stroke-width='{sw}'/>"
 def box(x, y, w, h, r=14, sw=2.5, dash=False, fill="none"):
     return f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='{r}' fill='{fill}' stroke='#000' stroke-width='{sw}' {'stroke-dasharray=\"9 6\"' if dash else ''}/>"

@@ -36,14 +36,19 @@ def font_path(name: str) -> Path:
     cands = {"anton": [ROOT / "brand-vault/fonts/Anton-Regular.ttf"],
              "andika": [TOOLS / "fonts/andika-400.woff2", ROOT / "brand-vault/fonts/Andika-Regular.ttf"],
              "andika-bold": [TOOLS / "fonts/andika-700.woff2", ROOT / "brand-vault/fonts/Andika-Bold.ttf"],
-             "caveat": [TOOLS / "fonts/caveat-700.woff2"]}[name]
+             "caveat": [TOOLS / "fonts/caveat-700.woff2"],
+             "trace-dotted": [ROOT / "brand-vault/fonts/TeachingPrintDotted.otf"],
+             "trace-lined": [ROOT / "brand-vault/fonts/TeachingPrintDottedLined.otf"]}[name]
     for c in cands:
         if c.is_file(): return c
     raise FileNotFoundError(f"Font {name} missing. See brand-vault/fonts/README.md")
 
 def font_css() -> str:
     out = []
-    for fam, key, wt in (("Andika", "andika", 400), ("Andika", "andika-bold", 700), ("Caveat", "caveat", 700), ("Anton", "anton", 400)):
+    for fam, key, wt in (("Andika", "andika", 400), ("Andika", "andika-bold", 700),
+                         ("Caveat", "caveat", 700), ("Anton", "anton", 400),
+                         ("TeachingPrintDotted", "trace-dotted", 400),
+                         ("TeachingPrintDottedLined", "trace-lined", 400)):
         try: out.append(f"@font-face{{font-family:'{fam}';font-weight:{wt};src:url('{font_path(key).as_uri()}')}}")
         except FileNotFoundError: pass
     return "\n".join(out)

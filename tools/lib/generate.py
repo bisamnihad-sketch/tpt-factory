@@ -257,6 +257,46 @@ def _xai_bearer() -> str:
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
+def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = "grok-4.3") -> str:
+    """One text answer from a Grok chat model, optionally with images attached.
+
+    The vision and text calls (page QA, marketing QA, style analysis, grade review,
+    copyright screening) ride the same xAI OAuth token as image generation, so they
+    don't depend on the Vertex project, whose billing is currently disabled.
+    """
+    import urllib.error
+    import urllib.request
+
+    content: list[dict] = []
+    for data, mime in images or []:
+        content.append({
+            "type": "input_image",
+            "image_url": f"data:{mime};base64,{base64.b64encode(data).decode()}",
+        })
+    content.append({"type": "input_text", "text": prompt})
+    body = json.dumps({
+        "model": model,
+        "input": [{"role": "user", "content": content}],
+        "store": False,
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.x.ai/v1/responses", data=body,
+        headers={"Authorization": "Bearer " + _xai_bearer(), "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            payload = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode()[:300]
+        raise GenerationError(f"xAI text call failed: HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(f"xAI text call failed: {exc}") from exc
+    return " ".join(
+        c.get("text", "") for o in payload.get("output", [])
+        for c in o.get("content", []) if c.get("type") == "output_text"
+    ).strip()
+
+
 def _xai_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:
     """One image from the xAI Imagine API, returned as raw bytes."""
     import urllib.error

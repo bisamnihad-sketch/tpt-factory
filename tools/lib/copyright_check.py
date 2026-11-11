@@ -108,9 +108,9 @@ def scan_paths(paths: list[Path | str]) -> dict:
     return report
 
 
-DEFAULT_VISION_MODEL = "gemini-2.5-flash"
-"""Configurable. Verify the current text and vision model ids at
-https://ai.google.dev/gemini-api/docs/models before relying on this default."""
+DEFAULT_VISION_MODEL = "grok-4.3"
+"""Configurable. Verify the current vision model id at https://docs.x.ai/developers/models
+before relying on this default."""
 
 _REVIEW_PROMPT = """You are reviewing an illustration for a Teachers Pay Teachers product
 aimed at grades PreK to 2. Determine whether it depicts any recognizable character,
@@ -139,38 +139,21 @@ def review_image(
     This is a screen, not clearance. It catches the obvious cases and reduces the number
     of images a human has to inspect. It does not replace looking at the image.
     """
-    import base64
-
-    from .config import api_key as _env_api_key
+    from .generate import _xai_ask
 
     target = Path(image_path)
-    key = api_key or _env_api_key()
-    if not key:
-        return {
-            "asset": str(target),
-            "skipped": True,
-            "reason": "No GEMINI_API_KEY set, so the visual review could not run.",
-        }
-
     try:
-        from google import genai
-    except ImportError:
+        verdict = _parse_json(_xai_ask(
+            _REVIEW_PROMPT,
+            [(target.read_bytes(), _mime_for(target))],
+            model=model,
+        ))
+    except Exception as exc:  # noqa: BLE001 - a screen that can't run must not block the build
         return {
             "asset": str(target),
             "skipped": True,
-            "reason": "google-genai is not installed, so the visual review could not run.",
+            "reason": f"Visual review could not run: {exc}",
         }
-
-    client = genai.Client(api_key=key)
-    payload = base64.b64encode(target.read_bytes()).decode("utf-8")
-    response = client.models.generate_content(
-        model=model,
-        contents=[
-            _REVIEW_PROMPT,
-            {"inline_data": {"mime_type": _mime_for(target), "data": payload}},
-        ],
-    )
-    verdict = _parse_json(getattr(response, "text", "") or "")
     return {"asset": str(target), "model": model, **verdict}
 
 

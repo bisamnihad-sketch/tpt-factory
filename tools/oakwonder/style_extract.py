@@ -1,7 +1,7 @@
 """Analyze a store's reference thumbnails (+ free-text preferences) into a signature look.
 
 Colours: pixel clustering (MEDIANCUT) by region, with contrast checks.
-Layout + font *category*: one cheap Gemini text/vision call (flash-lite, never image
+Layout + font *category*: one cheap vision call (Grok, never image
 generation). The result is mapped onto installed fonts and the closest layout template.
 Nothing from the references (logos, text, artwork) is ever copied - only colours and
 abstract treatment choices. Usage: python -m oakwonder.style_extract [--prefs "..."] ref1.png ...
@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import layouts as L
 
-MODELS = ("gemini-2.5-flash-lite", "gemini-3.5-flash-lite")
+MODELS = ("grok-4.3",)
 FONT_MAP = {  # category -> (title font candidates, body font)
     "condensed-sans": (["Anton", "Bebas Neue", "Oswald"], "Poppins"),
     "rounded": (["Fredoka", "Baloo2", "Nunito"], "Nunito"),
@@ -109,24 +109,20 @@ Report nothing about artwork content, only these abstract bands.
 
 def gemini(paths, prefs, stats):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from lib import config as C, generate as G
-    from google.genai import types
-    brand = C.load_brand(); backend = G.resolve_backend(brand)
-    client, _m, _b = G._build_client(brand, None, backend)
-    parts = []
+    from lib import generate as G
+    images = []
     for p in paths[:5]:
         im = Image.open(p).convert("RGB"); im.thumbnail((640, 640)); b = io.BytesIO(); im.save(b, "JPEG", quality=80)
-        parts.append(types.Part.from_bytes(data=b.getvalue(), mime_type="image/jpeg"))
-    parts.append(PROMPT + REGION_PROMPT_NOTE + "\nSeller preferences: " + (prefs or "(none)"))
+        images.append((b.getvalue(), "image/jpeg"))
     last = None
     for m in MODELS:
         try:
             stats["calls"] = stats.get("calls", 0) + 1; stats["model"] = m
-            r = client.models.generate_content(model=m, contents=parts,
-                    config=types.GenerateContentConfig(temperature=0.2, response_mime_type="application/json"))
-            t = r.text or ""; t = t[t.find("{"): t.rfind("}") + 1]
+            t = G._xai_ask(PROMPT + REGION_PROMPT_NOTE + "\nSeller preferences: " + (prefs or "(none)"),
+                           images, model=m)
+            t = t[t.find("{"): t.rfind("}") + 1]
             return json.loads(t)
-        except Exception as e:  # try the next cheap model
+        except Exception as e:  # try the next model
             last = e
     stats["error"] = str(last)[:200]
     return {}

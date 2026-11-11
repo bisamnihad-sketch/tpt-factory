@@ -160,8 +160,7 @@ def _json(text: str) -> dict:
 
 
 def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict:
-    from .text import ask
-    from .common import ow_cfg
+    from lib.generate import _cc_ask, _CC_MODEL
     content = json.loads((build / "content.json").read_text())
     mp = build / "meta.json"
     meta = (json.loads(mp.read_text()) if mp.exists() else
@@ -170,7 +169,7 @@ def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict
     if dry_run: print(prompt); return {}
     raw = None
     for attempt in range(3):                                  # the text model occasionally returns empty
-        try: raw = ask(prompt)
+        try: raw = _cc_ask(prompt, model=model or _CC_MODEL)
         except Exception as e: raw = None; print(f"  reviewer attempt {attempt+1} failed: {e}")
         if raw and raw.strip(): break
         import time; time.sleep(10 * (attempt + 1))
@@ -180,7 +179,7 @@ def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict
     (build / "qa/grade.raw.txt").write_text(raw, encoding="utf-8")
     v = _json(raw)
     rep = {"slug": meta.get("slug"), "grade": meta.get("grade") or content.get("grade"), "label_ok": bool(v.get("label_ok")),
-           "label_note": v.get("label_note") or "", "model": model or ow_cfg().get("text_model"),
+           "label_note": v.get("label_note") or "", "model": model or _CC_MODEL,
            "content_sha": _sha(build / "content.json"),
            "activities": [{"i": int(x.get("i") or 0), "title": x.get("title") or "", "verdict": x.get("verdict") or "keep",
                            "why": x.get("why") or ""} for x in (v.get("activities") or [])]}

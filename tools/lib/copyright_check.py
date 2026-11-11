@@ -108,9 +108,7 @@ def scan_paths(paths: list[Path | str]) -> dict:
     return report
 
 
-DEFAULT_VISION_MODEL = "grok-4.3"
-"""Configurable. Verify the current vision model id at https://docs.x.ai/developers/models
-before relying on this default."""
+DEFAULT_VISION_MODEL = "deepseek/deepseek-v4.1-flash"
 
 _REVIEW_PROMPT = """You are reviewing an illustration for a Teachers Pay Teachers product
 aimed at grades PreK to 2. Determine whether it depicts any recognizable character,
@@ -139,11 +137,11 @@ def review_image(
     This is a screen, not clearance. It catches the obvious cases and reduces the number
     of images a human has to inspect. It does not replace looking at the image.
     """
-    from .generate import _xai_ask
+    from .generate import _cc_ask
 
     target = Path(image_path)
     try:
-        verdict = _parse_json(_xai_ask(
+        verdict = _parse_json(_cc_ask(
             _REVIEW_PROMPT,
             [(target.read_bytes(), _mime_for(target))],
             model=model,

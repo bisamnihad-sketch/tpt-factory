@@ -6,7 +6,7 @@ Runs after Hermes writes build/<slug>/content.json and build/<slug>/art_plan.jso
 1. Step 3b: content_check + grade review (fails closed if any activity needs adjustment).
 2. Step 4:  art generation (35% cache cap, xAI lane unpaced).
 3. Step 5:  packet draft render + automated page checks + 2x2 contact sheets.
-4. Step 5b: parallel Grok vision QA across qa/sheets/*.png -> assembles <slug>-packet.pdf + hi/ renders.
+4. Step 5b: parallel DeepSeek vision QA across qa/sheets/*.png -> assembles <slug>-packet.pdf + hi/ renders.
 5. Step 7:  thumbs render from scene bank + mqa automated checks + parallel marketing vision QA.
 6. Step 7.6: swap_page1 splice of cover-page.png into PDF page 1 + page-1 check.
 7. Step 8-10: listing.md + listing.json compilation, final tools/ow qa, and copy to products/<slug>/.
@@ -42,7 +42,7 @@ from . import (
     thumbs as TH,
 )
 
-VISION_MODELS = ("grok-4.3",)
+VISION_MODELS = ("deepseek/deepseek-v4.1-flash",)
 AUTUMN_RX = re.compile(r"november|thanksgiving|\bfall\b|autumn|pumpkin|harvest|halloween|october", re.I)
 
 
@@ -83,7 +83,7 @@ def _vision_json(im_path: Path, prompt: str) -> dict:
     last_err = None
     for m in VISION_MODELS:
         try:
-            txt = G._xai_ask(prompt, [(buf.getvalue(), "image/jpeg")], model=m)
+            txt = G._cc_ask(prompt, [(buf.getvalue(), "image/jpeg")], model=m)
             i, j = txt.find("{"), txt.rfind("}")
             if i >= 0 and j > i:
                 return json.loads(txt[i : j + 1])

@@ -1,8 +1,8 @@
 """Analyze a store's reference thumbnails (+ free-text preferences) into a signature look.
 
 Colours: pixel clustering (MEDIANCUT) by region, with contrast checks.
-Layout + font *category*: one cheap vision call (Grok, never image
-generation). The result is mapped onto installed fonts and the closest layout template.
+Layout + font *category*: one vision call (CommandCode DeepSeek, never image generation).
+The result is mapped onto installed fonts and the closest layout template.
 Nothing from the references (logos, text, artwork) is ever copied - only colours and
 abstract treatment choices. Usage: python -m oakwonder.style_extract [--prefs "..."] ref1.png ...
 """
@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import layouts as L
 
-MODELS = ("grok-4.3",)
+MODELS = ("deepseek/deepseek-v4.1-flash",)
 FONT_MAP = {  # category -> (title font candidates, body font)
     "condensed-sans": (["Anton", "Bebas Neue", "Oswald"], "Poppins"),
     "rounded": (["Fredoka", "Baloo2", "Nunito"], "Nunito"),
@@ -118,7 +118,7 @@ def gemini(paths, prefs, stats):
     for m in MODELS:
         try:
             stats["calls"] = stats.get("calls", 0) + 1; stats["model"] = m
-            t = G._xai_ask(PROMPT + REGION_PROMPT_NOTE + "\nSeller preferences: " + (prefs or "(none)"),
+            t = G._cc_ask(PROMPT + REGION_PROMPT_NOTE + "\nSeller preferences: " + (prefs or "(none)"),
                            images, model=m)
             t = t[t.find("{"): t.rfind("}") + 1]
             return json.loads(t)

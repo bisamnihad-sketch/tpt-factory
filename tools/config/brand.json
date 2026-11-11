@@ -225,7 +225,8 @@
     "default_activity_pages": 20,
     "image_model": "grok-imagine-image-2.0",
     "text_model": "grok-4.3",
-    "_text_model_note": "Grok chat model used for vision QA, style analysis, grade review and the optional text draft. All ride the xAI OAuth token, same as image generation.",
+    "qa_model": "deepseek/deepseek-v4.1-flash",
+    "_text_model_note": "Grok is only the optional listing/content draft. Image and video generation use X Premium (Grok Imagine). Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
     "rules": [
       "every activity page has its own answer-key page (same page, answers filled in); coloring keys colored",
       "black and white, US Letter, Andika, © + page number on every page",

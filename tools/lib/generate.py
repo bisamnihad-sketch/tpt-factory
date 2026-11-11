@@ -260,9 +260,8 @@ def _xai_bearer() -> str:
 def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = "grok-4.3") -> str:
     """One text answer from a Grok chat model, optionally with images attached.
 
-    The vision and text calls (page QA, marketing QA, style analysis, grade review,
-    copyright screening) ride the same xAI OAuth token as image generation, so they
-    don't depend on the Vertex project, whose billing is currently disabled.
+    The vision and text calls used to share this token. Vision and QA now go
+    through CommandCode. This function is only the optional listing/content draft.
     """
     import urllib.error
     import urllib.request
@@ -295,6 +294,69 @@ def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: 
         c.get("text", "") for o in payload.get("output", [])
         for c in o.get("content", []) if c.get("type") == "output_text"
     ).strip()
+
+
+_CC_URL = "https://api.commandcode.ai/provider/v1/chat/completions"
+_CC_MODEL = "deepseek/deepseek-v4.1-flash"
+_CC_ENV_FILES = ("/etc/tpt-cc-opencode.env", os.path.expanduser("~/.hermes/.env"))
+
+
+def _cc_key() -> str:
+    """CommandCode key. Builds do not inherit the control-center env, so read the env file."""
+    key = os.environ.get("COMMANDCODE_API_KEY", "").strip()
+    if key:
+        return key
+    for path in _CC_ENV_FILES:
+        try:
+            for line in open(path, encoding="utf-8"):
+                if line.startswith("COMMANDCODE_API_KEY="):
+                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if key:
+                        return key
+        except OSError:
+            continue
+    raise GenerationError("COMMANDCODE_API_KEY is not set. Vision and QA cannot run.")
+
+
+def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = _CC_MODEL) -> str:
+    """Vision and QA. CommandCode DeepSeek V4.1 Flash. Not the X Premium token."""
+    import urllib.error
+    import urllib.request
+
+    content: list[dict] = []
+    for data, mime in images or []:
+        content.append({
+            "type": "image_url",
+            "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"},
+        })
+    content.append({"type": "text", "text": prompt})
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": content}],
+        "max_tokens": 2048,
+        "thinking": {"type": "disabled"},
+    }).encode()
+    req = urllib.request.Request(
+        _CC_URL, data=body,
+        headers={
+            "Authorization": "Bearer " + _cc_key(),
+            "Content-Type": "application/json",
+            "User-Agent": "hermes-agent",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            payload = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode()[:300]
+        raise GenerationError(f"CommandCode call failed: HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(f"CommandCode call failed: {exc}") from exc
+    msg = (payload.get("choices") or [{}])[0].get("message") or {}
+    text = (msg.get("content") or "").strip()
+    if not text:
+        raise GenerationError("CommandCode returned an empty answer")
+    return text
 
 
 def _xai_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:

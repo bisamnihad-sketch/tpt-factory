@@ -290,16 +290,12 @@ def _glyph(ch: str) -> tuple[float, tuple[str, ...]]:
     return advance, tuple(p for p in paths if p)
 
 
-def trace_svg(text: str, x: float, y: float, size: float, anchor: str = "middle", col: str = "#2c2c2c") -> str:
-    """Even round dots along a handwriting stroke, on the same baseline as SVG text at (x, y)."""
-    from .traceshapes import stroke_glyph
-    glyphs = []
-    for ch in text:
-        hit = stroke_glyph(ch)
-        glyphs.append(hit if hit is not None else _glyph(ch))
+def trace_svg(text: str, x: float, y: float, size: float, anchor: str = "middle", col: str = "#333") -> str:
+    """Even round dots along the centerline, on the same baseline as an SVG <text> at (x, y)."""
+    glyphs = [_glyph(ch) for ch in text]
     width = sum(adv for adv, _ in glyphs) * size
     ox = x - (width if anchor == "end" else width / 2 if anchor == "middle" else 0)
-    radius = min(5.5, max(3.2, size * 0.055))
+    radius = min(4.6, max(2.4, size * 0.042))
     step = (radius * 1.9) / size
     circles = []
     pen = 0.0

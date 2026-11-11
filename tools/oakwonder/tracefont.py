@@ -146,6 +146,109 @@ def _rdp(points: list[tuple[float, float]], eps: float) -> list[tuple[float, flo
     return _rdp(points[:idx + 1], eps)[:-1] + _rdp(points[idx:], eps)
 
 
+def _prune_spurs(mask: np.ndarray, min_len: int) -> np.ndarray:
+    """Delete short branches off a junction. Real stroke ends are kept."""
+    img = mask.copy()
+    changed = True
+    while changed:
+        changed = False
+        pts = {(int(y), int(x)) for y, x in zip(*np.where(img))}
+
+        def nbrs(p):
+            y, x = p
+            return [q for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+                    if not (dy == dx == 0) and (q := (y + dy, x + dx)) in pts]
+
+        for ep in [p for p in pts if len(nbrs(p)) <= 1]:
+            path = [ep]
+            prev, cur = None, ep
+            while True:
+                ns = [q for q in nbrs(cur) if q != prev]
+                if len(ns) != 1:
+                    break
+                prev, cur = cur, ns[0]
+                path.append(cur)
+                if len(path) > min_len:
+                    break
+            if len(path) <= min_len and len(nbrs(cur)) >= 3:
+                for p in path[:-1]:
+                    img[p] = False
+                changed = True
+                break
+    return img
+
+
+def _blur_chain(chain: list[tuple[int, int]], radius: int = 12) -> list[tuple[float, float]]:
+    n = len(chain)
+    if n < 3:
+        return [(float(y), float(x)) for y, x in chain]
+    closed = chain[0] == chain[-1]
+    m = n - 1 if closed else n
+    out = []
+    for i in range(m):
+        sy = sx = 0.0
+        for k in range(-radius, radius + 1):
+            j = (i + k) % m if closed else min(m - 1, max(0, i + k))
+            sy += chain[j][0]
+            sx += chain[j][1]
+        out.append((sy / (2 * radius + 1), sx / (2 * radius + 1)))
+    if closed and out:
+        out.append(out[0])
+    return out
+
+
+def _smooth(points: list[tuple[float, float]], passes: int = 3) -> list[tuple[float, float]]:
+    """Chaikin corner-cut so a pixel skeleton becomes a curve a child can follow."""
+    if len(points) < 3:
+        return points
+    closed = abs(points[0][0] - points[-1][0]) < 1e-6 and abs(points[0][1] - points[-1][1]) < 1e-6
+    pts = points
+    for _ in range(passes):
+        seq = pts[:-1] if closed else pts
+        nxt = seq[1:] + (seq[:1] if closed else [])
+        out = [] if closed else [seq[0]]
+        for a, b in zip(seq, nxt):
+            out.append((0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]))
+            out.append((0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]))
+        if not closed:
+            out.append(seq[-1])
+        else:
+            out.append(out[0])
+        pts = out
+    return pts
+
+
+def _dots(d: str, step: float) -> list[tuple[float, float]]:
+    """Evenly spaced points along an M/L path, in em."""
+    nums = d.replace("M", " ").replace("L", " ").split()
+    pts = [(float(nums[i]), float(nums[i + 1])) for i in range(0, len(nums), 2)]
+    if len(pts) == 1:
+        return pts
+    closed = abs(pts[0][0] - pts[-1][0]) < 1e-4 and abs(pts[0][1] - pts[-1][1]) < 1e-4
+    if closed:
+        pts = pts[:-1]
+    length = 0.0
+    for a, b in zip(pts, pts[1:] + (pts[:1] if closed else [])):
+        length += ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+    if length < step * 0.8:
+        return [pts[len(pts) // 2]]
+    out = []
+    acc = 0.0
+    target = step * 0.5
+    segs = list(zip(pts, pts[1:] + (pts[:1] if closed else [])))
+    for a, b in segs:
+        seg = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+        while acc + seg >= target and seg > 1e-9:
+            t = (target - acc) / seg
+            out.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+            a = out[-1]
+            seg = ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+            acc = 0.0
+            target = step
+        acc += seg
+    return out or [pts[0]]
+
+
 def _path(points: list[tuple[float, float]]) -> str:
     x0, y0 = points[0]
     d = f"M{x0:.3f} {y0:.3f}"
@@ -170,36 +273,43 @@ def _glyph(ch: str) -> tuple[float, tuple[str, ...]]:
     for comp in _components(ink):
         ys, xs = np.where(comp)
         tall = int(ys.max() - ys.min())
-        sk = _thin(comp)
+        sk = _prune_spurs(_thin(comp), 16)
         sy, sx = np.where(sk)
         if len(sx) < 8 or tall < _RENDER * 0.22:
             cy, cx = np.argwhere(comp).mean(axis=0)
-            r = 0.04
+            r = 0.035
             paths.append(_path([((cx - origin_x) / _RENDER - r, (cy - origin_y) / _RENDER),
                                 ((cx - origin_x) / _RENDER + r, (cy - origin_y) / _RENDER)]))
             continue
         for chain in _chains(sk):
-            if len(chain) < _SPUR and len(sx) > 24:
+            if len(chain) < 12 and len(sx) > 24:
                 continue
-            pts = [((x - origin_x) / _RENDER, (y - origin_y) / _RENDER) for y, x in chain]
-            paths.append(_path(_rdp(pts, 1.6 / _RENDER)))
+            blurred = _blur_chain(chain)
+            pts = [((x - origin_x) / _RENDER, (y - origin_y) / _RENDER) for y, x in blurred]
+            paths.append(_path(_smooth(_rdp(pts, 0.9 / _RENDER), 5)))
     return advance, tuple(p for p in paths if p)
 
 
-def trace_svg(text: str, x: float, y: float, size: float, anchor: str = "middle", col: str = "#666") -> str:
-    """Dashed centerline of `text`, sitting on the same baseline as an SVG <text> at (x, y)."""
+def trace_svg(text: str, x: float, y: float, size: float, anchor: str = "middle", col: str = "#333") -> str:
+    """Even round dots along the centerline, on the same baseline as an SVG <text> at (x, y)."""
     glyphs = [_glyph(ch) for ch in text]
     width = sum(adv for adv, _ in glyphs) * size
     ox = x - (width if anchor == "end" else width / 2 if anchor == "middle" else 0)
-    parts = []
+    radius = min(4.6, max(2.4, size * 0.042))
+    step = (radius * 1.9) / size
+    circles = []
     pen = 0.0
+    seen: list[tuple[float, float]] = []
+    min_d = radius * 0.85
     for adv, paths in glyphs:
         for d in paths:
-            parts.append(f"<path d='{d}' transform='translate({ox + pen * size:.1f} {y}) scale({size})'/>")
+            for px, py in _dots(d, step):
+                cx, cy = ox + (pen + px) * size, y + py * size
+                if any((cx - a) ** 2 + (cy - b) ** 2 < min_d * min_d for a, b in seen):
+                    continue
+                seen.append((cx, cy))
+                circles.append(f"<circle cx='{cx:.1f}' cy='{cy:.1f}' r='{radius:.1f}'/>")
         pen += adv
-    if not parts:
+    if not circles:
         return ""
-    sw = 2.4 / size
-    dash = f"{0.055:.3f} {0.038:.3f}"
-    return (f"<g fill='none' stroke='{col}' stroke-width='{sw:.4f}' stroke-linecap='round' "
-            f"stroke-linejoin='round' stroke-dasharray='{dash}'>{''.join(parts)}</g>")
+    return f"<g fill='{col}'>{''.join(circles)}</g>"

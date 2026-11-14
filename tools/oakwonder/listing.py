@@ -190,6 +190,27 @@ def compile_listing(target_dir: Path) -> dict:
     grades = _map_grades(grades_raw, slug, title)
 
     desc = (parsed.get("description") or existing.get("description") or "").strip()
+    # A description that names activities this packet does not contain is worse than no
+    # description: it ships a listing that misrepresents the product. listing.md is easy to
+    # leave behind after content.json is revised, and nothing downstream re-reads the packet,
+    # so gate on the activity titles actually present rather than trusting the prose.
+    if desc:
+        real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
+        real = [t for t in real if t]
+        if real:
+            named = [ln.strip() for ln in desc.splitlines()
+                     if re.match(r"^\s*\d+[.)]\s", ln) and "—" in ln]
+            stale = []
+            for ln in named:
+                claim = ln.split("—")[0]
+                claim = re.sub(r"^\s*\d+[.)]\s*", "", claim).strip().lower()
+                if claim and not any(claim in r or r in claim for r in real):
+                    stale.append(claim)
+            if stale:
+                n_bad = len(stale)
+                print(f"listing.md describes {n_bad} activity(ies) this packet does not contain "
+                      f"({', '.join(stale[:3])}); rebuilding the description from content.json")
+                desc = ""
     if not desc or len(desc) < 200:
         act_lines = "\n".join(f"- {a.get('title')} ({a.get('skill', 'practice')})" for a in (content.get("activities") or []))
         desc = (

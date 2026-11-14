@@ -212,8 +212,25 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
 
 def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     md_path = b / "listing.md"
+    # An existing listing.md is reused so a hand-written one survives a rebuild - but that
+    # also means a stale one survives editing content.json, and the product then ships a
+    # listing describing activities it does not contain (found live: 8 of 12 titles wrong).
+    # Regenerate when the file's activity bullets disagree with the packet.
     if md_path.is_file() and md_path.stat().st_size > 200:
-        return md_path
+        try:
+            old = md_path.read_text(encoding="utf-8")
+            real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
+            named = [ln for ln in old.splitlines() if ln.lstrip().startswith(("- **", "* **")) or re.match(r"^\s*-\s", ln)]
+            stale = [ln for ln in named
+                     if "—" in ln and not any(
+                         t and (t in ln.lower() or ln.lower().split("—")[0].strip(" -*)").replace("**", "") in t)
+                         for t in real)]
+            if real and stale:
+                print(f"listing.md is stale ({len(stale)} activity bullet(s) not in this packet) - regenerating")
+            else:
+                return md_path
+        except Exception:
+            return md_path
     title = (content.get("title") or meta.get("slug", "").replace("-", " ").title()).strip()
     if "no prep" not in title.lower() and len(title) <= 68:
         title = f"{title} No Prep"
@@ -268,7 +285,7 @@ def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
         f"**Why Teachers Love It:**\n"
         f"- 100% No Prep — just print and go\n"
         f"- Black & white ink-saving pages\n"
-        f"- Real page-by-page answer keys for quick grading or student self-checking\n"
+        f"- Real page-by-page answer keys for quick grading or independent checking\n"
         f"- Great for morning work, centers, early finishers, sub tubs, and homework\n\n"
         f"**Terms of Use:**\n"
         f"Single classroom / family license. © {CM.STUDIO}.\n\n"

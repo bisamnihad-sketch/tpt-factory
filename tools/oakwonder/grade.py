@@ -98,11 +98,29 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
             if t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search") or t == "trace_sentences":
                 out.append(f"PreK activity p{i} '{title}' requires sentence reading/writing ({t}); "
                            f"PreK allows letters, single words, and picture tasks only.")
+            # A copied skill/why string is a claim the content must actually satisfy. p7 of a
+            # shipped PreK packet said "tracing three-letter theme words" and shipped 'corn'
+            # and 'leaf', and every reviewer that skipped the detail passed it.
+            claim = f"{a.get('skill') or ''} {a.get('why_this_level') or ''}".lower()
+            if t == "trace_words" and "three-letter" in claim:
+                bad = [w.get("word") for w in (p.get("words") or [])
+                       if isinstance(w, dict) and len(str(w.get("word") or "")) != 3]
+                if bad:
+                    out.append(f"PreK activity p{i} '{title}' says it traces three-letter words but ships "
+                               f"{bad}; use three-letter words or change the stated skill.")
             for lk in ("items", "numbers"):
                 for n in (p.get(lk) or []):
                     c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
                     if isinstance(c, (int, float)) and c > 10:
                         out.append(f"PreK activity p{i} '{title}' uses number/count {c} > 10 (PreK max is 10, ideally 5).")
+                    # The answer choices are what the child sees. A "count to 5" page offering
+                    # 6 teaches that 6 is a plausible answer to a five-object set; three shipped
+                    # PreK pages did exactly this.
+                    if isinstance(n, dict):
+                        for ch in (n.get("choices") or []):
+                            if isinstance(ch, (int, float)) and ch > 10:
+                                out.append(f"PreK activity p{i} '{title}' offers choice {ch} > 10 "
+                                           f"(PreK max is 10, ideally 5).")
         elif key == "k":
             if t == "trace_sentences" and p.get("copy") is True:
                 out.append(f"Kindergarten activity p{i} '{title}' has trace_sentences copy=True "

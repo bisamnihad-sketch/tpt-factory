@@ -31,6 +31,23 @@ def _normalise(text: str, out_dir: str) -> str:
     return text
 
 
+def _mask_draft_cover(html: str) -> str:
+    """Replace page 1 (the draft placeholder) with a fixed marker before comparing.
+
+    Page 1 in a draft render is a throwaway: marketing draws the real cover and the step
+    7.6 swap_page1 splice replaces it wholesale, so its markup is free to change whenever
+    the stub is improved (it was re-wrapped to stop a long title running off the page).
+    Comparing its bytes against a golden made every one of those improvements look like a
+    regression in pages 2..N, which are the pages that actually ship. Page 1 has its own
+    coverage in test_build_regressions.CoverPlaceholderAndSplice.
+    """
+    head, _, rest = html.partition("<body>")
+    pages = rest.split("<svg ")
+    if len(pages) < 2:
+        return html
+    return head + "<body><svg [draft page 1]/>" + "".join("<svg " + p for p in pages[2:])
+
+
 def _read(path):
     with open(path, encoding="utf-8") as f:
         return f.read()
@@ -55,6 +72,7 @@ class RenderBaseline(unittest.TestCase):
         self.assertEqual(meta["activities"], 3)
 
         html = _normalise(_read(os.path.join(out, "packet.html")), out)
+        html = _mask_draft_cover(html)
         self.assertEqual(html, _golden("packet.html", html), "packet.html drifted from the baseline")
 
         meta_json = _normalise(_read(os.path.join(out, "meta.json")), out)

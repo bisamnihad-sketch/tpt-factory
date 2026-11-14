@@ -150,6 +150,53 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
 
+def check_reps(content: dict, meta: dict | None = None) -> list[str]:
+    """Pages that leave most of the sheet blank because too few items were planned.
+
+    Difficulty is about the SIZE of a number (3-5 objects, numbers to 5); this is about how
+    MANY practice sets sit on the page. The renderers now grow each row to fill the work band
+    (packet.fill_rows), but a page planned with one count box or two pattern rows still cannot
+    fill it - and nothing else notices: the ink check only asks "is this page blank?" and the
+    reviewer only judges difficulty. That is how a PreK packet shipped Count the Pies with 1 of
+    4 sets, using 23% of the band. This refuses any page whose rows cannot cover 90% of it.
+    """
+    from . import packet as PK           # imported here: content_check imports both
+    key = _grade_key((meta if _has_grade(meta) else content) or {})
+    out = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        if t not in REPS:
+            continue
+        nominal, per = REPS[t]
+        n = None
+        for k in ("items", "rows", "words", "numbers", "sentences", "art"):
+            v = p.get(k)
+            if isinstance(v, list) and v:
+                n = len(v); break
+        if n is None:
+            continue
+        need = PK.min_rows(nominal) * per          # derived from the real layout, not guessed
+        if t == "trace_numbers" and key == "prek":
+            n = min(n, 5); need = min(need, 4)     # PreK traces 1-5: four fills two full rows
+        if n < need:
+            out.append(f"p{i + 3} '{title}' plans {n} item(s) but a filled {t} page needs at least "
+                       f"{need}: the rest of the sheet would print blank.")
+    seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
+
+
+# type -> (nominal row height, items per row) exactly as packet.py renders it. The fewest items
+# that fill the page is DERIVED from that geometry (packet.min_rows), never hand-picked, and
+# test_content_fill asserts these values against the live renderers.
+REPS = {"trace_numbers": (148, 2), "count_and_circle": (186, 1), "count_and_write": (252, 2),
+        "pattern_ab": (184, 1), "match_same": (186, 1), "trace_words": (122, 1),
+        "trace_and_copy_words": (184, 1), "category_sort": (252, 2), "sequence_123": (252, 1),
+        "ten_frames": (184, 1), "addition_pictures": (184, 1), "subtraction_crossout": (184, 1),
+        "number_line_jumps": (184, 1), "compare_quantities": (184, 1), "missing_numbers": (184, 1),
+        "number_bonds": (252, 2), "label_picture": (220, 2), "syllable_clap": (252, 2),
+        "letter_sound_write": (252, 2), "trace_sentences": (184, 1), "read_and_match": (176, 1),
+        "fill_in_the_blank": (160, 1)}
+
+
 def build_prompt(content: dict, meta: dict) -> str:
     # The prompt must be told the grade the packet CLAIMS. meta.json carries grade=None,
     # so `meta.get("grade") or "Kindergarten"` silently reviewed a PreK packet against
@@ -167,6 +214,7 @@ def build_prompt(content: dict, meta: dict) -> str:
                            theme=content.get("theme") or "", anchors=ANCHORS[key],
                            activities=json.dumps(acts, indent=1, ensure_ascii=False))
     warn = check_limits(content, meta)
+    warn += check_reps(content, meta)
     if warn:
         prompt += ("\n\nDeterministic checks already flag these grade violations - confirm each of them in your "
                    "verdicts (verdict \"adjust\" for the page it belongs to):\n" + "\n".join(f"- {w}" for w in warn))

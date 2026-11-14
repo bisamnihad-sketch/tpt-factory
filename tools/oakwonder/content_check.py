@@ -55,6 +55,8 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             errors.append(f"activity #{miss['i']} '{miss['title']}' missing {', '.join(miss['missing'])}")
         for lim in GR.check_limits(C):
             errors.append(lim)
+        for rep in GR.check_reps(C, C.get("meta")):
+            errors.append(rep)
 
     for tr in mqa.title_rule(C, [C.get("title", ""), C.get("term", "")]):
         errors.append(tr)

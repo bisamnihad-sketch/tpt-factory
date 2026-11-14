@@ -109,6 +109,9 @@ def run(d: Path) -> int:
         lim = GR.check_limits(C, meta)
         ok(not lim, "every activity stays within the stated grade's limits (grade check_limits)"
            + (": " + " | ".join(lim[:4]) if lim else ""))
+        rp = GR.check_reps(C, meta)
+        ok(not rp, "every activity fills its page (grade check_reps)"
+           + (": " + " | ".join(rp[:4]) if rp else ""))
     for s, msg in R: print(f"[{s}] {msg}")
     print("\nManual checks still required: every answer correct, art matches the words, thumbnails show only real pages,"
           " first thumbnail has title + grade + NO PREP + a cute character, no activity repeated from shared/activity_log.json.")

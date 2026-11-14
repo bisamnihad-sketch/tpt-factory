@@ -113,6 +113,36 @@ def hdr(title, instr):
 def svg(inner, n): return f"<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}' viewBox='0 0 {W} {H}'>{inner}{footer(n)}</svg>"
 
 MIN_PIC = 44          # smallest picture allowed on a counting page (px of 816); smaller fails the build
+WORK_TOP, WORK_BOT = 182, 990      # the activity band, below the directions and above the footer
+MAX_ROW_SCALE = 1.6                # a row may stretch to 1.6x its nominal height, never further
+def fill_rows(n, nominal, gap=12, max_scale=MAX_ROW_SCALE, top=WORK_TOP, bottom=WORK_BOT):
+    """Split the work band into n rows that use ALL of it -> [(y, h), ...].
+
+    The old renderers stepped a fixed pitch (182 + i*200) and left whatever remained as dead
+    white at the bottom, so a one-set page was 25% full and a two-row page 50% - and every one
+    of them passed QA, because the ink threshold only asks "is this page blank?". Here each row
+    grows (up to nominal*max_scale) to take its share of the band and the stack is centred, so a
+    page reads full whenever the plan has enough rows. Whether it HAS enough is a teaching
+    decision: grade.check_reps derives its minimum from rows_fill() below and refuses the page.
+    """
+    n = max(1, int(n)); avail = bottom - top
+    share = (avail - gap * (n - 1)) / n             # each row's exact share of the band
+    h = min(share, nominal * max_scale)             # stretch to fill, capped so a lone row stays sane
+    h = max(h, min(share, nominal * 0.9))           # but never crush below legible
+    stack = n * h + (n - 1) * gap
+    y = top + max(0.0, (avail - stack) / 2)
+    return [(round(y + i * (h + gap), 1), round(h, 1)) for i in range(n)]
+def rows_fill(n, nominal, gap=12, max_scale=MAX_ROW_SCALE):
+    """Fraction of the work band that fill_rows(n, ...) actually covers (1.0 = full page)."""
+    rows = fill_rows(n, nominal, gap, max_scale)
+    if not rows: return 0.0
+    return round((rows[-1][0] + rows[-1][1] - rows[0][0]) / (WORK_BOT - WORK_TOP), 3)
+def min_rows(nominal, target=0.92, limit=8):
+    """Fewest rows of this type that fill `target` of the band - the page's real minimum."""
+    for n in range(1, limit + 1):
+        if rows_fill(n, nominal) >= target:
+            return n
+    return limit
 def fit_grid(n, w, h, gap=8, cap=120):
     """Biggest square size for n pictures in a w x h area -> (size, cols, rows)."""
     best = (0, 1, n)
@@ -133,15 +163,23 @@ def pic_grid(art, x, y, w, h, n, name, gap=8, cap=120):
 # ---------------------------------------------------------------- activity types
 # Each returns fn(key: bool) -> (base_svg, answer_overlay_svg). Content area: y 182..990.
 def act_trace_numbers(art, p):
-    nums = p.get("numbers", list(range(1, 11)))
+    nums = p.get("numbers", list(range(1, 11)))[:10]
     def fn(k):
         b = o = ""
-        for i, v in enumerate(nums[:10]):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 160
-            b += box(x, y, 336, 148); top = min(v, 5); bot = max(0, v - top)
-            for j in range(top): b += dot(x + 30 + j * 28, y + (52 if bot else 74), 10)
-            for j in range(min(bot, 5)): b += dot(x + 30 + j * 28, y + 96, 10)
-            b += TR(x + 250, y + 118, str(v), 112); o += AT(x + 250, y + 118, str(v), 112)
+        cols = 2 if len(nums) > 1 else 1
+        rows = fill_rows(-(-len(nums) // cols), 148)
+        for i, v in enumerate(nums):
+            r, c = divmod(i, cols)
+            y, h = rows[r]
+            # a lone last numeral takes the whole row: a half-empty bottom row reads as blank page,
+            # which is exactly the defect this layout exists to avoid (5 numerals in 2 columns)
+            lone = (cols == 2 and i == len(nums) - 1 and len(nums) % 2 == 1)
+            x = 60 if lone else 60 + c * 360; w = 696 if lone else 336
+            b += box(x, y, w, h); top = min(v, 5); bot = max(0, v - top)
+            for j in range(top): b += dot(x + 30 + j * 28, y + (h * 0.36 if bot else h * 0.5), 10)
+            for j in range(min(bot, 5)): b += dot(x + 30 + j * 28, y + h * 0.65, 10)
+            tx = x + (610 if lone else 250)
+            b += TR(tx, y + h * 0.8, str(v), int(min(112, h * 0.76))); o += AT(tx, y + h * 0.8, str(v), int(min(112, h * 0.76)))
         return b, o
     return fn
 
@@ -149,12 +187,13 @@ def act_count_and_circle(art, p):
     items = p["items"][:4]                   # [{art, count, choices:[a,b,c]}]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 186)
         for i, it in enumerate(items):
-            y = 182 + i * 200; b += box(60, y, 696, 186); n = it["count"]
-            b += pic_grid(art, 76, y + 10, 440, 166, n, it["art"], gap=8, cap=130)
+            y, h = rows[i]; b += box(60, y, 696, h); n = it["count"]
+            b += pic_grid(art, 76, y + 8, 440, h - 16, n, it["art"], gap=8, cap=int(h * 0.8))
             for c_i, c in enumerate(it["choices"]):
-                cx = 560 + c_i * 64; b += T(cx, y + 112, str(c), 44, bold=True)
-                if c == n: o += AO(cx, y + 96, 30)
+                cx = 560 + c_i * 64; b += T(cx, y + h * 0.6, str(c), int(min(52, h * 0.28)), bold=True)
+                if c == n: o += AO(cx, y + h * 0.6 - 16, 30)
         return b, o
     return fn
 
@@ -162,11 +201,13 @@ def act_count_and_write(art, p):
     items = p["items"][:6]                   # [{art, count}]
     def fn(k):
         b = o = ""
+        rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 268; n = it["count"]
-            b += box(x, y, 336, 252)
-            b += pic_grid(art, x + 12, y + 10, 312, 144, n, it["art"], gap=6, cap=110)
-            b += box(x + 118, y + 160, 100, 80, 10, 3); o += A(x + 168, y + 228, str(n), 74)
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]; n = it["count"]
+            b += box(x, y, 336, h)
+            b += pic_grid(art, x + 12, y + 10, 312, h * 0.57, n, it["art"], gap=6, cap=110)
+            bh = min(80, h * 0.32)
+            b += box(x + 118, y + h * 0.63, 100, bh, 10, 3); o += A(x + 168, y + h * 0.63 + bh * 0.85, str(n), int(min(74, bh * 0.9)))
         return b, o
     return fn
 
@@ -174,11 +215,12 @@ def act_match_same(art, p):
     L = p["art"][:4]; R = p.get("order") or [2, 3, 0, 1][:len(L)]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(L), 186)
         for i, a in enumerate(L):
-            y = 182 + i * 200; b += box(90, y, 200, 186) + art.img(105, y + 8, 170, 170, a) + dot(316, y + 93)
+            y, h = rows[i]; b += box(90, y, 200, h) + art.img(105, y + 8, 170, h - 16, a) + dot(316, y + h / 2)
         for i, j in enumerate(R):
-            y = 182 + i * 200; b += dot(500, y + 93) + box(526, y, 200, 186) + art.img(541, y + 8, 170, 170, L[j])
-        for i in range(len(L)): o += AL(316, 275 + i * 200, 500, 275 + R.index(i) * 200)
+            y, h = rows[i]; b += dot(500, y + h / 2) + box(526, y, 200, h) + art.img(541, y + 8, 170, h - 16, L[j])
+        for i in range(len(L)): o += AL(316, rows[i][0] + rows[i][1] / 2, 500, rows[R.index(i)][0] + rows[R.index(i)][1] / 2)
         return b, o
     return fn
 
@@ -249,14 +291,18 @@ def act_color_by_code(art, p, workdir: Path):
     return fn
 
 def act_sequence_123(art, p):
-    rows = p["rows"][:3]                     # [[[art, n], [art, n], [art, n]], ...]
+    rows_p = p["rows"][:3]                     # [[[art, n], [art, n], [art, n]], ...]
     def fn(k):
         b = o = ""
-        for i, row in enumerate(rows):
-            y = 182 + i * 268; b += box(60, y, 696, 252)
+        rows = fill_rows(len(rows_p), 252)
+        for i, row in enumerate(rows_p):
+            y, h = rows[i]; b += box(60, y, 696, h)
             for j, (a, n) in enumerate(row):
-                x = 90 + j * 222; b += box(x, y + 14, 190, 156, 12, 2) + art.img(x + 25, y + 17, 140, 150, a) + box(x + 60, y + 178, 70, 64, 10, 3)
-                o += A(x + 95, y + 234, str(n), 74)
+                x = 90 + j * 222; ih = h * 0.62
+                b += box(x, y + 14, 190, ih, 12, 2) + art.img(x + 25, y + 17, 140, ih - 6, a)
+                bh = h * 0.25
+                b += box(x + 60, y + h - bh - 18, 70, bh, 10, 3)
+                o += A(x + 95, y + h - 18 - bh * 0.18, str(n), int(min(74, bh * 0.9)))
         return b, o
     return fn
 
@@ -264,10 +310,12 @@ def act_trace_words(art, p):
     words = p["words"][:6]                   # [{word, art?}]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(words), 122)
         for i, w in enumerate(words):
-            y = 182 + i * 134; b += box(60, y, 696, 122)
-            if w.get("art"): b += art.img(72, y + 8, 106, 106, w["art"])
-            b += ln(200, y + 96, 530, 1.5) + TR(465, y + 90, w["word"], 72); o += AT(465, y + 90, w["word"], 72)
+            y, h = rows[i]; b += box(60, y, 696, h)
+            isz = min(106, h * 0.82)
+            if w.get("art"): b += art.img(72, y + (h - isz) / 2, isz, isz, w["art"])
+            b += ln(200, y + h * 0.79, 530, 1) + TR(465, y + h * 0.74, w["word"], int(min(72, h * 0.6))); o += AT(465, y + h * 0.74, w["word"], int(min(72, h * 0.6)))
         return b, o
     return fn
 
@@ -277,12 +325,15 @@ def act_trace_and_copy_words(art, p):
     words = p["words"][:4]                   # [{word, art?}] - trace the word, then copy it on your own
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(words), 184)
         for i, w in enumerate(words):
-            y = 182 + i * 200; b += box(60, y, 696, 184)
-            if w.get("art"): b += art.img(76, y + 20, 140, 140, w["art"])
-            b += ln(236, y + 82, 490, 1.5) + TR(350, y + 76, w["word"], 56) + _MID(236, y + 50, 726)   # trace line
-            b += ln(236, y + 154, 490, 1.5) + _MID(236, y + 122, 726)                                  # copy line
-            o += AT(350, y + 76, w["word"], 56) + A(350, y + 148, w["word"], 54)
+            y, h = rows[i]; b += box(60, y, 696, h)
+            isz = min(140, h * 0.76)
+            if w.get("art"): b += art.img(76, y + (h - isz) / 2, isz, isz, w["art"])
+            tr_y, cp_y = y + h * 0.42, y + h * 0.82
+            b += ln(236, tr_y + 6, 490, 2) + TR(350, tr_y, w["word"], int(min(56, h * 0.3))) + _MID(236, tr_y - 26, 726)
+            b += ln(236, cp_y + 6, 490, 2) + _MID(236, cp_y - 26, 726)
+            o += AT(350, tr_y, w["word"], int(min(56, h * 0.3))) + A(350, cp_y - 6, w["word"], int(min(54, h * 0.29)))
         return b, o
     return fn
 
@@ -291,16 +342,21 @@ def act_trace_sentences(art, p):
     copy = bool(p.get("copy", False))            # True: trace AND copy on two lines (1st grade); False: one big trace row (K)
     def fn(k):
         b = o = ""
+        slots = fill_rows(len(items), 184)
         for i, it in enumerate(items):
-            y = 182 + i * 200; b += box(60, y, 696, 184)
-            if it.get("art"): b += art.img(76, y + (40 if copy else 30), 120 if copy else 130, 120 if copy else 130, it["art"])
+            y, h = slots[i]; b += box(60, y, 696, h)
+            isz = min(120 if copy else 130, h * 0.65)
+            if it.get("art"): b += art.img(76, y + (h - isz) / 2, isz, isz, it["art"])
+            fs = int(min(36, h * 0.2))
             if copy:
-                b += TR(430, y + 76, it["sentence"], 36) + ln(230, y + 82, 500, 1.5) + _MID(230, y + 50, 730)
-                b += ln(230, y + 154, 500, 1.5) + _MID(230, y + 122, 730)
-                o += AT(430, y + 76, it["sentence"], 36)
+                t1, t2 = y + h * 0.42, y + h * 0.82
+                b += TR(430, t1, it["sentence"], fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
+                b += ln(230, t2 + 6, 500, 2) + _MID(230, t2 - 26, 730)
+                o += AT(430, t1, it["sentence"], fs)
             else:
-                b += TR(460, y + 118, it["sentence"], 36) + ln(230, y + 124, 500, 1.5) + _MID(230, y + 92, 730)
-                o += AT(460, y + 118, it["sentence"], 36)
+                t1 = y + h * 0.65
+                b += TR(460, t1, it["sentence"], fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
+                o += AT(460, t1, it["sentence"], fs)
         return b, o
     return fn
 
@@ -310,11 +366,14 @@ def act_label_picture(art, p):
         b = box(60, 182, 696, 68) + T(74, 222, "Word Bank", 22, "start", True)
         b += T(448, 222, "   \u2022   ".join(it["word"] for it in items), 24)   # words in the given order
         o = ""
+        rows = fill_rows(-(-len(items) // 2), 220, top=266)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 266 + (i // 2) * 236
-            b += box(x, y, 336, 220) + art.img(x + 98, y + 10, 136, 126, it["art"])
-            b += ln(x + 36, y + 194, 264, 2) + _MID(x + 36, y + 164, x + 300)
-            o += A(x + 168, y + 188, it["word"], 48)
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]
+            b += box(x, y, 336, h); isz = min(126, h * 0.55)
+            b += art.img(x + 168 - isz / 2, y + 10, isz, isz, it["art"])
+            ly = y + h - 26
+            b += ln(x + 36, ly, 264, 2) + _MID(x + 36, ly - 30, x + 300)
+            o += A(x + 168, ly - 6, it["word"], int(min(48, h * 0.22)))
         return b, o
     return fn
 
@@ -407,14 +466,15 @@ def act_read_and_match(art, p):
         order = [(i + 1) % n for i in range(n)] if n > 1 else list(range(n))
     def fn(k):
         b = o = ""
+        slots = fill_rows(n, 176)
         for i, it in enumerate(items):
-            y = 182 + i * 200
-            b += box(60, y, 420, 176) + T(80, y + 98, it["sentence"], 24, "start", True) + dot(502, y + 88)
+            y, h = slots[i]
+            b += box(60, y, 420, h) + T(80, y + h * 0.55, it["sentence"], int(min(24, h * 0.14)), "start", True) + dot(502, y + h / 2)
         for i, j in enumerate(order):
-            y = 182 + i * 200
-            b += dot(574, y + 88) + box(596, y, 160, 176) + art.img(608, y + 16, 136, 144, items[j]["art"])
-        for i in range(len(items)):
-            o += AL(502, 270 + i * 200, 574, 270 + order.index(i) * 200)
+            y, h = slots[i]
+            b += dot(574, y + h / 2) + box(596, y, 160, h) + art.img(608, y + 8, 136, h - 16, items[j]["art"])
+        for i in range(n):
+            o += AL(502, slots[i][0] + slots[i][1] / 2, 574, slots[order.index(i)][0] + slots[order.index(i)][1] / 2)
         return b, o
     return fn
 
@@ -426,18 +486,21 @@ def act_fill_in_the_blank(art, p):
         b = box(60, 182, 696, 68) + T(80, 224, "Word Bank", 22, "start", True)
         b += T(448, 224, "   \u2022   ".join(str(w) for w in bank), 24, bold=True)
         o = ""
+        slots = fill_rows(len(items), 160, top=268)
         for i, it in enumerate(items):
-            y = 268 + i * 176; b += box(60, y, 696, 160)
-            if it.get("art"): b += art.img(76, y + 16, 128, 128, it["art"])
+            y, h = slots[i]; b += box(60, y, 696, h)
+            isz = min(128, h * 0.8)
+            if it.get("art"): b += art.img(76, y + (h - isz) / 2, isz, isz, it["art"])
             tx = 224 if it.get("art") else 84
             bef = (it.get("before") or "").strip()
             aft = (it.get("after") or "").strip()
             bw = len(bef) * 14 if bef else 0
-            b += T(tx, y + 96, bef, 26, "start")
+            ty = y + h * 0.6; fs = int(min(26, h * 0.17))
+            b += T(tx, ty, bef, fs, "start")
             lx = tx + (bw + 16 if bef else 0)
-            b += ln(lx, y + 100, 160, 2.5) + _MID(lx, y + 72, lx + 160)
-            if aft: b += T(lx + 174, y + 96, aft, 26, "start")
-            o += A(lx + 80, y + 92, it["answer"], 44)
+            b += ln(lx, ty + 4, 160, 2) + _MID(lx, ty - 24, lx + 160)
+            if aft: b += T(lx + 174, ty, aft, fs, "start")
+            o += A(lx + 80, ty - 4, it["answer"], int(min(44, h * 0.28)))
         return b, o
     return fn
 
@@ -448,25 +511,28 @@ def act_letter_sound_write(art, p):
     items = p["items"][:6]
     def fn(k):
         b = o = ""
+        rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 268
-            b += box(x, y, 336, 252) + art.img(x + 98, y + 12, 140, 128, it["art"])
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]
+            b += box(x, y, 336, h); isz = min(140, h * 0.5)
+            b += art.img(x + 168 - isz / 2, y + h * 0.05, isz, isz * 0.92, it["art"])
             ans = str(it.get("answer") or ""); word = it.get("word")
+            ly, bh = y + h - 30, min(80, h * 0.3)
             if word and p.get("word_frame", True):
                 pos = it.get("pos") or p.get("pos") or "first"
-                w = str(word)
+                w = str(word); fs = int(min(40, h * 0.16))
                 if pos == "last":                            # the word printed, a blank line for the last letter
                     pre = w[:-1]
-                    if pre: b += T(x + 86, y + 216, pre, 40, "start", True)
-                    bx = x + 86 + len(pre) * 24
-                    b += ln(bx, y + 220, 56, 2.5) + _MID(bx, y + 190, bx + 56)
-                    o += A(bx + 28, y + 214, ans, 48)
+                    if pre: b += T(x + 86, ly - 6, pre, fs, "start", True)
+                    bx = x + 86 + len(pre) * (fs * 0.6)
+                    b += ln(bx, ly, 56, 2) + _MID(bx, ly - 30, bx + 56)
+                    o += A(bx + 28, ly - 6, ans, int(min(48, h * 0.2)))
                 else:                                        # blank line first, rest of the word printed after
-                    b += ln(x + 86, y + 220, 56, 2.5) + _MID(x + 86, y + 190, x + 142)
-                    b += T(x + 154, y + 216, w[1:], 40, "start", True)
-                    o += A(x + 114, y + 214, ans, 48)
+                    b += ln(x + 86, ly, 56, 2) + _MID(x + 86, ly - 30, x + 142)
+                    b += T(x + 154, ly - 6, w[1:], fs, "start", True)
+                    o += A(x + 114, ly - 6, ans, int(min(48, h * 0.2)))
             else:
-                b += box(x + 118, y + 156, 100, 80, 10, 3); o += A(x + 168, y + 220, ans, 64)
+                b += box(x + 118, y + h - bh - 24, 100, bh, 10, 3); o += A(x + 168, y + h - 24 - bh * 0.18, ans, int(min(64, bh * 0.9)))
         return b, o
     return fn
 
@@ -476,14 +542,17 @@ def act_syllable_clap(art, p):
     items = p["items"][:6]
     def fn(k):
         b = o = ""
+        rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 268
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]
             syl = it.get("syllables", it.get("count", it.get("claps")))
-            b += box(x, y, 336, 252)
-            b += art.img(x + 20, y + 20, 150, 150, it["art"])
-            b += T(x + 95, y + 214, it["word"], 28, bold=True)
-            b += box(x + 206, y + 86, 96, 96, 12, 3)
-            o += A(x + 254, y + 160, str(syl), 68)
+            b += box(x, y, 336, h)
+            isz = min(150, h * 0.58)
+            b += art.img(x + 20, y + h * 0.08, isz, isz, it["art"])
+            b += T(x + 95, y + h - 38, it["word"], int(min(28, h * 0.12)), bold=True)
+            bs = min(96, h * 0.38)
+            b += box(x + 206, y + h * 0.34, bs, bs, 12, 3)
+            o += A(x + 206 + bs / 2, y + h * 0.34 + bs * 0.82, str(syl), int(min(68, bs * 0.72)))
         return b, o
     return fn
 
@@ -502,23 +571,25 @@ def act_ten_frames(art, p):
         return s
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
             cnt = int(it["count"] if isinstance(it, dict) else it)
             art_name = it.get("art") if isinstance(it, dict) else p.get("art")
-            y = 182 + i * 200
-            b += box(60, y, 696, 184)
+            y, h = rows[i]
+            b += box(60, y, 696, h)
             if art_name:
-                b += art.img(76, y + 32, 116, 116, art_name)
+                isz = min(116, h * 0.63); b += art.img(76, y + (h - isz) / 2, isz, isz, art_name)
                 fx = 212
             else:
                 fx = 92
             if cnt <= 10:
-                b += _draw_frame(fx, y + 48, cnt, 48, 44)
+                b += _draw_frame(fx, y + h * 0.26, cnt, 48, 44)
             else:
-                b += _draw_frame(fx, y + 14, 10, 42, 36)
-                b += _draw_frame(fx, y + 98, cnt - 10, 42, 36)
-            b += box(610, y + 46, 110, 92, 12, 3)
-            o += A(665, y + 114, str(cnt), 68)
+                b += _draw_frame(fx, y + h * 0.08, 10, 42, 36)
+                b += _draw_frame(fx, y + h * 0.53, cnt - 10, 42, 36)
+            bh = min(92, h * 0.5)
+            b += box(610, y + (h - bh) / 2, 110, bh, 12, 3)
+            o += A(665, y + (h - bh) / 2 + bh * 0.8, str(cnt), int(min(68, bh * 0.75)))
         return b, o
     return fn
 
@@ -528,20 +599,24 @@ def act_addition_pictures(art, p):
     items = (p.get("items") or [])[:4]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
-            y = 182 + i * 200
+            y, h = rows[i]
             a_cnt = int(it.get("a", 1)); b_cnt = int(it.get("b", 1))
             ans = int(it.get("answer", a_cnt + b_cnt))
             art_a = it.get("art") or it.get("left_art")
             art_b = it.get("art_b") or it.get("right_art") or art_a
-            b += box(60, y, 696, 184)
-            b += pic_grid(art, 74, y + 14, 196, 124, a_cnt, art_a, gap=6, cap=84)
-            b += T(292, y + 92, "+", 44, bold=True)
-            b += pic_grid(art, 314, y + 14, 196, 124, b_cnt, art_b, gap=6, cap=84)
-            b += T(536, y + 92, "=", 44, bold=True)
-            b += T(172, y + 168, str(a_cnt), 26, bold=True) + T(292, y + 168, "+", 26, bold=True) + T(412, y + 168, str(b_cnt), 26, bold=True) + T(536, y + 168, "=", 26, bold=True)
-            b += box(576, y + 42, 146, 100, 12, 3)
-            o += A(649, y + 114, str(ans), 68)
+            b += box(60, y, 696, h)
+            gh = h * 0.67
+            b += pic_grid(art, 74, y + 14, 196, gh, a_cnt, art_a, gap=6, cap=84)
+            b += T(292, y + h * 0.5, "+", int(min(44, h * 0.24)), bold=True)
+            b += pic_grid(art, 314, y + 14, 196, gh, b_cnt, art_b, gap=6, cap=84)
+            b += T(536, y + h * 0.5, "=", int(min(44, h * 0.24)), bold=True)
+            fs = int(min(26, h * 0.14))
+            b += T(172, y + h * 0.91, str(a_cnt), fs, bold=True) + T(292, y + h * 0.91, "+", fs, bold=True) + T(412, y + h * 0.91, str(b_cnt), fs, bold=True) + T(536, y + h * 0.91, "=", fs, bold=True)
+            bh = min(100, h * 0.54)
+            b += box(576, y + (h - bh) / 2, 146, bh, 12, 3)
+            o += A(649, y + (h - bh) / 2 + bh * 0.78, str(ans), int(min(68, bh * 0.72)))
         return b, o
     return fn
 
@@ -551,28 +626,31 @@ def act_subtraction_crossout(art, p):
     items = (p.get("items") or [])[:4]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
-            y = 182 + i * 200
+            y, h = rows[i]
             tot = int(it.get("total", it.get("a", 5)))
             sub = int(it.get("take_away", it.get("b", 2)))
             ans = int(it.get("answer", tot - sub))
             art_name = it.get("art")
-            b += box(60, y, 696, 184)
-            s, cols, rows = fit_grid(tot, 380, 122, gap=8, cap=86)
-            gw, gh = cols * s + (cols - 1) * 8, rows * s + (rows - 1) * 8
-            ox, oy = 80 + (380 - gw) / 2, y + 14 + (122 - gh) / 2
+            b += box(60, y, 696, h)
+            gh = h * 0.66
+            s, cols, rowsn = fit_grid(tot, 380, gh, gap=8, cap=86)
+            gw, ghn = cols * s + (cols - 1) * 8, rowsn * s + (rowsn - 1) * 8
+            ox, oy = 80 + (380 - gw) / 2, y + 14 + (gh - ghn) / 2
             for j in range(tot):
                 r, c = divmod(j, cols)
-                rn = tot - r * cols if r == rows - 1 else cols
-                lx = ox + (gw - (rn * s + (rn - 1) * 8)) / 2 if r == rows - 1 else ox
+                rn = tot - r * cols if r == rowsn - 1 else cols
+                lx = ox + (gw - (rn * s + (rn - 1) * 8)) / 2 if r == rowsn - 1 else ox
                 px, py = lx + c * (s + 8), oy + r * (s + 8)
                 b += art.img(px, py, s, s, art_name)
                 if j >= tot - sub:
                     o += AL(px + 8, py + 8, px + s - 8, py + s - 8, sw=4) + AL(px + s - 8, py + 8, px + 8, py + s - 8, sw=4)
-            b += T(270, y + 166, f"{tot} - {sub} =", 30, bold=True)
-            b += T(516, y + 96, "=", 44, bold=True)
-            b += box(566, y + 42, 156, 100, 12, 3)
-            o += A(644, y + 114, str(ans), 68)
+            b += T(270, y + h * 0.9, f"{tot} - {sub} =", int(min(30, h * 0.16)), bold=True)
+            b += T(516, y + h * 0.5, "=", int(min(44, h * 0.24)), bold=True)
+            bh = min(100, h * 0.54)
+            b += box(566, y + (h - bh) / 2, 156, bh, 12, 3)
+            o += A(644, y + (h - bh) / 2 + bh * 0.78, str(ans), int(min(68, bh * 0.72)))
         return b, o
     return fn
 
@@ -585,13 +663,14 @@ def act_number_line_jumps(art, p):
         mx = max(mx, 20)
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
-            y = 182 + i * 200
+            y, h = rows[i]
             a_val = int(it.get("a", 3)); b_val = int(it.get("b", 2))
             op = str(it.get("op", "+")).strip()
             ans = int(it.get("answer", a_val - b_val if op == "-" else a_val + b_val))
-            b += box(60, y, 696, 184)
-            nl_x0, nl_x1, nl_y = 92, 724, y + 62
+            b += box(60, y, 696, h)
+            nl_x0, nl_x1, nl_y = 92, 724, y + h * 0.42
             step = (nl_x1 - nl_x0) / max(1, mx)
             b += f"<line x1='{nl_x0}' y1='{nl_y}' x2='{nl_x1}' y2='{nl_y}' stroke='#000' stroke-width='2.5'/>"
             for v in range(mx + 1):
@@ -599,9 +678,10 @@ def act_number_line_jumps(art, p):
                 b += f"<line x1='{tx:.1f}' y1='{nl_y-8}' x2='{tx:.1f}' y2='{nl_y+8}' stroke='#000' stroke-width='2'/>"
                 b += T(round(tx, 1), nl_y + 28, str(v), 16 if mx > 12 else 20, bold=True)
             if it.get("art"):
-                b += art.img(84, y + 102, 68, 68, it["art"])
-            b += T(340, y + 148, f"{a_val}  {op}  {b_val}  =", 36, bold=True)
-            b += box(480, y + 102, 110, 68, 10, 3)
+                isz = min(68, h * 0.37); b += art.img(84, y + h - isz - 8, isz, isz, it["art"])
+            b += T(340, y + h * 0.86, f"{a_val}  {op}  {b_val}  =", int(min(36, h * 0.2)), bold=True)
+            bh = min(68, h * 0.37)
+            b += box(480, y + h - bh - 12, 110, bh, 10, 3)
             # Answer key: jump arcs + red answer
             sx = nl_x0 + a_val * step
             o += f"<circle cx='{sx:.1f}' cy='{nl_y}' r='6' fill='{ANSWER}'/>"
@@ -613,7 +693,7 @@ def act_number_line_jumps(art, p):
                 mid = (x1 + x2) / 2
                 o += f"<path d='M {x1:.1f} {nl_y} Q {mid:.1f} {nl_y-28} {x2:.1f} {nl_y}' fill='none' stroke='{ANSWER}' stroke-width='3'/>"
                 cur = nxt
-            o += A(535, y + 154, str(ans), 54)
+            o += A(535, y + h * 0.84, str(ans), int(min(54, h * 0.28)))
         return b, o
     return fn
 
@@ -623,26 +703,27 @@ def act_number_bonds(art, p):
     items = (p.get("items") or [])[:6]
     def fn(k):
         b = o = ""
+        rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 268
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]
             w_val = int(it.get("whole", int(it.get("part1", 2)) + int(it.get("part2", 3))))
             p1 = int(it.get("part1", 2)); p2 = int(it.get("part2", w_val - p1))
             miss = str(it.get("missing") or "whole")
-            b += box(x, y, 336, 252)
+            b += box(x, y, 336, h)
             if it.get("art"):
                 b += art.img(x + 14, y + 14, 72, 72, it["art"])
-            wx, wy = x + 168, y + 68
-            p1x, p1y = x + 96, y + 186
-            p2x, p2y = x + 240, y + 186
+            wx, wy = x + 168, y + h * 0.27
+            p1x, p1y = x + 96, y + h * 0.74
+            p2x, p2y = x + 240, y + h * 0.74
             b += f"<line x1='{wx}' y1='{wy}' x2='{p1x}' y2='{p1y}' stroke='#000' stroke-width='3'/>"
             b += f"<line x1='{wx}' y1='{wy}' x2='{p2x}' y2='{p2y}' stroke='#000' stroke-width='3'/>"
             for cx, cy, val, tag in ((wx, wy, w_val, "whole"), (p1x, p1y, p1, "part1"), (p2x, p2y, p2, "part2")):
-                r = 44 if tag == "whole" else 38
+                r = min(44 if tag == "whole" else 38, h * 0.17)
                 b += f"<circle cx='{cx}' cy='{cy}' r='{r}' fill='#fff' stroke='#000' stroke-width='3'/>"
                 if miss == tag:
-                    o += A(cx, cy + 18, str(val), 52)
+                    o += A(cx, cy + r * 0.4, str(val), int(r * 1.2))
                 else:
-                    b += T(cx, cy + 14, str(val), 36, bold=True)
+                    b += T(cx, cy + r * 0.32, str(val), int(r * 0.82), bold=True)
         return b, o
     return fn
 
@@ -652,20 +733,23 @@ def act_compare_quantities(art, p):
     items = (p.get("items") or [])[:4]
     def fn(k):
         b = o = ""
+        rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
-            y = 182 + i * 200
+            y, h = rows[i]
             lc = int(it.get("left_count", it.get("a", 3)))
             rc = int(it.get("right_count", it.get("b", 5)))
             la = it.get("left_art") or it.get("art")
             ra = it.get("right_art") or la
             sym = ">" if lc > rc else ("<" if lc < rc else "=")
-            b += box(60, y, 696, 184)
-            b += pic_grid(art, 76, y + 14, 240, 126, lc, la, gap=6, cap=88)
-            b += T(196, y + 168, str(lc), 26, bold=True)
-            b += f"<circle cx='408' cy='{y+92}' r='42' fill='none' stroke='#000' stroke-width='3'/>"
-            b += pic_grid(art, 500, y + 14, 240, 126, rc, ra, gap=6, cap=88)
-            b += T(620, y + 168, str(rc), 26, bold=True)
-            o += A(408, y + 110, sym, 58)
+            b += box(60, y, 696, h)
+            gh = h * 0.68
+            b += pic_grid(art, 76, y + 14, 240, gh, lc, la, gap=6, cap=88)
+            b += T(196, y + h * 0.92, str(lc), int(min(26, h * 0.14)), bold=True)
+            rr = min(42, h * 0.23)
+            b += f"<circle cx='408' cy='{y+h/2}' r='{rr}' fill='none' stroke='#000' stroke-width='3'/>"
+            b += pic_grid(art, 500, y + 14, 240, gh, rc, ra, gap=6, cap=88)
+            b += T(620, y + h * 0.92, str(rc), int(min(26, h * 0.14)), bold=True)
+            o += A(408, y + h / 2 + rr * 0.32, sym, int(rr * 1.3))
         return b, o
     return fn
 
@@ -675,22 +759,23 @@ def act_missing_numbers(art, p):
     rows = (p.get("rows") or p.get("items") or [])[:4]
     def fn(k):
         b = o = ""
+        slots = fill_rows(len(rows), 184)
         for i, row in enumerate(rows):
             seq = list((row.get("sequence") or row.get("numbers") or []) if isinstance(row, dict) else (row or []))[:6]
             r_art = row.get("art") if isinstance(row, dict) else p.get("art")
-            y = 182 + i * 200
-            b += box(60, y, 696, 184)
+            y, h = slots[i]
+            b += box(60, y, 696, h)
             sx = 80
             if r_art:
-                b += art.img(74, y + 42, 96, 96, r_art)
+                isz = min(96, h * 0.52); b += art.img(74, y + (h - isz) / 2, isz, isz, r_art)
                 sx = 184
             n = max(1, len(seq))
             bw = min(92, int((736 - sx) / n) - 10)
+            bh2 = min(92, h * 0.5); by = y + (h - bh2) / 2
             for j, val in enumerate(seq):
                 bx = sx + j * (bw + 10)
-                by = y + 46
                 is_blank = val is None or str(val).strip() in ("", "?", "_")
-                b += box(bx, by, bw, 92, 12, 2.5, dash=is_blank)
+                b += box(bx, by, bw, bh2, 12, 2.5, dash=is_blank)
                 if is_blank:
                     # infer missing arithmetic progression value if not explicitly supplied
                     ans = None
@@ -705,35 +790,37 @@ def act_missing_numbers(art, p):
                             ans = known[0][1] + (j - known[0][0])
                         else:
                             ans = j + 1
-                    o += A(bx + bw // 2, by + 66, str(ans), 52)
+                    o += A(bx + bw // 2, by + bh2 * 0.72, str(ans), int(min(52, bh2 * 0.6)))
                 else:
-                    b += T(bx + bw // 2, by + 62, str(val), 40, bold=True)
+                    b += T(bx + bw // 2, by + bh2 * 0.68, str(val), int(min(40, bh2 * 0.46)), bold=True)
         return b, o
     return fn
 
 def act_pattern_ab(art, p):
     """Repeating visual patterns (AB, AAB, ABB, ABC): circle what comes next.
     params: rows [{seq: [art1, art2, art1, art2], choices: [artA, artB], answer: art1}] (up to 4)."""
-    rows = (p.get("rows") or p.get("items") or [])[:4]
+    rows_p = (p.get("rows") or p.get("items") or [])[:4]
     def fn(k):
         b = o = ""
-        for i, row in enumerate(rows):
+        rows = fill_rows(len(rows_p), 184)
+        for i, row in enumerate(rows_p):
             seq = (row.get("seq") or row.get("pattern") or [])[:4]
             choices = (row.get("choices") or list(dict.fromkeys(seq)))[:2]
             ans = row.get("answer") or (seq[len(seq) % len(choices)] if choices else "")
-            y = 182 + i * 200
-            b += box(60, y, 696, 184)
+            y, h = rows[i]
+            b += box(60, y, 696, h)
+            ps = min(88, h * 0.52)                       # picture slot size
             for j, a_name in enumerate(seq):
-                bx = 76 + j * 92
-                b += box(bx, y + 48, 82, 88, 10, 2) + art.img(bx + 7, y + 55, 68, 74, a_name)
-            qx = 76 + len(seq) * 92
-            b += box(qx, y + 48, 82, 88, 10, 2.5, dash=True) + T(qx + 41, y + 106, "?", 42, bold=True, fill="#666")
-            b += f"<line x1='552' y1='{y+20}' x2='552' y2='{y+164}' stroke='#000' stroke-width='2' stroke-dasharray='6 4'/>"
+                bx = 76 + j * (ps + 8)
+                b += box(bx, y + (h - ps) / 2, ps * 0.93, ps, 10, 2) + art.img(bx + ps * 0.06, y + (h - ps) / 2 + ps * 0.04, ps * 0.8, ps * 0.86, a_name)
+            qx = 76 + len(seq) * (ps + 8)
+            b += box(qx, y + (h - ps) / 2, ps * 0.93, ps, 10, 2.5, dash=True) + T(qx + ps * 0.46, y + h / 2 + ps * 0.2, "?", int(ps * 0.5), bold=True, fill="#666")
+            b += f"<line x1='552' y1='{y+20}' x2='552' y2='{y+h-20}' stroke='#000' stroke-width='2' stroke-dasharray='6 4'/>"
             for ci, ch in enumerate(choices):
-                cx = 568 + ci * 90
-                b += box(cx, y + 48, 80, 88, 10, 2) + art.img(cx + 6, y + 55, 68, 74, ch)
+                cx = 568 + ci * 92
+                b += box(cx, y + (h - ps) / 2, ps * 0.9, ps, 10, 2) + art.img(cx + ps * 0.05, y + (h - ps) / 2 + ps * 0.04, ps * 0.78, ps * 0.86, ch)
                 if ch == ans:
-                    o += AO(cx + 40, y + 92, 44, 48)
+                    o += AO(cx + ps * 0.45, y + h / 2, ps * 0.5, ps * 0.55)
         return b, o
     return fn
 
@@ -748,25 +835,28 @@ def act_category_sort(art, p):
     cues = (p.get("cue_art") or [])[:2]
     def fn(k):
         b = o = ""
+        rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
-            x = 60 + (i % 2) * 360; y = 182 + (i // 2) * 268
-            b += box(x, y, 336, 252)
-            b += art.img(x + 98, y + 12, 140, 120, it["art"])
+            x = 60 + (i % 2) * 360; y, h = rows[i // 2]
+            b += box(x, y, 336, h)
+            isz = min(140, h * 0.55)
+            b += art.img(x + 168 - isz / 2, y + h * 0.05, isz, isz * 0.92, it["art"])
             if it.get("label") or it.get("word"):
-                b += T(x + 168, y + 160, str(it.get("label") or it.get("word")), 24, bold=True)
+                b += T(x + 168, y + h * 0.68, str(it.get("label") or it.get("word")), int(min(24, h * 0.1)), bold=True)
             ans = str(it.get("category") or it.get("answer") or cats[0])
+            ph = min(54, h * 0.22)
             for ci, cat in enumerate(cats):
-                px = x + 22 + ci * 150; py = y + 178
-                b += box(px, py, 142, 54, 12, 2)
+                px = x + 22 + ci * 150; py = y + h - ph - 22
+                b += box(px, py, 142, ph, 12, 2)
                 cue = cues[ci] if ci < len(cues) else ""
                 if cue:
                     # picture cue inside the pill, word beside it: a pre-reader can sort by icon
-                    b += art.img(px + 6, py + 7, 40, 40, cue)
-                    b += T(px + 86, py + 35, str(cat), 17, bold=True)
+                    b += art.img(px + 6, py + ph * 0.12, ph * 0.72, ph * 0.72, cue)
+                    b += T(px + 86, py + ph * 0.65, str(cat), int(min(17, ph * 0.32)), bold=True)
                 else:
-                    b += T(px + 71, py + 35, str(cat), 20, bold=True)
+                    b += T(px + 71, py + ph * 0.65, str(cat), int(min(20, ph * 0.37)), bold=True)
                 if str(cat).lower() == ans.lower():
-                    o += AO(px + 71, py + 27, 74, 30)
+                    o += AO(px + 71, py + ph * 0.5, 74, ph * 0.55)
         return b, o
     return fn
 

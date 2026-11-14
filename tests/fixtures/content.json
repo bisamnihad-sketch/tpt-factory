@@ -2,7 +2,9 @@
  "slug": "fixture-packet",
  "title": "Fixture Packet",
  "grade": "PreK",
- "grades": ["PreK"],
+ "grades": [
+  "PreK"
+ ],
  "term": "fixture",
  "activity_pages": 3,
  "art_dir": "art/clean",
@@ -14,7 +16,14 @@
    "instr": "Count the dots. Trace the number.",
    "skill": "numbers 1-10",
    "kind": "math",
-   "params": {"numbers": [1, 2, 3, 4]}
+   "params": {
+    "numbers": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
   },
   {
    "type": "trace_words",
@@ -22,7 +31,22 @@
    "instr": "Trace each word.",
    "skill": "word tracing",
    "kind": "literacy",
-   "params": {"words": [{"word": "cat"}, {"word": "dog"}, {"word": "sun"}]}
+   "params": {
+    "words": [
+     {
+      "word": "cat"
+     },
+     {
+      "word": "dog"
+     },
+     {
+      "word": "sun"
+     },
+     {
+      "word": "hat"
+     }
+    ]
+   }
   },
   {
    "type": "custom_svg",

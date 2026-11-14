@@ -171,9 +171,25 @@ VISION_HINT = {
     "cover": "cover photo: page sits flat on its sheet, title band and strip readable, nothing cropped",
     "front": "text readable, nothing overlapping or cut off, table numbers right",
     "divider": "divider text and pictures centred, nothing cut off",
-    "activity": "every picture/number/letter readable, nothing overlaps or runs off, pictures big enough, the task is doable and has one right answer",
-    "key": "the same page as its activity with correct answers in the right places; coloring fully colored; answers do not hide letters",
+    "activity": "every picture/number/letter readable, nothing overlaps or runs off, pictures big enough, the task is doable and has one right answer; the work FILLS the page - a page that is mostly blank white below or around the exercises FAILS",
+    "key": "the same page as its activity with correct answers in the right places; answers do not hide letters",
 }
+
+
+def vision_hint(kind: str, act: dict | None = None) -> str:
+    """The look-for text for one page.
+
+    The generic key hint used to end with "coloring fully colored", so the reviewer failed a
+    letter-tracing key (p21) for leaving the pictures black and white - the correct result there.
+    Say the colouring requirement only on the page that actually colours.
+    """
+    if kind == "key" and (act or {}).get("type") == "color_by_code":
+        return VISION_HINT["key"] + "; the picture is fully colored in its real colors"
+    if kind == "key" and act:
+        return (f"the same page as its activity ({act.get('title')}, {act.get('type')}) with correct answers "
+                f"in the right places; answers do not hide printed letters or pictures; the pictures stay "
+                f"black-and-white line art unless the activity is color_by_code")
+    return VISION_HINT[kind]
 
 def run(build_dir: Path, draft_pdf: Path, svgs: list[str], meta: dict, content: dict) -> dict:
     from pypdf import PdfReader
@@ -196,7 +212,10 @@ def run(build_dir: Path, draft_pdf: Path, svgs: list[str], meta: dict, content: 
         if kind == "key":
             ap = next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None); title = f"key for p{ap} {acts_by_page.get(ap, {}).get('title', '')}"
         e = {"n": n, "kind": kind, "title": title, "png": str(png.relative_to(b)), "sha": h, "auto": R,
-             "auto_ok": all(r["ok"] for r in R), "look_for": VISION_HINT[kind], "vision": v}
+             "auto_ok": all(r["ok"] for r in R),
+             "look_for": vision_hint(kind, acts_by_page.get(n if kind == "activity" else
+                 next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None))),
+             "vision": v}
         e["ok"] = e["auto_ok"] and bool(v) and v.get("verdict") == "pass"; entries.append(e)
     rep = {"slug": meta["slug"], "checked_at": now(), "draft_pdf": str(Path(draft_pdf).relative_to(b)), "draft_sha": sha(draft_pdf),
            "pages_total": len(entries), "auto_failed": [e["n"] for e in entries if not e["auto_ok"]],

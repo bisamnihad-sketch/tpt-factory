@@ -84,7 +84,7 @@ class ContentCheckAndClipartAliasing(unittest.TestCase):
             "activities": [
                 {"type": "ten_frames", "title": "Ten Frames", "instr": "Count.", "skill": "counting",
                  "standard": "K.CC.B.4", "why_this_level": "Counts to 10 in frames.", "kind": "math",
-                 "params": {"items": [{"count": 5}]}},
+                 "params": {"items": [{"count": 5}, {"count": 8}, {"count": 10}]}},
                 {"type": "maze", "title": "Number Maze", "instr": "Follow path.", "skill": "counting",
                  "standard": "K.CC.A.1", "why_this_level": "Simple path.", "kind": "math",
                  "params": {"start_art": "turkey", "end_art": "pie"}},
@@ -97,7 +97,9 @@ class ContentCheckAndClipartAliasing(unittest.TestCase):
         self.assertTrue(any("maze" in e for e in res["errors"]))
 
         bad["activities"][1]["type"] = "addition_pictures"
-        bad["activities"][1]["params"] = {"items": [{"art": "turkey", "a": 2, "b": 3}]}
+        bad["activities"][1]["params"] = {"items": [{"art": "turkey", "a": 2, "b": 3},
+                                                    {"art": "pie", "a": 1, "b": 4},
+                                                    {"art": "leaf", "a": 3, "b": 2}]}
         p.write_text(json.dumps(bad), encoding="utf-8")
         res2 = CC.check_content(p)
         self.assertTrue(res2["ok"], res2["errors"])

@@ -21,8 +21,14 @@ from . import scenebank as SB
 from .common import ROOT
 
 ASSETS = ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")
-# one bank slot per asset: a cover needs a single sheet, the thumbnails show two
-SLOT_FOR = {"cover": "hero", "thumb-1": "two-a", "thumb-2": "two-b", "thumb-3": "two-c", "thumb-4": "two-d"}
+# one bank slot per asset: a cover needs a single sheet, the thumbnails show two.
+# SLOT choice is a QA constraint, not decoration: marketing_coral overrides each asset's
+# hand_side from the chosen scene's meta ("the photo owns its pose"), so the scene alone
+# decides where the hand lands. thumb-4 shows a colour_by_code page, whose numeral key
+# runs across BOTH sheets - the old two-d scene rested its hand on the right sheet's
+# lower rows, straight over those answers, and vision failed the thumbnail four builds
+# running while hand_side=none was silently ignored. two-a's hand rests on the LEFT sheet.
+SLOT_FOR = {"cover": "hero", "thumb-1": "two-d", "thumb-2": "two-b", "thumb-3": "two-c", "thumb-4": "two-a"}
 BUSY_CHECKS = ("pages sit inside their sheets", "page reads as white paper (not shadowed)",
                "child's hand present (brand hand on)", "pages fully in frame (not cut by edge or band)")
 
@@ -126,21 +132,19 @@ def derive(build: Path, pack: str | None = None) -> dict:
     pool = rest + [p for p in keymap.values()] + [2] + toc
 
     cover = pick([cover_p])
+    # thumb-4 is a COLOURED SAMPLE, so its first page must BE the colour_by_code page. Claim it
+    # before the free picks: `pick()` skips a candidate another asset already used, so asking for
+    # it late silently handed thumb-4 the next free page and it stopped showing colour at all
+    # (test_scenebank caught the drift). Allocating it first also keeps that numeral key off
+    # every other asset, which matters because it runs across both sheets.
+    t4_colour = pick([colour[0]]) if colour else []
     # answer keys pairs an activity with ITS OWN key, so it is allocated before the free picks
     act3 = rest[-1] if rest else cover_p
     t3 = pick([act3, keymap.get(act3, 0)], 2)
     t1 = pick([2, rest[-2] if len(rest) > 1 else (rest[0] if rest else cover_p)], 2)
     mid = rest[max(0, len(rest) // 2 - 1):] + rest
     t2 = pick(mid, 2)
-    # thumb-4 uses the two-d scene, whose hand rests on the RIGHT sheet's lower rows and
-    # covered the answer choices of a colour-by-code page (vision failed it, and the page
-    # cannot be re-posed: the scene owns its hand_side). Prefer pages whose answers sit
-    # on the left/top - trace_numbers and pattern_ab keep every answer inside its own
-    # left-hand rows - and only fall back to colour_by_code when nothing else is free.
-    answer_right_heavy = [p for p, a in zip(toc, acts)
-                          if (a.get("type") or "") in ("color_by_code", "count_and_circle")]
-    left_safe = [p for p in rest if p not in answer_right_heavy]
-    t4 = pick(left_safe + ([colour[0]] if colour else []) + ([literacy[-1]] if literacy else []) + rest, 2)
+    t4 = t4_colour + pick(([literacy[-1]] if literacy else []) + rest, 2 - len(t4_colour))
 
     assets = [
         {"name": "cover", "title": _cover_title(theme),

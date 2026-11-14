@@ -129,14 +129,15 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
                     c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
                     if isinstance(c, (int, float)) and c > 10:
                         out.append(f"PreK activity p{i} '{title}' uses number/count {c} > 10 (PreK max is 10, ideally 5).")
-                    # The answer choices are what the child sees. A "count to 5" page offering
-                    # 6 teaches that 6 is a plausible answer to a five-object set; three shipped
-                    # PreK pages did exactly this.
+                    # The answer choices are what the child sees. Every PreK activity here states
+                    # a numbers-to-5 band, so a choice of 6 on a five-object set teaches that 6
+                    # is a plausible answer. The reviewer flagged this on three pages of a shipped
+                    # packet while check_limits stayed silent (it only looked for >10).
                     if isinstance(n, dict):
                         for ch in (n.get("choices") or []):
-                            if isinstance(ch, (int, float)) and ch > 10:
-                                out.append(f"PreK activity p{i} '{title}' offers choice {ch} > 10 "
-                                           f"(PreK max is 10, ideally 5).")
+                            if isinstance(ch, (int, float)) and ch > 5:
+                                out.append(f"PreK activity p{i} '{title}' offers choice {ch}, above "
+                                           f"the packet's own numbers-to-5 band.")
         elif key == "k":
             if t == "trace_sentences" and p.get("copy") is True:
                 out.append(f"Kindergarten activity p{i} '{title}' has trace_sentences copy=True "

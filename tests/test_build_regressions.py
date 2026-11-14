@@ -235,6 +235,19 @@ class GradeClaimMatchesContent(unittest.TestCase):
         warn = GR.check_limits(c, {"grade": "PreK", "grades": ["PreK"], "slug": "x"})
         self.assertTrue(any("choice 11" in w for w in warn), warn)
 
+    def test_a_six_on_a_count_to_five_page_is_flagged(self):
+        """The reviewer caught this on 3 pages of a shipped packet; check_limits said nothing
+        because it only looked for choices above 10."""
+        from oakwonder import grade as GR
+        c = {"slug": "x", "grade": "PreK", "grades": ["PreK"], "title": "T",
+             "activities": [{"type": "count_and_circle", "title": "How Many Acorns?",
+                             "skill": "counting sets to 5", "standard": "ELOF",
+                             "why_this_level": "", "instr": "Count and circle.",
+                             "params": {"items": [{"art": "acorn", "count": 5, "choices": [4, 5, 6]}]}}]}
+        warn = GR.check_limits(c, {"grade": "PreK", "grades": ["PreK"], "slug": "x"})
+        self.assertTrue(any("choice 6" in w for w in warn), warn)
+        self.assertTrue(any("numbers-to-5" in w for w in warn), warn)
+
     def test_gradeless_meta_does_not_silently_use_kindergarten_rules(self):
         """qa.py passes meta.json, which has no grade - that used to skip every PreK check."""
         from oakwonder import grade as GR

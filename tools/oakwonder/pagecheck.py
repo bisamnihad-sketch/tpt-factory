@@ -245,8 +245,9 @@ def make_sheets(build_dir: Path, meta: dict, pngs: list[Path]) -> list[Path]:
     front = [n for n in (1, 2, 3, meta.get("DIV")) if n in awaiting and n in E]
     if front: made.append(sheet("front.png", front))
     pairs: list[int] = []
+    km = {int(k): int(v) for k, v in (meta.get("KEYMAP") or {}).items()}
     for p, *_ in meta.get("TOC", []):
-        k = int(meta["KEYMAP"][str(p)])
+        k = km[int(p)]
         if p in awaiting or k in awaiting: pairs += [int(p), k]
     for i in range(0, len(pairs), 4): made.append(sheet(f"pair-{i // 4 + 1:02d}.png", pairs[i:i + 4]))
     return made

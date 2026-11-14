@@ -92,6 +92,17 @@ def _vision_json(im_path: Path, prompt: str) -> dict:
     raise RuntimeError(f"vision call failed on {im_path.name}: {last_err}")
 
 
+def _keymap(meta: dict) -> dict[int, int]:
+    """meta.json KEYMAP as {activity_page: key_page}.
+
+    packet.build writes it with int keys, but it round-trips through JSON on disk where
+    keys become strings, and hand-edited/legacy meta.json files have string keys. Code
+    that did meta["KEYMAP"][str(p)] crashed with KeyError on the int flavour after the
+    PDF was already built (autobuild vision step, qa key-drift check). Normalise once.
+    """
+    return {int(k): int(v) for k, v in (meta.get("KEYMAP") or {}).items()}
+
+
 def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
     """ Exact mapping of contact sheet filename -> page numbers on that sheet (mirrors pagecheck.make_sheets)."""
     out: list[tuple[str, list[int]]] = []
@@ -99,8 +110,9 @@ def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
     if front:
         out.append(("front.png", front[:4]))
     pairs: list[int] = []
+    km = _keymap(meta)
     for p, *_ in meta.get("TOC", []):
-        k = int(meta["KEYMAP"][str(p)])
+        k = km[int(p)]
         if int(p) in awaiting or k in awaiting:
             pairs += [int(p), k]
     for i in range(0, len(pairs), 4):

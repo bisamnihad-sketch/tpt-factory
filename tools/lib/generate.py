@@ -318,8 +318,23 @@ def _cc_key() -> str:
     raise GenerationError("COMMANDCODE_API_KEY is not set. Vision and QA cannot run.")
 
 
-def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = _CC_MODEL) -> str:
-    """Vision and QA. CommandCode DeepSeek V4.1 Flash. Not the X Premium token."""
+def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = _CC_MODEL,
+            fallback_model: str = "grok-4.3") -> str:
+    """Vision and QA. CommandCode DeepSeek V4.1 Flash, with a working second lane.
+
+    DeepSeek is a reasoning model: on long, structured prompts (grade reviews, 4-page
+    contact sheets, 45-index JSON) it can spend the entire token budget on
+    reasoning_tokens and return `finish_reason=length` with `content=""`. Because that
+    surfaces as an empty string rather than an HTTP error, callers used to treat it as
+    "the model said nothing" and every QA/grade step died after three retries.
+
+    Two defences, in order:
+      1. A budget large enough for reasoning plus a real answer (the old 2048 was the
+         whole cause: 2048 reasoning tokens, 0 text tokens).
+      2. When the answer is still empty/truncated, fall back to Grok through the same
+         prompt. The xAI lane answers these prompts first try, so a CommandCode
+         reasoning spike degrades to a slower answer instead of a failed build.
+    """
     import urllib.error
     import urllib.request
 
@@ -330,33 +345,56 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
             "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"},
         })
     content.append({"type": "text", "text": prompt})
-    body = json.dumps({
-        "model": model,
-        "messages": [{"role": "user", "content": content}],
-        "max_tokens": 2048,
-        "thinking": {"type": "disabled"},
-    }).encode()
-    req = urllib.request.Request(
-        _CC_URL, data=body,
-        headers={
-            "Authorization": "Bearer " + _cc_key(),
-            "Content-Type": "application/json",
-            "User-Agent": "hermes-agent",
-        },
-    )
+
+    last = ""
+    for budget in (8192, 16384):
+        body = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": content}],
+            "max_tokens": budget,
+            "thinking": {"type": "disabled"},
+        }).encode()
+        req = urllib.request.Request(
+            _CC_URL, data=body,
+            headers={
+                "Authorization": "Bearer " + _cc_key(),
+                "Content-Type": "application/json",
+                "User-Agent": "hermes-agent",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                payload = json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode()[:300]
+            last = f"CommandCode HTTP {exc.code}: {detail}"
+            break
+        except Exception as exc:  # noqa: BLE001
+            last = f"CommandCode call failed: {exc}"
+            break
+        choice = (payload.get("choices") or [{}])[0]
+        text = ((choice.get("message") or {}).get("content") or "").strip()
+        truncated = str(choice.get("finish_reason") or "").lower() == "length"
+        if text and not truncated:
+            return text
+        usage = payload.get("usage") or {}
+        last = ("CommandCode answer %s (finish_reason=%s, reasoning_tokens=%s, chars=%d)"
+                % ("was truncated" if truncated else "was empty",
+                   choice.get("finish_reason"),
+                   (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+                   len(text)))
+        # A truncated answer is partial JSON: never hand it to a parser. Retry on the
+        # next (larger) budget, then fall through to the second lane.
+
+    # Second lane: same prompt, a model that answers instead of over-thinking.
     try:
-        with urllib.request.urlopen(req, timeout=180) as resp:
-            payload = json.loads(resp.read().decode())
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode()[:300]
-        raise GenerationError(f"CommandCode call failed: HTTP {exc.code}: {detail}") from exc
+        text = _xai_ask(prompt, images, model=fallback_model).strip()
+        if text:
+            return text
+        last += "; fallback %s also returned empty" % fallback_model
     except Exception as exc:  # noqa: BLE001
-        raise GenerationError(f"CommandCode call failed: {exc}") from exc
-    msg = (payload.get("choices") or [{}])[0].get("message") or {}
-    text = (msg.get("content") or "").strip()
-    if not text:
-        raise GenerationError("CommandCode returned an empty answer")
-    return text
+        last += "; fallback %s failed: %s" % (fallback_model, exc)
+    raise GenerationError(last or "CommandCode returned an empty answer")
 
 
 def _xai_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:

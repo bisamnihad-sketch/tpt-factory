@@ -42,6 +42,32 @@ def _theme(C: dict, meta: dict) -> str:
     return " ".join(words[:2]).upper() or meta["slug"].split("-")[0].upper()
 
 
+def _phrase(theme: str) -> str:
+    """Theme + "ACTIVITIES", without doubling the word when the term already ends in it.
+
+    An order term like "thanksgiving activities preschool" makes _theme return
+    "THANKSGIVING ACTIVITIES"; the asset strings then appended ACTIVITIES again,
+    rendering the cover as "THANKSGIVING ACTIVITIES|ACTIVITIES" and the pill as
+    "12 THANKSGIVING ACTIVITIES ACTIVITIES + ANSWER KEYS". Keep the phrase intact
+    when it already reads correctly instead of truncating the theme.
+    """
+    t = (theme or "").strip()
+    return t if _ends_with_activity(t) else (t + " ACTIVITIES").strip()
+
+
+def _ends_with_activity(s: str) -> bool:
+    return s.upper().rstrip().endswith(("ACTIVITIES", "ACTIVITY"))
+
+
+def _cover_title(theme: str) -> str:
+    """"THANKSGIVING|ACTIVITIES" - two lines, never repeating the word."""
+    phrase = _phrase(theme)
+    words = phrase.split()
+    if len(words) > 1 and _ends_with_activity(words[-1]):
+        return " ".join(words[:-1]).upper() + "|" + words[-1].upper()
+    return phrase.upper()
+
+
 def _skills(acts: list[dict]) -> str:
     """The sub line for 'skills': the kinds actually present, never a word the packet cannot back."""
     kinds = {a.get("kind") for a in acts}
@@ -109,9 +135,10 @@ def derive(build: Path, pack: str | None = None) -> dict:
     t4 = pick(([colour[0]] if colour else []) + ([literacy[-1]] if literacy else []) + rest, 2)
 
     assets = [
-        {"name": "cover", "title": f"{theme}|ACTIVITIES", "sub": f"NO PREP {grade} PACKET",
+        {"name": "cover", "title": _cover_title(theme),
+         "sub": f"NO PREP {grade} PACKET",
          "scene": f"@bank/{SLOT_FOR['cover']}", "pages": [files[cover_p]]},
-        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {theme} ACTIVITIES + ANSWER KEYS",
+        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {_phrase(theme)} + ANSWER KEYS",
          "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
         {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES + ANSWER KEYS",
          "scene": f"@bank/{SLOT_FOR['thumb-2']}", "pages": t2},

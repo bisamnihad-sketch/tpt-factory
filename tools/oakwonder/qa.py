@@ -39,9 +39,10 @@ def run(d: Path) -> int:
     ok(not nomiss, "page number on every page" + (f" (missing: {nomiss})" if nomiss else ""))
     keys = [i + 1 for i, t in enumerate(texts) if "ANSWER KEY" in t]
     ok(len(keys) == N, f"{len(keys)} answer-key pages for {N} activities")
-    ok(all(str(p) in meta["KEYMAP"] for p, *_ in meta["TOC"]) and len(set(meta["KEYMAP"].values())) == N, "every activity mapped to its own key page")
+    _km = {int(k): int(v) for k, v in meta["KEYMAP"].items()}
+    ok(len(_km) == N and len(set(_km.values())) == N, "every activity mapped to its own key page")
     for p, title, *_ in meta["TOC"]:
-        k = int(meta["KEYMAP"][str(p)]); ok(title.split()[0] in texts[k - 1], f"key p{k} repeats activity p{p} '{title}'")
+        k = _km[int(p)]; ok(title.split()[0] in texts[k - 1], f"key p{k} repeats activity p{p} '{title}'")
     allt = " ".join(texts)
     listing = (d / "listing.md").read_text(encoding="utf-8") if (d / "listing.md").exists() else ""
     ok(bool(listing), "listing.md present")

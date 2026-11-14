@@ -130,6 +130,11 @@ def clean_look(raw) -> dict:
     return out
 
 
+SIGNATURE_TEMPLATES = ("band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border",
+                       "minimal-clean", "split-right", "diagonal-split", "center-band", "corner-tabs",
+                       "stacked-cards", "badge-hero", "from-store")
+
+
 def _sig_templates() -> tuple:
     """The layout names a signature may name, read from the renderer itself.
 
@@ -137,9 +142,19 @@ def _sig_templates() -> tuple:
     module-level import here is circular. One source of truth beats two lists
     drifting apart — a template missing from this tuple is silently rejected by
     clean_signature and the tenant just never gets that layout.
+
+    The circularity bites at import time: layouts imports marketing_coral, whose
+    module-level `_BRAND = active()` calls back into here while `layouts` is still
+    half-built, so `_layouts.TEMPLATES` does not exist yet. That AttributeError used to
+    propagate into load()'s except and be swallowed, and every seller whose brand.json
+    carries a `signature` block silently rendered with the Oak & Wonder identity (the
+    store name on the cover was wrong, which is a trust problem, not a layout one).
+    A partially-initialised layouts module means "not ready yet": fall back to the
+    canonical list instead of raising, so the seller's signature survives the cycle.
     """
     from . import layouts as _layouts
-    return tuple(_layouts.TEMPLATES)
+
+    return tuple(getattr(_layouts, "TEMPLATES", None) or SIGNATURE_TEMPLATES)
 SIG_COLORS = ("primary", "accent", "accent_text", "title_text", "background", "footer_bg", "footer_text", "ink")
 _FONT_RX = re.compile(r"^[A-Za-z0-9 _.-]{1,60}$")
 

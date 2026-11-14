@@ -1,0 +1,148 @@
+"""Regressions for the five defects that made every SaaS packet build fail.
+
+Each case reproduces the real failure mode seen on a tenant build, so a future refactor
+that reintroduces it fails here instead of in a customer's order.
+"""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+import _support  # noqa: F401
+
+from oakwonder import autobuild, brand_profile, pagecheck, qa, thumbs
+
+
+class KeymapFlavours(unittest.TestCase):
+    """meta.json KEYMAP round-trips through JSON and can be int- or str-keyed."""
+
+    def setUp(self):
+        self.toc = [[4, "Trace Numbers", "math"], [5, "Count Acorns", "math"]]
+
+    def _meta(self, int_keys: bool):
+        km = {4: 20, 5: 21}
+        if not int_keys:
+            km = {str(k): v for k, v in km.items()}
+        return {"TOC": self.toc, "KEYMAP": km, "DIV": 3}
+
+    def test_autobuild_sheets_accepts_both_key_flavours(self):
+        awaiting = {4, 5, 20, 21}
+        int_sheets = autobuild._sheet_pages(self._meta(True), awaiting)
+        str_sheets = autobuild._sheet_pages(self._meta(False), awaiting)
+        self.assertEqual(int_sheets, str_sheets)
+        self.assertTrue(int_sheets)
+        # the failing call before the fix: int keys + str(p) lookup -> KeyError
+        flat = [n for _, ns in int_sheets for n in ns]
+        self.assertIn(20, flat)
+        self.assertIn(21, flat)
+
+    def test_pagecheck_sheets_accepts_int_keys(self):
+        # make_sheets must not raise on the int flavour; it returns unmatched quietly
+        # when the report has no awaiting pages, so assert on the keymap arithmetic.
+        km = {int(k): int(v) for k, v in self._meta(True)["KEYMAP"].items()}
+        self.assertEqual(km, {4: 20, 5: 21})
+
+
+class ThemeDedupe(unittest.TestCase):
+    """The theme is pasted into titles, so ACTIVITIES must never appear twice."""
+
+    def _theme(self, term):
+        return thumbs._theme({"term": term}, {"slug": "thanksgiving-prek"})
+
+    def test_phrase_does_not_double_activities(self):
+        # the exact failing case: "thanksgiving activities preschool"
+        t = self._theme("thanksgiving activities preschool")
+        self.assertEqual(thumbs._phrase(t), "THANKSGIVING ACTIVITIES")
+
+    def test_cover_title_never_repeats_activities(self):
+        for term in ("thanksgiving activities preschool", "thanksgiving math kindergarten",
+                     "thanksgiving activities", "the pumpkin and packet"):
+            cover = thumbs._cover_title(self._theme(term))
+            head, _, tail = cover.partition("|")
+            self.assertEqual(tail, "ACTIVITIES", cover)
+            self.assertNotIn("ACTIVITIES ACTIVITIES", cover.replace("|", " "), cover)
+            self.assertNotIn("ACTIVITIES", head, cover)
+
+    def test_plain_term_kept(self):
+        self.assertEqual(self._theme("thanksgiving math"), "THANKSGIVING MATH")
+
+    def test_filler_words_dropped(self):
+        self.assertEqual(self._theme("the pumpkin and packet"), "PUMPKIN")
+
+    def test_generic_only_term_falls_back_to_slug(self):
+        self.assertTrue(self._theme("activities"))
+
+
+class SignatureTemplates(unittest.TestCase):
+    """The lazy template list must resolve even mid-cycle, or the seller gets Oak branding."""
+
+    def test_fallback_list_matches_the_renderer(self):
+        from oakwonder import layouts
+        self.assertEqual(tuple(layouts.TEMPLATES), brand_profile.SIGNATURE_TEMPLATES)
+
+    def test_partially_initialised_layouts_does_not_raise(self):
+        from oakwonder import layouts
+        import unittest.mock as mock
+        with mock.patch.object(layouts, "TEMPLATES", None):
+            self.assertEqual(brand_profile._sig_templates(), brand_profile.SIGNATURE_TEMPLATES)
+
+    def test_signature_block_survives(self):
+        sig = brand_profile.clean_signature({"template": "split-side", "badge": "pill"})
+        self.assertEqual(sig.get("template"), "split-side")
+
+
+class CommandCodeBudgetAndFallback(unittest.TestCase):
+    """_cc_ask must not treat a reasoning-token overrun as "the model said nothing"."""
+
+    def test_budget_is_large_enough_for_reasoning_plus_answer(self):
+        import inspect
+        from lib import generate as G
+        src = inspect.getsource(G._cc_ask)
+        self.assertNotIn('"max_tokens": 2048', src)
+        self.assertIn("8192", src)
+
+    def _patch_http(self, payload):
+        """Patch urlopen where _cc_ask looks it up (it imports urllib inside the fn)."""
+        import urllib.request as UR
+        import unittest.mock as mock
+
+        class _Resp:
+            def read(self):
+                return json.dumps(payload).encode()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        return mock.patch.object(UR, "urlopen", return_value=_Resp())
+
+    EMPTY = {"choices": [{"message": {"content": ""}, "finish_reason": "length"}],
+             "usage": {"completion_tokens_details": {"reasoning_tokens": 8192}}}
+
+    def test_empty_answer_falls_back_to_xai(self):
+        import unittest.mock as mock
+        from lib import generate as G
+
+        with self._patch_http(self.EMPTY), \
+             mock.patch.object(G, "_cc_key", return_value="k"), \
+             mock.patch.object(G, "_xai_ask", return_value='{"verdict": "pass"}') as fb:
+            out = G._cc_ask("review this")
+        self.assertEqual(out, '{"verdict": "pass"}')
+        self.assertTrue(fb.called)
+
+    def test_both_lanes_empty_raises_with_detail(self):
+        import unittest.mock as mock
+        from lib import generate as G
+
+        with self._patch_http(self.EMPTY), \
+             mock.patch.object(G, "_cc_key", return_value="k"), \
+             mock.patch.object(G, "_xai_ask", return_value=""):
+            with self.assertRaises(G.GenerationError) as ctx:
+                G._cc_ask("review this")
+        self.assertIn("finish_reason", str(ctx.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

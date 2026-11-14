@@ -674,6 +674,17 @@ def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, 
                         delivered_at=db_now(), store=res["store"]["name"], share=res.get("share"), error=""))
         except Exception:
             pass
+    # Record the link on the order HERE, not only in the callers. The manual route and
+    # drive_auto_deliver both did it, but a recovery run (or any future caller) that
+    # invoked this function directly left the files uploaded on Drive while the order
+    # still showed drive_status=None - the seller saw a green build with no link.
+    if order_id:
+        try:
+            u = SU.get(user["id"]) if isinstance(user, dict) and user.get("id") else None
+            if u:
+                _set_order(u, order_id, drive_status="done", drive_url=res["folder_url"], drive_error="")
+        except Exception:
+            pass
     SA.audit("drive_delivered", actor_id, slug,
              "%s%d files (+%d already there) -> %s, share=%s" % ("auto: " if auto else "", len(res["files"]),
              len(res.get("skipped", [])), res["store"]["name"], res.get("share")), ip)

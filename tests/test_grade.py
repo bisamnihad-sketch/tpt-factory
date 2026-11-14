@@ -123,10 +123,15 @@ class CheckLimits(unittest.TestCase):
 
 class Review(unittest.TestCase):
     def _review(self, raw):
-        from oakwonder import text
-        self._real = text.ask
-        text.ask = lambda prompt: raw
-        self.addCleanup(setattr, text, "ask", self._real)
+        """Patch the lane grade.review() actually calls.
+
+        grade.review uses lib.generate._cc_ask (it moved off oakwonder.text when vision
+        and QA were switched to CommandCode), so patching text.ask left this test hitting
+        the live network and asserting on a real model's opinion.
+        """
+        from lib import generate as G
+        self.addCleanup(setattr, G, "_cc_ask", G._cc_ask)
+        G._cc_ask = lambda prompt, *a, **k: raw
 
     def test_records_verdicts_and_notices_a_changed_content(self):
         tmp = Path(tempfile.mkdtemp(prefix="grade-")); b = _build(tmp)

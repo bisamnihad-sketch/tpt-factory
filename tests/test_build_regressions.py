@@ -144,5 +144,64 @@ class CommandCodeBudgetAndFallback(unittest.TestCase):
         self.assertIn("finish_reason", str(ctx.exception))
 
 
+class CoverPlaceholderAndSplice(unittest.TestCase):
+    """Page 1 is a draft at 5b and swapped at 7.6 - never a hardcoded pass."""
+
+    def test_placeholder_wraps_a_long_title(self):
+        """A long title used to render as one 48px line that ran off both edges."""
+        import json
+        import unittest.mock as mock
+        from oakwonder import packet as PK
+
+        # a real fixture with a long title, so packet.build takes the placeholder branch
+        fx = json.loads(Path(_support.FIXTURES, "content.json").read_text(encoding="utf-8"))
+        fx["title"] = "Thanksgiving Activities PreK No Prep Packet"
+        src = _support.tmpdir("cover-wrap-src")
+        cpath = Path(src) / "content.json"
+        cpath.write_text(json.dumps(fx), encoding="utf-8")
+        out = Path(_support.tmpdir("cover-wrap"))
+
+        def _stub_pdf(html, pdf):
+            pdf.parent.mkdir(parents=True, exist_ok=True)
+            pdf.write_bytes(b"%PDF-fixture")
+            return pdf
+
+        with mock.patch.object(PK, "html_to_pdf", _stub_pdf):
+            PK.build(cpath, out, gate=False)
+        html = (out / "packet.html").read_text(encoding="utf-8")
+        first_svg = html.split("<body>")[1].split("</svg>")[0]
+        # no single text run may carry the whole title on one line
+        self.assertNotIn("THANKSGIVING ACTIVITIES PREK NO PREP PACKET", first_svg)
+        self.assertIn("draft cover", first_svg)
+        # every title run must physically fit the page: ~0.58 em/char, margin 60 px a side
+        import re
+        runs = re.findall(r"font-size='(\d+)'[^>]*font-weight=\"bold\"[^>]*>([^<]+)<", first_svg)
+        self.assertTrue(runs, "no bold title runs found")
+        for size, text in runs:
+            width = len(text) * int(size) * 0.58
+            self.assertLessEqual(width, 816 - 2 * 60, f"{text!r} at {size}px = {width:.0f}px wide")
+
+    def test_no_hardcoded_pass_verdict_after_the_splice(self):
+        """The old code wrote a literal pass note without looking at the cover."""
+        import inspect
+        from oakwonder import autobuild as AB
+        src = inspect.getsource(AB.run_autobuild)
+        # the literal pass tuple must be gone: PC.verdict(b, [(1, "pass", "<string>"...)] )
+        self.assertNotRegex(
+            src,
+            r'PC\.verdict\(\s*b,\s*\[\s*\(\s*1\s*,\s*["\']pass["\']',
+            "page 1 must earn its verdict from vision, not a hardcoded pass",
+        )
+        self.assertIn("FRONT COVER", src)
+        self.assertIn("_vision_json", src)
+
+    def test_draft_cover_does_not_block_the_build(self):
+        """5b must not fail the build on a page the 7.6 splice replaces."""
+        import inspect
+        from oakwonder import autobuild as AB
+        src = inspect.getsource(AB.run_autobuild)
+        self.assertIn("draft cover p1 noted", src)
+
+
 if __name__ == "__main__":
     unittest.main()

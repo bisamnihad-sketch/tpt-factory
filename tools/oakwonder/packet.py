@@ -20,6 +20,55 @@ from . import lineart
 F = "font-family='Andika'"
 def T(x, y, s, size=22, anchor="middle", bold=False, fill="#000", extra=""):
     return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='{anchor}' fill='{fill}' {'font-weight=\"bold\"' if bold else ''} {extra}>{esc(s)}</text>"
+def _wrap_title(title: str, max_w: int = 690, start_size: int = 44, min_size: int = 26):
+    """Wrap a cover title into lines that fit `max_w` px, shrinking the font if needed.
+
+    Andika bold averages ~0.58 em per character, which is close enough to choose line
+    breaks. Counting *words* instead (the obvious approach) still overflows: a 42-char
+    term balances into a 28-char line, and at 44px that is ~715px of glyphs against a
+    690px budget. Measure, then shrink, then wrap.
+    """
+    text = " ".join((title or "").upper().split())
+    if not text:
+        return [""], start_size
+    for size in range(start_size, min_size - 1, -2):
+        per_char = size * 0.58
+        budget = max(1, int(max_w / per_char))
+        if len(text) <= budget:
+            return [text], size
+        lines, cur = [], ""
+        for word in text.split():
+            trial = word if not cur else cur + " " + word
+            if len(trial) <= budget or not cur:
+                cur = trial
+            else:
+                lines.append(cur)
+                cur = word
+        if cur:
+            lines.append(cur)
+        if max(len(l) for l in lines) <= budget:
+            return lines, size
+    return [text], min_size
+
+
+def _placeholder_cover(C: dict) -> str:
+    """Page 1 before marketing exists: a readable, self-contained draft cover.
+
+    It is judged by vision in step 5b and then replaced by the step 7.6 swap_page1 splice,
+    so it must look like a clean cover rather than carry long banner text that runs off
+    the page - that used to fail the whole build on a page that never ships.
+    """
+    lines, size = _wrap_title(C["title"])
+    block_h = len(lines) * int(size * 1.25)
+    y = 430 - block_h // 2
+    out = "".join(T(408, y + i * int(size * 1.25) + size, line, size, bold=True)
+                  for i, line in enumerate(lines))
+    y_grade = y + block_h + 34
+    out += T(408, y_grade, C.get("grade", ""), 28)
+    out += T(408, y_grade + 38, "draft cover - replaced by marketing artwork", 14, fill="#777")
+    return out
+
+
 def TR(x, y, s, size, anchor="middle", col="#222"):
     # Teaching Print Dotted: the dots are the letter, one row per stroke. Do not stroke it.
     return (f"<text x='{x}' y='{y}' font-family='TeachingPrintDotted' font-size='{size}' "
@@ -826,7 +875,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
                     f"<text x='800' y='1046' font-family='Andika' font-size='13' fill='#fff' text-anchor='end'>1</text>"
                     f"<image width='{W}' height='{H}' href='{data_uri(Path(cover_png))}'/></svg>")
     else:
-        pages[0] = svg(T(408, 420, C["title"].upper(), 48, bold=True) + T(408, 480, C.get("grade", ""), 30) + T(408, 540, "(cover is added after marketing)", 18, fill="#888"), 1)
+        pages[0] = svg(_placeholder_cover(C), 1)
     html = ("<html><head><meta charset='utf-8'><style>" + font_css() + "@page{size:8.5in 11in;margin:0}body{margin:0}"
             "svg{display:block;page-break-after:always;width:8.5in;height:11in}</style></head><body>" + "".join(pages) + "</body></html>")
     (out / "packet.html").write_text(html, encoding="utf-8")

@@ -739,9 +739,13 @@ def act_pattern_ab(art, p):
 
 def act_category_sort(art, p):
     """Direct-on-page category classification (no cutting/gluing): circle the matching category pill.
-    params: categories [catA, catB], items [{art, label?, category}] (up to 6 cards in 2x3 grid)."""
+    params: categories [catA, catB], items [{art, label?, category}] (up to 6 cards in 2x3 grid),
+            cue_art [artA, artB] - optional picture cue drawn in each category pill so a
+            non-reader can tell the groups apart without reading the words.
+    """
     cats = (p.get("categories") or ["Group A", "Group B"])[:2]
     items = (p.get("items") or [])[:6]
+    cues = (p.get("cue_art") or [])[:2]
     def fn(k):
         b = o = ""
         for i, it in enumerate(items):
@@ -753,7 +757,14 @@ def act_category_sort(art, p):
             ans = str(it.get("category") or it.get("answer") or cats[0])
             for ci, cat in enumerate(cats):
                 px = x + 22 + ci * 150; py = y + 178
-                b += box(px, py, 142, 54, 12, 2) + T(px + 71, py + 35, str(cat), 20, bold=True)
+                b += box(px, py, 142, 54, 12, 2)
+                cue = cues[ci] if ci < len(cues) else ""
+                if cue:
+                    # picture cue inside the pill, word beside it: a pre-reader can sort by icon
+                    b += art.img(px + 6, py + 7, 40, 40, cue)
+                    b += T(px + 86, py + 35, str(cat), 17, bold=True)
+                else:
+                    b += T(px + 71, py + 35, str(cat), 20, bold=True)
                 if str(cat).lower() == ans.lower():
                     o += AO(px + 71, py + 27, 74, 30)
         return b, o

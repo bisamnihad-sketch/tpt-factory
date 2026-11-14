@@ -151,13 +151,19 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
 
 
 def build_prompt(content: dict, meta: dict) -> str:
-    key = _grade_key(meta)
+    # The prompt must be told the grade the packet CLAIMS. meta.json carries grade=None,
+    # so `meta.get("grade") or "Kindergarten"` silently reviewed a PreK packet against
+    # Kindergarten anchors - the reviewer then answered "the stated grade does not match
+    # the packet" and relabelled 11 of 12 pages. Read whichever dict names it.
+    gm = meta if _has_grade(meta) else content
+    key = _grade_key(gm)
     acts = []
     for i, a in enumerate(content.get("activities") or [], 1):
         acts.append({"i": i, "type": a.get("type"), "title": a.get("title"), "skill": a.get("skill"),
                      "standard": a.get("standard"), "why_this_level": a.get("why_this_level"),
                      "instr": a.get("instr"), "params": _condense(a)})
-    prompt = PROMPT.format(title=content.get("title") or meta.get("slug"), grade=meta.get("grade") or "Kindergarten",
+    prompt = PROMPT.format(title=content.get("title") or meta.get("slug"),
+                           grade=(gm.get("grade") or "Kindergarten"),
                            theme=content.get("theme") or "", anchors=ANCHORS[key],
                            activities=json.dumps(acts, indent=1, ensure_ascii=False))
     warn = check_limits(content, meta)

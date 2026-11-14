@@ -258,5 +258,70 @@ class GradeClaimMatchesContent(unittest.TestCase):
         self.assertIn("three-letter", " ".join(warn))
 
 
+class FailedAssemblyStopsCleanly(unittest.TestCase):
+    """PK.build deletes the stale PDF and returns pdf=None when its gate rejects the draft.
+    autobuild used to ignore that and raster the missing file, dying with a raw
+    FileNotFoundError from three frames deep while the previous PDF was already gone."""
+
+    def test_missing_pdf_is_reported_not_raised_as_file_not_found(self):
+        src = (Path(__file__).resolve().parents[1] / "tools/oakwonder/autobuild.py").read_text()
+        self.assertIn("PACKET ASSEMBLY FAILED", src)
+        self.assertIn("raise SystemExit(4)", src)
+        # the guard must sit between PK.build and the raster step
+        build_at = src.index("meta = PK.build(cpath, b, order=oid)")
+        guard_at = src.index("PACKET ASSEMBLY FAILED")
+        raster_at = src.index('CM.pdf_pages_to_png(pdf_path, b / "hi", 150)')
+        self.assertLess(build_at, guard_at)
+        self.assertLess(guard_at, raster_at)
+
+    def test_build_returns_none_pdf_and_removes_the_file_on_gate_failure(self):
+        src = (Path(__file__).resolve().parents[1] / "tools/oakwonder/packet.py").read_text()
+        self.assertIn('meta["pdf"] = None', src)
+        self.assertIn("never leave an unchecked PDF behind", src)
+
+
+class ListingTellsTheTruth(unittest.TestCase):
+    """A listing that names activities the packet does not contain is worse than none:
+    it is the half a buyer actually reads. Found live - 8 of 12 titles described a
+    different packet while AUTOBUILD PASS printed anyway."""
+
+    def test_description_naming_absent_activities_is_rejected(self):
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        from oakwonder import listing as LST
+        d = Path(tempfile.mkdtemp())
+        (d / "content.json").write_text(json.dumps({
+            "slug": "s", "title": "T", "grade": "PreK", "page_count": 8,
+            "activities": [{"title": "Count the Feathers", "skill": "counting"},
+                           {"title": "Match the Pairs", "skill": "matching"}]}))
+        (d / "meta.json").write_text(json.dumps({"NP": 8, "activities": 2}))
+        (d / "qa").mkdir()
+        (d / "qa/pages.json").write_text(json.dumps({"pages_total": 8, "status": "pass", "pages": []}))
+        (d / "listing.md").write_text(
+            "# T\n\n**Title**\nT\n\n**Description**\n"
+            "A packet with plenty of pages for young learners to enjoy today.\n\n"
+            "1. First Sounds — write the beginning letter\n"
+            "2. Clap the Syllables — clap the words\n", encoding="utf-8")
+        out = LST.compile_listing(d)
+        desc = out["description"].lower()
+        self.assertIn("count the feathers", desc)
+        self.assertNotIn("clap the syllables", desc)
+
+    def test_stale_listing_md_is_regenerated(self):
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        from oakwonder import autobuild as AB
+        d = Path(tempfile.mkdtemp())
+        (d / "listing.md").write_text(
+            "# Old\n\n**Description**\n" + "x " * 200 + "\n\n- **Ghost Activity** — not in packet\n",
+            encoding="utf-8")
+        before = (d / "listing.md").read_text()
+        content = {"title": "New Packet", "grade": "PreK", "activities": [{"title": "Real Activity", "skill": "s"}]}
+        AB.write_default_listing_md(d, content, {"NP": 8, "activities": 1})
+        after = (d / "listing.md").read_text()
+        self.assertNotEqual(before, after, "a stale listing.md must not survive a rebuild")
+        self.assertIn("Real Activity", after)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -356,6 +356,13 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     # Assemble final PDF now that all page verdicts passed
     meta = PK.build(cpath, b, order=oid)
     pdf_path = b / f"{slug}-packet.pdf"
+    # PK.build sets pdf=None and deletes any stale PDF when its own gate fails, so a failed
+    # assemble must stop here: carrying on produced a raw FileNotFoundError from the raster
+    # step three frames deep, and worse, the previous run's PDF had already been removed.
+    if not meta.get("pdf") or not pdf_path.is_file():
+        print("PACKET ASSEMBLY FAILED: PK.build did not produce a PDF (its page gate rejected "
+              "the draft). No PDF was written, and any stale one was deleted.")
+        raise SystemExit(4)
     CM.pdf_pages_to_png(pdf_path, b / "hi", 150)
     if (b / "samples.pdf").is_file():
         CM.pdf_pages_to_png(b / "samples.pdf", b / "hi", 150, "sample")

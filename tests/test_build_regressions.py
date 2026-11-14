@@ -203,5 +203,47 @@ class CoverPlaceholderAndSplice(unittest.TestCase):
         self.assertIn("draft cover p1 noted", src)
 
 
+class GradeClaimMatchesContent(unittest.TestCase):
+    """A skill/why string is a claim; check_limits must catch content that breaks it."""
+
+    def _content(self, words, skill="tracing three-letter theme words"):
+        return {"slug": "x", "grade": "PreK", "grades": ["PreK"], "title": "T",
+                "activities": [{"type": "trace_words", "title": "Trace Fall Words",
+                                "skill": skill, "standard": "ELOF", "why_this_level": "",
+                                "instr": "Trace each word.",
+                                "params": {"words": [{"word": w, "art": w} for w in words]}}]}
+
+    def test_four_letter_words_against_a_three_letter_claim_are_flagged(self):
+        from oakwonder import grade as GR
+        warn = GR.check_limits(self._content(["pie", "corn", "leaf"]),
+                               {"grade": "PreK", "grades": ["PreK"], "slug": "x"})
+        self.assertTrue(warn, "the shipped PreK p7 defect must be caught deterministically")
+        self.assertIn("three-letter", " ".join(warn))
+
+    def test_three_letter_words_pass(self):
+        from oakwonder import grade as GR
+        warn = GR.check_limits(self._content(["pie", "cat", "sun"]),
+                               {"grade": "PreK", "grades": ["PreK"], "slug": "x"})
+        self.assertEqual(warn, [])
+
+    def test_answer_choices_are_checked_not_just_counts(self):
+        from oakwonder import grade as GR
+        c = {"slug": "x", "grade": "PreK", "grades": ["PreK"], "title": "T",
+             "activities": [{"type": "count_and_circle", "title": "Count", "skill": "counting sets to 5",
+                             "standard": "ELOF", "why_this_level": "", "instr": "Circle.",
+                             "params": {"items": [{"art": "leaf", "count": 5, "choices": [4, 5, 11]}]}}]}
+        warn = GR.check_limits(c, {"grade": "PreK", "grades": ["PreK"], "slug": "x"})
+        self.assertTrue(any("choice 11" in w for w in warn), warn)
+
+    def test_gradeless_meta_does_not_silently_use_kindergarten_rules(self):
+        """qa.py passes meta.json, which has no grade - that used to skip every PreK check."""
+        from oakwonder import grade as GR
+        c = self._content(["pie", "corn", "leaf"])
+        meta_without_grade = {"slug": "x", "NP": 28}          # shape of a real meta.json
+        warn = GR.check_limits(c, meta_without_grade)
+        self.assertTrue(warn, "a gradeless meta must fall back to content's grade, not 'k'")
+        self.assertIn("three-letter", " ".join(warn))
+
+
 if __name__ == "__main__":
     unittest.main()

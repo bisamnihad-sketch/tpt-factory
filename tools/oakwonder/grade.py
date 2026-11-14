@@ -53,6 +53,18 @@ Use "adjust" when the page's difficulty is wrong for this grade, "relabel" when 
 belongs to a different grade band than the packet claims, and "keep" when it fits."""
 
 
+def _has_grade(meta: dict | None) -> bool:
+    """True when a meta dict actually names a grade.
+
+    packet.build's meta.json has no grade/grades key at all, so callers that passed it
+    got the silent "k" default from _grade_key and ran Kindergarten rules over a PreK
+    packet. Check for the field instead of trusting the fallback.
+    """
+    if not isinstance(meta, dict):
+        return False
+    return bool(str(meta.get("grade") or "").strip() or (meta.get("grades") or []))
+
+
 def _grade_key(meta: dict) -> str:
     g = " ".join([str(meta.get("grade") or "")] + [str(x) for x in (meta.get("grades") or [])]).lower()
     if "pre" in g: return "prek"
@@ -91,7 +103,11 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     or a K page that counts past 20 never reaches the PDF: `tools/ow grade` prints them, the
     reviewer prompt carries them, and qa fails the build while any of them stand.
     """
-    key = _grade_key(meta or content); out = []
+    # meta.json written by packet.build carries no grade, so _grade_key(meta) silently
+    # resolved to "k" and every PreK limit check was skipped - a PreK packet with
+    # four-letter trace words and a 6 among the "count to 5" choices passed final QA.
+    # Prefer whichever of meta/content actually names the grade.
+    key = _grade_key(meta if _has_grade(meta) else content); out = []
     for i, a in enumerate(content.get("activities") or [], 1):
         t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
         if key == "prek":

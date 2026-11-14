@@ -132,7 +132,15 @@ def derive(build: Path, pack: str | None = None) -> dict:
     t1 = pick([2, rest[-2] if len(rest) > 1 else (rest[0] if rest else cover_p)], 2)
     mid = rest[max(0, len(rest) // 2 - 1):] + rest
     t2 = pick(mid, 2)
-    t4 = pick(([colour[0]] if colour else []) + ([literacy[-1]] if literacy else []) + rest, 2)
+    # thumb-4 uses the two-d scene, whose hand rests on the RIGHT sheet's lower rows and
+    # covered the answer choices of a colour-by-code page (vision failed it, and the page
+    # cannot be re-posed: the scene owns its hand_side). Prefer pages whose answers sit
+    # on the left/top - trace_numbers and pattern_ab keep every answer inside its own
+    # left-hand rows - and only fall back to colour_by_code when nothing else is free.
+    answer_right_heavy = [p for p, a in zip(toc, acts)
+                          if (a.get("type") or "") in ("color_by_code", "count_and_circle")]
+    left_safe = [p for p in rest if p not in answer_right_heavy]
+    t4 = pick(left_safe + ([colour[0]] if colour else []) + ([literacy[-1]] if literacy else []) + rest, 2)
 
     assets = [
         {"name": "cover", "title": _cover_title(theme),

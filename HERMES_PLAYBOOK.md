@@ -125,15 +125,30 @@ to pick a term unless he already gave one.
 
 ## 2. Activity plan (stage 02)
 
-1. Read `shared/activity_log.json` (every activity already sold, by grade).
+1. Read `shared/activity_log.json` (every activity already sold, by grade) and run
+   `python3 scripts/activity_variety_audit.py` (current corpus: distinct types, repeat pages,
+   and the first three activities each same-grade packet already opens with).
 2. Plan exactly N activities (default 20). Do not repeat the same skill + activity type for an
    overlapping grade band; vary types. **Subject focus (hard):** pick the mix from the term - a
    WRITING term is >= 50% (ideally 75–85%) writing pages (`kind: "writing"`); a MATH term mostly
    math; PHONICS/READING mostly literacy; only a general/seasonal term ("november activities
    kindergarten") runs the about-half-math, have-literacy/readiness PreK–1st mix.
-3. Every activity must have a checkable answer (or be a coloring page with a colored key).
+3. **Activity variety is a hard gate, not a preference** (`tools/ow variety`, enforced inside
+   `tools/ow content_check`, so `autobuild` exits 2 on a breach). Every new packet must:
+   - use no activity type more than **2** times, and at least **6** distinct types when it has
+     **10+ pages** (5 for 8–9 pages, 4 for 6–7);
+   - use **at most 2 `custom_svg`** pages — custom pages share one skeleton with new labels, so
+     six of them are one activity, and the gate counts them as one type;
+   - open with a sequence **no same-grade packet on disk already uses**. The corpus already has
+     `trace_numbers -> count_and_circle -> count_and_write` twice and
+     `count_and_circle -> count_and_write -> trace_numbers` once, so a fifth fall-themed K packet
+     must not open with any of those. Pick a different opener from the menu in the prompt and
+     vary pages 1–3 first: a buyer judges the packet from page one.
+   Fix a variety failure by choosing unused mechanics in `content.json`. Do NOT add renderers or
+   patch `tools/` to make a packet look different.
+4. Every activity must have a checkable answer (or be a coloring page with a colored key).
    Nothing that needs cutting, gluing, or a computer.
-4. Available layout types in `oakwonder.packet`: `trace_numbers`, `count_and_circle`,
+5. Available layout types in `oakwonder.packet`: `trace_numbers`, `count_and_circle`,
    `count_and_write`, `ten_frames`, `addition_pictures`, `subtraction_crossout`,
    `number_line_jumps`, `number_bonds`, `compare_quantities`, `missing_numbers`,
    `pattern_ab`, `category_sort`, `word_search`, `match_same`, `color_by_code`,
@@ -146,7 +161,7 @@ to pick a term unless he already gave one.
    the 27 built-ins are pre-fitted to the page and their keys are derived from the same render, so
    they never have margin, text-collision or key-drift bugs. Run `tools/ow content_check build/<slug>/content.json`
    right after writing `content.json` to verify 0 errors before calling `tools/ow grade`.
-5. Write `build/<slug>/brief.json` (term, grades, theme, activity_pages, planned activities)
+6. Write `build/<slug>/brief.json` (term, grades, theme, activity_pages, planned activities)
    and the spec to `stages/02-product-spec/output/<slug>-spec.md`.
 
 ## 2b. Rebuilds (`rebuild_of` / `output_slug`) — Targeted Page Rebuild (NEVER from scratch unless asked)
@@ -216,7 +231,10 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
 (`tools/ow art`, step 4).
 
 1. **Check every answer yourself** (count the pictures, solve every sum, read every word). The key must be right.
-2. `tools/ow activity_log check build/<slug>/content.json` → fix any repeat.
+2. `tools/ow content_check build/<slug>/content.json` → 0 errors. It now runs the variety gate
+   (`tools/ow variety`: per-type cap, distinct-type floor, custom_svg cap, opening-page clash),
+   so fix any variety error here too. `tools/ow activity_log check` only reports exact-title /
+   skill+type repeats against packets recorded in the log; it is a report, not the gate.
 3. **Grade fit is your judgement, written down (HARD).** Every activity carries `skill`, `standard`
    (e.g. K.CC.A.3) and `why_this_level` - one sentence on what makes this page right for THIS grade and
    not the one above or below. Then run `tools/ow grade build/<slug>` **right after writing
@@ -234,7 +252,9 @@ Once `build/<slug>/content.json` and `build/<slug>/art_plan.json` are written, r
 `tools/ow autobuild build/<slug> --order <id>`
 
 `autobuild` executes Steps 3b through 10 in one pass without turn-by-turn LLM overhead:
-1. `content_check` + `activity_log check` + `grade` review (exits 2 if any activity needs adjustment).
+1. `content_check` (renders the variety gate — per-type cap, distinct-type floor, custom_svg cap,
+   opening-page clash) + `activity_log check` (report only) + `grade` review (exits 2 if any
+   activity needs adjustment).
 2. `art` generation (with 35% cross-build cache reuse + 2-lane pacer).
 3. `packet` draft render + automated page checks + **parallel** contact-sheet vision QA (`qa/sheets/*.png`) + final PDF assembly + `hi/` renders.
 4. `thumbs` scene-bank render + `mqa` automated checks + **parallel** marketing vision QA + `swap_page1.py` in-place cover splice.

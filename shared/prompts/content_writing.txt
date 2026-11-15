@@ -6,6 +6,8 @@ BRIEF (term, grades, theme, page count):
 ACTIVITIES ALREADY SOLD (do not repeat the same skill + activity type for an overlapping grade band; use new skills or a clearly new format):
 {ACTIVITY_LOG}
 
+{VARIETY_RULES}
+
 RULES
 - Exactly activity_pages activities (default 20), one page each, black and white, no prep: pencil and crayons only.
 - No cutting, no gluing, no crafts, nothing digital. No religious, holiday-religious, alcohol, adult, weapon or violent content, no LGBTQ/pride themes, no brands, logos, characters or trademarks.

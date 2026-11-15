@@ -311,7 +311,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if not cc["ok"]:
         print("CONTENT_CHECK FAILED:", json.dumps(cc["errors"], indent=2))
         return 2
-    AL.check(cpath)
+    AL.check(cpath)   # reports repeats; the blocking gate is CC.check_content -> variety.check
     g = GR.load(b)
     if g is None or g.get("stale"):
         g = GR.review(b)

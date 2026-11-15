@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from . import art as ART, grade as GR, mqa, packet as PK
+from . import variety as VY
 
 
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
@@ -58,6 +59,23 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         for rep in GR.check_reps(C, C.get("meta")):
             errors.append(rep)
 
+    # Activity variety (see variety.py): a packet can pass every check above and
+    # still be a copy of the last one. Peers come from the corpus on disk.
+    variety_res = {}
+    if not legacy:
+        variety_res = VY.check(p.parent)
+        if is_rebuild:
+            variety_res["warnings"] = list(variety_res.get("warnings") or []) + [
+                "variety gate informational for rebuilds: a rebuild keeps the original activity set"]
+            # Keep the findings visible in the report, but do not append them to
+            # `errors`: a rebuild must not be blocked by a variety rule that its
+            # already-sold activity set cannot satisfy.
+            variety_res["informational_errors"] = variety_res.get("errors") or []
+            variety_res["errors"] = []
+            variety_res["ok"] = True
+        errors.extend(variety_res.get("errors") or [])
+        warnings.extend(variety_res.get("warnings") or [])
+
     for tr in mqa.title_rule(C, [C.get("title", ""), C.get("term", "")]):
         errors.append(tr)
 
@@ -95,6 +113,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         "warnings": warnings,
         "cached_clipart_matches": cache_hits,
         "available_shared_clipart_count": len(ART.available_clipart()),
+        "variety": variety_res,
     }
 
 

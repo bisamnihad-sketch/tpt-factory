@@ -20,6 +20,16 @@ def _log_path() -> Path:
     return p
 
 def check(content: Path) -> int:
+    """Flag every activity whose skill+type (or title) another packet in the same grade
+    band already ships. Returns 1 when any repeat exists.
+
+    This is a REPORT, not the gate: the blocking variety gate is
+    `variety.check()` via `content_check` (mechanic counts, distinct types, opening
+    pages, custom_svg cap). This function only compares against the JSON log, which
+    stops at the last recorded product, so a packet built but not yet recorded is
+    invisible here. Match on skill+type first (robust to a renamed title) and fall
+    back to an exact title match, which survives a reworded skill.
+    """
     lp = _log_path()
     L = json.loads(lp.read_text(encoding="utf-8")); C = json.loads(Path(content).read_text(encoding="utf-8"))
     band = set(C.get("grades") or ([C["grade"]] if C.get("grade") else [])); bad = 0

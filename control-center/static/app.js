@@ -206,9 +206,12 @@
     if (me.role === "owner") {
       if (!TABS.includes("settings")) TABS.push("settings");
       if (!TABS.includes("admin")) TABS.push("admin");
+      if (!TABS.includes("catalog")) TABS.push("catalog");
     }
     const tab = $("#tabadmin");
     if (tab) tab.hidden = me.role !== "owner";
+    const ctab = $("#tabcatalog");
+    if (ctab) ctab.hidden = me.role !== "owner";
     const stab = $("#tabsettings");
     if (stab) stab.hidden = me.role !== "owner";
     const pull = $("#tspull");                 // owner-only research tools
@@ -323,6 +326,7 @@
     ["orders", OW.orders],
     ["products", OW.products],
     ["bundles", OW.bundles],
+    ["catalog", OW.catalog],
   ];
   const started = new Set();
   function initPanel(name) {

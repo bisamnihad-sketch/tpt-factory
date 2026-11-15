@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=theme-3">
+<link rel="stylesheet" href="/static/theme.css?v=theme-5">
 </head>
 <body>
 
@@ -54,6 +54,10 @@
       <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Admin" hidden>
         <span class="step-n">·</span>
         <span class="step-copy"><span class="step-kicker">Admin</span><span class="step-name">Users</span></span>
+      </button>
+      <button type="button" class="tab" data-t="catalog" id="tabcatalog" role="tab" aria-selected="false" aria-controls="catalog" aria-label="Catalogue" hidden>
+        <span class="step-n">·</span>
+        <span class="step-copy"><span class="step-kicker">Admin</span><span class="step-name">Catalogue</span></span>
       </button>
     </nav>
 
@@ -351,6 +355,74 @@
         </div>
       </section>
 
+      <!-- ======================================================== catalogue -->
+      <section id="catalog" class="panel" role="tabpanel" aria-label="Catalogue">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Catalogue</h1>
+            <p class="lede">How many products each account has made, and exactly which ones. Counted from each seller's own workspace — the same folders their Products tab shows.</p>
+          </div>
+          <div class="head-actions">
+            <span class="muted small mono" id="catStamp"></span>
+            <button type="button" class="btn" id="catReload">Refresh</button>
+          </div>
+        </div>
+
+        <div class="cat-kpis" id="catKpis">
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kAccounts">—</span><span class="cat-kpi-l">Accounts</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kSellers">—</span><span class="cat-kpi-l">Sellers</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kProducts">—</span><span class="cat-kpi-l">Products on disk</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kPdf">—</span><span class="cat-kpi-l">With a PDF</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kDelivered">—</span><span class="cat-kpi-l">Delivered to Drive</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kBilled">—</span><span class="cat-kpi-l">Billed (all time)</span></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <input id="catQ" class="field search" type="search" placeholder="Search seller, product, grade…" aria-label="Search catalogue">
+            <select id="catSeller" class="field" aria-label="Filter by seller"><option value="">All sellers</option></select>
+            <label class="inline-field">Sort by
+              <select id="catSort" class="field" aria-label="Sort by">
+                <option value="built">Newest build</option>
+                <option value="seller">Seller</option>
+                <option value="pages">Pages</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
+            <span class="spacer"></span>
+            <span class="muted small mono" id="catCount"></span>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="tscroll">
+            <table class="adm cat" id="catTable">
+              <thead>
+                <tr>
+                  <th scope="col" class="r">#</th>
+                  <th scope="col">Seller</th>
+                  <th scope="col" class="r">Products</th>
+                  <th scope="col" class="r">PDF</th>
+                  <th scope="col" class="r">Billed</th>
+                  <th scope="col" class="r">Failed</th>
+                  <th scope="col">Last build</th>
+                  <th scope="col">Limit</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="catRows"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="catOverlap" hidden>
+          <h2 class="subhead">Same product, two sellers</h2>
+          <p class="hint">These accounts built the same search term in the same grade. They are competing for the same buyer — and so are you if the studio has one too.</p>
+          <div id="catOverlapBody"></div>
+        </div>
+      </section>
+
       <footer class="foot">Oak &amp; Wonder Studio · Control Center</footer>
     </main>
   </div>
@@ -394,9 +466,10 @@
 <noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
 
 <script defer src="/static/theme-toggle.js"></script>
-<script defer src="/static/app.js?v=2"></script>
+<script defer src="/static/app.js?v=3"></script>
 <script defer src="/static/discover.js?v=2"></script>
-<script defer src="/static/admin.js?v=2"></script>
+<script defer src="/static/admin.js?v=3"></script>
+<script defer src="/static/catalog.js?v=4"></script>
 <script defer src="/static/orders.js?v=2"></script>
 <script defer src="/static/products.js?v=2"></script>
 <script defer src="/static/bundles.js?v=2"></script>

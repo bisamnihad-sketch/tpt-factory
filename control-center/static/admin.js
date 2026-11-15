@@ -73,6 +73,7 @@
         <td class="mono small">${when(u.created_at)}</td>
         <td class="r">
           <button type="button" class="btn btn-sm" data-act="edit">Edit</button>
+          <button type="button" class="btn btn-sm" data-act="catalog">Catalogue</button>
           <button type="button" class="btn btn-sm" data-act="pw">Password</button>
           ${u.role === "owner" ? "" : '<button type="button" class="btn btn-sm" data-act="brand">Branding</button>'}
           ${u.role === "owner" ? "" : `<button type="button" class="btn btn-sm" data-act="toggle">${u.status === "active" ? "Disable" : "Enable"}</button>
@@ -378,6 +379,10 @@
       const tr = b.closest("tr");
       const u = USERS.find(x => x.id === tr.dataset.id);
       if (!u) return;
+      if (b.dataset.act === "catalog") {
+        if (OW.catalog) OW.catalog.openFor(u.id);
+        return;
+      }
       ({ edit: editUser, brand: brandUser, pw: resetPassword, toggle: toggleUser, del: deleteUser }[b.dataset.act] || (() => {}))(u);
     });
     document.addEventListener("click", e => {

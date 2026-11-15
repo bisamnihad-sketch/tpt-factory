@@ -11,6 +11,7 @@ from PIL import Image
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "..", "tools"))
+import catalog as CAT                                    # noqa: E402  (needs ../tools on the path)
 import authweb as AW                                    # noqa: E402
 SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS = AW.LIM, AW.SDB, AW.WS                     # noqa: E402
@@ -1826,6 +1827,37 @@ class H(BaseHTTPRequestHandler):
                         "today": LIM.today_key(),
                         "reset_at": LIM.next_reset_iso()})
 
+    def admin_catalog(self):
+        """Every seller's products, counted from their own workspace."""
+        if not self.admin_guard(): return
+        users = SU.list_all()
+        usage = {r["user_id"]: r for r in SDB.rows(
+            "SELECT user_id, SUM(started) started, SUM(finished) finished, SUM(failed) failed"
+            " FROM usage GROUP BY user_id")}
+        bl = {r["user_id"]: r for r in SDB.rows(
+            "SELECT user_id, SUM(status='done') done, SUM(status='failed') failed,"
+            " SUM(status='building') building, SUM(status='queued') queued"
+            " FROM builds GROUP BY user_id")}
+        qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        force = (qs.get("refresh") or [""])[0] == "1"
+        try:
+            data = CAT.build(users, usage, bl, force=force)
+        except Exception as e:
+            print("catalog failed:", repr(e), flush=True)
+            return self.send(500, {"error": "could not read the catalog"})
+        return self.send(200, data)
+
+    def admin_catalog_thumb(self, uid, slug, name):
+        """A seller's cover/thumb, owner-only, read from that one product folder."""
+        if not self.admin_guard(): return
+        try:
+            fp = CAT.thumb_path(SU.list_all(), uid, slug, name)
+        except Exception:
+            fp = None
+        if not fp: return self.send(404, b"not found", "text/plain")
+        with open(fp, "rb") as f: data = f.read()
+        return self.send(200, data, PR.SAFE_EXT.get(os.path.splitext(fp)[1].lower(), "image/png"))
+
     def admin_audit(self, limit=80):
         if not self.admin_guard(): return
         rows = SDB.rows("SELECT ts, actor_id, target, action, detail, ip FROM audit_log"
@@ -1955,6 +1987,10 @@ class H(BaseHTTPRequestHandler):
             return AW.redirect(self, "/login?next=" + nxt)
         if p == "/api/admin/users": return self.admin_users()
         if p == "/api/admin/audit": return self.admin_audit()
+        if p == "/api/admin/catalog": return self.admin_catalog()
+        m = re.match(r"^/api/admin/catalog/([0-9a-f]{32})/([\w.-]+)/([\w.-]+)$", p)
+        if m: return self.admin_catalog_thumb(m.group(1), urllib.parse.unquote(m.group(2)),
+                                              urllib.parse.unquote(m.group(3)))
         m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/ref/([0-9a-f]{8,64}))?$", p)
         if m:
             if not self.admin_guard(): return

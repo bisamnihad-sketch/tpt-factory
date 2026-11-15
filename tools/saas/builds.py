@@ -111,6 +111,7 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
     if not oid:
         return 400, {"error": "order id required"}
     now = _now()
+    cday = LIM.charge_day({"created_at": now})   # one day for the row AND the charge
     have = _row(oid)
     # an id that belongs to another account must never be re-queued under this one
     if have and have.get("user_id") and have["user_id"] != (user or {}).get("id"):
@@ -122,9 +123,9 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
         allowed, msg = limit_check(user)
         if not allowed:
             return 429, {"error": msg}
-        LIM.add_started(user["id"])
+        LIM.add_started(user["id"], day=cday)
     else:
-        allowed, msg = LIM.try_start(user)      # atomic: check and charge together
+        allowed, msg = LIM.try_start(user, day=cday)   # atomic: check and charge together
         if not allowed:
             return 429, {"error": msg}
     if have:
@@ -145,7 +146,7 @@ def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
         return 404, {"error": "no such build"}
     if b["status"] == "queued":
         mark(oid, status="stopped", ended_at=_now(), error="cancelled before it started")
-        LIM.refund(b["user_id"])
+        LIM.refund(b["user_id"], day=LIM.charge_day(b))
         return 200, {"ok": True, "stopped": True, "build": get(oid)}
     if b["status"] == "building":
         pid = b.get("pid")
@@ -160,6 +161,6 @@ def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
                         pass
                 time.sleep(0.8)
         mark(oid, status="stopped", ended_at=_now(), error="stopped by the owner")
-        LIM.refund(b["user_id"])
+        LIM.refund(b["user_id"], day=LIM.charge_day(b))
         return 200, {"ok": True, "stopped": True, "build": get(oid)}
     return 409, {"error": "this build is already %s" % b["status"], "build": get(oid)}

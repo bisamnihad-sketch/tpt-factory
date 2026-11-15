@@ -1545,19 +1545,22 @@ def _finish_build(b, status=None, reason=""):
             try: result = rj(f, {}) or {}
             except Exception: result = {}
     BU.mark(oid, status=status, ended_at=now, error=(reason or "")[:500])
+    # the counter moves on the day the build was CHARGED, not the day it ended:
+    # a build that starts at 23:50 and dies at 00:10 paid for yesterday.
+    cday = LIM.charge_day(b)
     if status == "done":
         if (result or {}).get("blueprint_ready"):
-            LIM.refund(b["user_id"])
+            LIM.refund(b["user_id"], day=cday)
         else:
-            LIM.add_finished(b["user_id"])
+            LIM.add_finished(b["user_id"], day=cday)
         _set_order(user, oid, status="Hermes done", hermes_finished=now, hermes_result=result)
         if user and os.environ.get("TPT_DRIVE_AUTO", "1") != "0":
             threading.Thread(target=drive_auto_deliver, args=(user, oid, result), daemon=True).start()
     elif status == "failed":
-        LIM.add_failed(b["user_id"])
+        LIM.add_failed(b["user_id"], day=cday)
         # Owner policy 2026-11-04: failed builds (restart, no result, agent failure,
         # time cap) do not count against the daily limit.
-        LIM.refund(b["user_id"])
+        LIM.refund(b["user_id"], day=cday)
         _set_order(user, oid, status="Hermes failed", hermes_finished=now,
                    hermes_result={"reason": reason or "failed"})
         notify_telegram(user, oid, "failed", result=result, error=reason or "failed")
@@ -1612,7 +1615,7 @@ def build_tick():
     r = hermes_start(o, user)
     if not r.get("ok"):
         BU.mark(nb["id"], status="failed", ended_at=db_now(), error=str(r.get("error"))[:500])
-        LIM.refund(nb["user_id"])
+        LIM.refund(nb["user_id"], day=LIM.charge_day(nb))
         _set_order(user, nb["id"], status="Hermes failed", hermes_result={"reason": r.get("error")})
         return
     BU.mark(nb["id"], status="building", pid=r["pid"], started_at=db_now(), log_path=o.get("hermes_log"))
@@ -1647,8 +1650,13 @@ def reconcile_late_done():
         done = os.path.join(WS.project_root(user), "orders", b["id"] + ".done.json")
         if os.path.exists(done):
             BU.mark(b["id"], status="done", error="")
-            # failed path refunded 'started' and bumped 'failed'; undo both.
-            try: LIM._bump(b["user_id"], "failed", -1); LIM.add_started(b["user_id"]); LIM.add_finished(b["user_id"])
+            # failed path refunded 'started' and bumped 'failed'; undo both on the
+            # day the build was charged, or the correction lands on the wrong day.
+            cday = LIM.charge_day(b)
+            try:
+                LIM._bump(b["user_id"], "failed", -1, cday)
+                LIM.add_started(b["user_id"], day=cday)
+                LIM.add_finished(b["user_id"], day=cday)
             except Exception: pass
             try: _set_order(user, b["id"], status="Hermes done", hermes_result=rj(done, {}) or {})
             except Exception: pass

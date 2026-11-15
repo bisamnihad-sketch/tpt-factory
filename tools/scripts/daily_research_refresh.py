@@ -25,7 +25,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import server  # type: ignore  # noqa: E402
 import tpt_check  # type: ignore  # noqa: E402
 
-SHARED_SIGNALS_DB = Path("/opt/tpt-control-center/data/research_signals.db")
+# Note: this script used to read the shared signals DB from the retired
+# tpt.merchflow.cloud project (/opt/tpt-control-center). That project was removed
+# on 2026-11-15; the DB was migrated into this control-center's data/ folder, so
+# the path is now resolved relative to ROOT and falls back to the local copy.
+SHARED_SIGNALS_DB = Path(os.environ.get("ITPT_SHARED_SIGNALS_DB")
+                         or (ROOT / "control-center" / "data" / "research_signals.db"))
 
 
 def sync_shared_signals() -> int:

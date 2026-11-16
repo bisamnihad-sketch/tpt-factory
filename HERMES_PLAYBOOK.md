@@ -245,6 +245,16 @@ Pictures are NOT written by you: they always come from nano-banana via `tools/li
    `tools/ow qa` fails on a missing justification, a stale review, an "adjust", a `label_ok: false`,
    or a `check_limits` hit (then move the grade label, not the content). There is no numbers table:
    the point is that the reasoning is visible and reviewed.
+   **Plan inside the bands the reviewer enforces (Nov 2026)** - `content_check` (`grade.check_bands`)
+   now fails a new packet that breaks them, so the first draft passes instead of costing a rewrite and
+   a re-review:
+   - PreK: every answer is circled, traced, colored or matched. Use count_and_circle, trace_numbers,
+     pattern_ab, color_by_code, match_same, category_sort, trace_words. Do NOT use count_and_write,
+     missing_numbers, number_bonds, number_line_jumps, compare_quantities, addition_pictures,
+     subtraction_crossout, trace_and_copy_words or letter_sound_write.
+   - K: numbers to 10 (counts, totals, number-line max). Color-by-number uses numerals 1-5. A word
+     search has at most 8 words of 6 letters or fewer, grid at most 8.
+   For a rebuild these are warnings, not errors (a few sold packets predate them).
 
 ## 3b. Fast Path: Single-Command Autobuild (Steps 3b -> 10)
 

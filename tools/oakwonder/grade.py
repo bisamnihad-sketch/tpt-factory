@@ -12,16 +12,22 @@ qa.py fails a packet when an activity carries no justification, when the review 
 reviewer asks for an adjustment, or when the reviewer says the grade label itself is wrong.
 """
 from __future__ import annotations
-import json, sys
+import json, re, sys
 from pathlib import Path
 from .common import STUDIO
 
 # What "on grade" looks like, as a brief for the reviewer - deliberately prose, not limits.
 ANCHORS = {
     "prek": "PreK: one idea per page, 3-5 objects to count, numbers to 5, big shapes and thick tracing "
-            "lines, one-step directions in three or four words, no reading required beyond a name.",
+            "lines, one-step directions in three or four words, no reading required beyond a name. "
+            "The child answers by circling, tracing, coloring, matching or drawing a line; tracing numerals, "
+            "letters or a short word over a dotted model is on grade. Writing numerals, letters or words "
+            "with no dotted model, adding, subtracting and comparison symbols belong to Kindergarten.",
     "k": "Kindergarten: numbers to 10, one-to-one counting with dots or ten frames, CVC words and letter "
-         "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence.",
+         "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence. "
+         "Writing numerals 0-10, picture addition and subtraction within 10, number bonds to 10 and "
+         "color-by-number with numerals 1-5 are on grade. A word search of up to 8 short theme words "
+         "(6 letters or fewer) in a grid of at most 8x8, with a picture word bank, is a standard K page.",
     "1": "First grade: numbers to 20 with teen numbers and simple addition or subtraction within 10, "
          "digraphs and blends, CVCe words, two short sentences, directions that ask the child to read and write.",
     "2": "Second grade: numbers to 100 with place value, regrouping-free addition and subtraction, vowel teams "
@@ -76,12 +82,38 @@ def _grade_key(meta: dict) -> str:
 def _condense(a: dict) -> dict:
     p = a.get("params") or {}
     keep = {}
+    if a.get("type") == "color_by_code":
+        # The legend (code) is a dict, which the generic path below dropped, and the regions list was
+        # cut to its first 6 entries - often all "1". The reviewer then judged a 1-5 key as "only
+        # numeral 1" and rejected the page; builds reordered regions just to get past it. Show the
+        # legend and how many regions carry each numeral instead.
+        code = p.get("code") or {}
+        regs = p.get("regions") or []
+        per = {}
+        for r in regs:
+            if isinstance(r, (list, tuple)) and len(r) >= 3:
+                per[str(r[2])] = per.get(str(r[2]), 0) + 1
+        keep["art"] = p.get("art")
+        keep["legend"] = {str(k): (v[0] if isinstance(v, (list, tuple)) and v else v) for k, v in code.items()}
+        keep["regions_per_code"] = per
+        return keep
     for k, v in p.items():
         if "svg" in str(k).lower():                       # artwork is judged from the render, not the string
             keep[k] = "<artwork, see page>"; continue
+        if isinstance(v, dict):
+            # dict-valued params were dropped entirely, so the reviewer judged pages it could not see
+            keep[k] = {kk: (vv[:80] + "..." if isinstance(vv, str) and len(vv) > 80 else vv)
+                       for kk, vv in list(v.items())[:12] if "svg" not in str(kk).lower()}
+            continue
         if isinstance(v, str) and len(v) > 120: v = v[:120] + "..."
         if isinstance(v, list) and v and not isinstance(v[0], (dict, list, tuple)):
-            keep[k] = f"{len(v)} items {v[0]}..{v[-1]}" if len(v) > 2 else v
+            # A passage, word list or number row is the page's actual difficulty. "N items first..last"
+            # hid the middle of every passage, and the reviewer rejected questions whose answer sat
+            # in a line it was never shown. Show the whole list unless it is genuinely long.
+            if len(v) <= 2 or len(" ".join(map(str, v))) <= 600:
+                keep[k] = v
+            else:
+                keep[k] = list(v[:10]) + [f"... {len(v) - 10} more"]
         elif isinstance(v, (str, int, float)):
             keep[k] = v
         elif isinstance(v, list):
@@ -150,6 +182,68 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
 
+# Page types whose answer is independent writing (numerals, words, letters or symbols with no dotted
+# model) or arithmetic. The PreK reviewer rejected every one of these on new builds (DeepSeek never
+# kept one; the few that shipped were hand-reviewed), and each rejection cost a rewrite plus a
+# 2-5 minute re-review. Catching them here costs nothing.
+PREK_NOT_ON_GRADE = {
+    "count_and_write": "writing the numeral with no dotted model",
+    "missing_numbers": "writing missing numerals with no dotted model",
+    "number_bonds": "number bonds (part-part-whole is K)",
+    "number_line_jumps": "adding or subtracting on a number line",
+    "compare_quantities": "writing <, > or = symbols",
+    "addition_pictures": "addition (K)",
+    "subtraction_crossout": "subtraction (K)",
+    "trace_and_copy_words": "copying words with no dotted model",
+    "letter_sound_write": "writing the letter for a sound with no dotted model",
+}
+K_MAX = 10              # matches ANCHORS["k"]: the reviewer judges against "numbers to 10"
+K_WORD_SEARCH = {"words": 8, "letters": 6, "size": 8}
+
+
+def check_bands(content: dict, meta: dict | None = None) -> list[str]:
+    """Grade-band rules the reviewer applied on every run, checked before it is called.
+
+    Kept apart from check_limits because a few already-sold products break them (two PreK packets
+    use count_and_write, one K packet counts to 12): content_check makes these errors for new
+    packets and warnings for rebuilds, so a sold packet can still be repaired.
+    """
+    key = _grade_key(meta if _has_grade(meta) else content); out = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        if key == "prek" and t in PREK_NOT_ON_GRADE:
+            out.append(f"PreK activity p{i} '{title}' is {t} ({PREK_NOT_ON_GRADE[t]}), which the reviewer "
+                       f"treats as Kindergarten; PreK answers are circled, traced, colored or matched "
+                       f"(count_and_circle, trace_numbers, pattern_ab, color_by_code, match_same, category_sort, trace_words).")
+        elif key == "k":
+            nums = []
+            for lk in ("items", "numbers"):
+                for n in (p.get(lk) or []):
+                    c = n
+                    if isinstance(n, dict):
+                        c = n.get("count") or n.get("whole") or n.get("total")
+                        if c is None and ("a" in n or "b" in n):
+                            try: c = int(n.get("a", 0)) + int(n.get("b", 0))
+                            except (TypeError, ValueError): c = None
+                    if isinstance(c, (int, float)) and not isinstance(c, bool):
+                        nums.append(c)
+            if t == "number_line_jumps" and isinstance(p.get("max_num"), (int, float)):
+                nums.append(p["max_num"])
+            if nums and max(nums) > K_MAX:
+                out.append(f"Kindergarten activity p{i} '{title}' uses {max(nums)}, above the K band of "
+                           f"numbers to {K_MAX}.")
+            if t == "word_search":
+                words = [re.sub(r"[^A-Za-z]", "", str(w)) for w in (p.get("words") or [])]
+                long_ = [w for w in words if len(w) > K_WORD_SEARCH["letters"]]
+                size = int(p.get("size", 8) or 8)
+                if len(words) > K_WORD_SEARCH["words"] or long_ or size > K_WORD_SEARCH["size"]:
+                    out.append(f"Kindergarten word search p{i} '{title}' has {len(words)} words"
+                               f"{', long words ' + str(long_) if long_ else ''}, grid {size}; K allows up to "
+                               f"{K_WORD_SEARCH['words']} words of {K_WORD_SEARCH['letters']} letters or fewer "
+                               f"in a grid of at most {K_WORD_SEARCH['size']}.")
+    seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
+
+
 def check_reps(content: dict, meta: dict | None = None) -> list[str]:
     """Pages that leave most of the sheet blank because too few items were planned.
 
@@ -214,6 +308,7 @@ def build_prompt(content: dict, meta: dict) -> str:
                            theme=content.get("theme") or "", anchors=ANCHORS[key],
                            activities=json.dumps(acts, indent=1, ensure_ascii=False))
     warn = check_limits(content, meta)
+    warn += check_bands(content, meta)
     warn += check_reps(content, meta)
     if warn:
         prompt += ("\n\nDeterministic checks already flag these grade violations - confirm each of them in your "

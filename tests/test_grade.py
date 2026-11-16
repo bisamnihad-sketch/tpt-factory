@@ -121,6 +121,63 @@ class CheckLimits(unittest.TestCase):
         self.assertIn("has trace_sentences copy=True", prompt)
 
 
+class Bands(unittest.TestCase):
+    """check_bands: the rules the reviewer applied on every run, checked before it is called."""
+
+    def test_prek_writing_types_are_flagged(self):
+        c = {"grade": "PreK", "activities": [{"type": t, "title": t} for t in sorted(grade.PREK_NOT_ON_GRADE)]}
+        self.assertEqual(len(grade.check_bands(c)), len(grade.PREK_NOT_ON_GRADE))
+
+    def test_prek_answer_by_circle_trace_color_match_is_clean(self):
+        c = {"grade": "PreK", "activities": [{"type": t, "title": t} for t in (
+            "count_and_circle", "trace_numbers", "pattern_ab", "color_by_code", "match_same",
+            "category_sort", "trace_words")]}
+        self.assertEqual(grade.check_bands(c), [])
+
+    def test_k_above_ten_is_flagged_and_ten_is_not(self):
+        c = {"grade": "Kindergarten", "activities": [
+            {"type": "count_and_circle", "title": "A", "params": {"items": [{"count": 10}]}},
+            {"type": "number_line_jumps", "title": "B", "params": {"max_num": 12, "items": [{"a": 3, "b": 2}]}}]}
+        w = grade.check_bands(c)
+        self.assertEqual(len(w), 1); self.assertIn("'B' uses 12", w[0])
+
+    def test_k_word_search_limits(self):
+        ok = {"type": "word_search", "title": "Fine", "params": {"words": ["PIE", "CORN", "TURKEY"], "size": 7}}
+        big = {"type": "word_search", "title": "Big", "params": {"words": ["PUMPKINS"] + ["CAT"] * 8, "size": 9}}
+        w = grade.check_bands({"grade": "Kindergarten", "activities": [ok, big]})
+        self.assertEqual(len(w), 1); self.assertIn("'Big'", w[0])
+
+    def test_first_grade_is_not_held_to_k_bands(self):
+        c = {"grade": "1st Grade", "activities": [
+            {"type": "count_and_circle", "title": "A", "params": {"items": [{"count": 18}]}}]}
+        self.assertEqual(grade.check_bands(c), [])
+
+    def test_bands_reach_the_reviewer_prompt(self):
+        c = {"title": "T", "grade": "PreK", "activities": [{"type": "count_and_write", "title": "How Many?"}]}
+        self.assertIn("count_and_write", grade.build_prompt(c, {"grade": "PreK"}).split("Deterministic checks")[1])
+
+
+class Condense(unittest.TestCase):
+    """What the reviewer is shown must be what the child sees."""
+
+    def test_color_by_code_shows_the_whole_legend(self):
+        a = {"type": "color_by_code", "params": {"art": "turkey",
+             "code": {"1": ["brown", "#7A4A2A"], "2": ["orange", "#F28C28"], "3": ["red", "#D33"]},
+             "regions": [[0.1, 0.1, "1"]] * 7 + [[0.5, 0.5, "2"], [0.6, 0.6, "3"]]}}
+        c = grade._condense(a)
+        self.assertEqual(c["legend"], {"1": "brown", "2": "orange", "3": "red"})
+        self.assertEqual(c["regions_per_code"], {"1": 7, "2": 1, "3": 1})
+
+    def test_a_short_passage_is_shown_in_full(self):
+        lines = ["The leaf is red.", "The leaf falls.", "I see the red leaf.", "It is fall."]
+        c = grade._condense({"type": "reading_comprehension", "params": {"passage": lines}})
+        self.assertEqual(c["passage"], lines)
+
+    def test_dict_params_are_no_longer_dropped(self):
+        c = grade._condense({"type": "x", "params": {"key": {"a": "b"}}})
+        self.assertEqual(c["key"], {"a": "b"})
+
+
 class Review(unittest.TestCase):
     def _review(self, raw):
         """Patch the lane grade.review() actually calls.

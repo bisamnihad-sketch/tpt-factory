@@ -3,8 +3,10 @@
 
 1. Pulls fresh Algolia Top-300 searches -> control-center/data/top_searches.json.
 2. Pulls configured grade & seasonal seeds -> control-center/data/pulls/<timestamp>.json.
-3. Syncs any matching page-1 browse signals from /opt/tpt-control-center/data/research_signals.db
-   into control-center/data/term_signals.json (including median_price, totalCount, median_evals, max_evals).
+3. Syncs any matching page-1 browse signals from this workspace's own
+   control-center/data/research_signals.db (migrated out of the retired
+   tpt.merchflow.cloud project on 2026-11-15) into control-center/data/term_signals.json
+   (including median_price, totalCount, median_evals, max_evals).
 4. Runs live TpT verification (tpt_check.check) on up to --check-limit top unchecked/stale terms.
 """
 from __future__ import annotations

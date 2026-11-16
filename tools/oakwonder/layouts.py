@@ -353,6 +353,7 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     sheets' union should land (x0,y0,x1,y1 in panel px); default = centred with pad."""
     pgs = [Image.open(base / p) for p in asset["pages"]]
     scene = Image.open(base / asset["scene"]).convert("RGB")
+    unused = []          # blank sheets in the photo that no page is laid on (see _unused_q2 below)
     if asset.get("corners"):
         quads = [list(map(tuple, q)) for q in asset["corners"]]
     else:
@@ -373,6 +374,7 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
                 alt = []
             if len(alt) > 1:
                 quads = _pick_sheets(alt, asset.get("hand_side"), 1)
+                unused = [q for q in alt if q not in quads]
             else:
                 quads = found
         else:
@@ -411,6 +413,10 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         im = Image.composite(im, bgim, valid.filter(ImageFilter.GaussianBlur(3)))
     sx = w / (u[1][0] - u[0][0]); sy = h / (u[2][1] - u[1][1])
     q2 = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q] for q in quads]
+    # Where the photo's other blank sheets land in the panel. One page on a two-sheet photo leaves
+    # the second sheet's edge in frame as a white sliver; a caller that cares can cover it.
+    asset["_unused_q2"] = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q]
+                           for q in unused]
     occ = None
     asset["_frame"] = MC.frame_check(q2, pw, ph, box)
     want_hand = (S is None or S.s.get("hand", True)) and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
@@ -835,6 +841,110 @@ def _clean_page(rel, base, pw, ph, S, pad=0.045):
     return c
 
 
+def _hand_zone(side, sw, sh):
+    """Scene-pixel rectangle the hand and sleeve can occupy, from the scene's hand_side.
+
+    hand_mask only measures skin that lies ON a sheet; the arm and sleeve run off the sheet to
+    the photo edge, so the desk crop has to stay clear of the whole corner the hand comes from.
+    The rectangles are deliberately generous: a crop that shows a stray sleeve is the exact
+    "second hand" defect the side panes exist to avoid.
+    """
+    s = (side or "").strip().lower().replace("_", "-")
+    x0, y0, x1, y1 = 0, 0, sw, sh
+    if "right" in s: x0 = sw * 0.45
+    if "left" in s: x1 = sw * 0.55
+    if "bottom" in s: y0 = sh * 0.40
+    if "top" in s: y1 = sh * 0.60
+    if s in ("right", "left"):            # no vertical hint: the hand reaches in from below
+        y0 = sh * 0.30
+    if not s:                             # unknown side: keep the crop in the top half
+        y0 = sh * 0.45
+    return (x0, y0, x1, y1)
+
+
+def _desk_crop(asset, base, pw, ph):
+    """A pw x ph piece of this asset's desk photo with no paper and no hand in it, or None.
+
+    interior-3up's side column sits on the same desk as the hero pane (wood, crayons, leaves),
+    but the bank photos are shot with blank sheets and a child's hand in frame. The sheet corners
+    are known (bank metadata or find_sheets) and so is the hand side, so the largest window of the
+    pane's aspect that avoids both is cut out and scaled to the pane. Returns None when the photo
+    has no usable clear desk, and the caller falls back to the plain background.
+    """
+    import numpy as np
+    sc = asset.get("scene") or ""
+    if not sc:
+        return None
+    try:
+        scene = Image.open(Path(base) / sc).convert("RGB")
+    except Exception:
+        return None
+    W0, H0 = scene.size
+    quads = asset.get("corners")
+    if not quads:
+        try:
+            quads = MC.find_sheets(scene, 2)
+        except SystemExit:
+            try:
+                quads = MC.find_sheets(scene, 1)
+            except SystemExit:
+                return None
+    k = 8                                     # search on a 1/8 grid: fast, and precise enough
+    gw, gh = max(1, W0 // k), max(1, H0 // k)
+    m = Image.new("L", (gw, gh), 0)
+    dr = ImageDraw.Draw(m)
+    for q in quads:
+        dr.polygon([(x / k, y / k) for x, y in q], fill=255)
+    m = m.filter(ImageFilter.MaxFilter(7))    # ~24px of clearance around each sheet (and its shadow)
+    if MC.scene_hand(base, asset) is not False:
+        hx0, hy0, hx1, hy1 = _hand_zone(asset.get("hand_side"), W0, H0)
+        dr = ImageDraw.Draw(m)
+        dr.rectangle([hx0 / k, hy0 / k, hx1 / k, hy1 / k], fill=255)
+    bad = (np.asarray(m) > 0).astype(np.int64)
+    ii = np.pad(bad.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    asp = pw / max(1.0, ph)
+    best = None
+    for hh in range(gh, max(4, int(gh * 0.12)) - 1, -2):
+        ww = int(round(hh * asp))
+        if ww < 2 or ww > gw:
+            continue
+        # every window of this size at once: forbidden-pixel count from the integral image
+        s = ii[hh:, ww:] - ii[:-hh, ww:] - ii[hh:, :-ww] + ii[:-hh, :-ww]
+        ok = np.argwhere(s <= 0.004 * hh * ww)
+        if len(ok):
+            # among equal-size windows prefer the one nearest the photo's edge corner: that is
+            # where the props (pumpkins, crayons, leaves) are, rather than bare wood between sheets
+            ys, xs = ok[:, 0], ok[:, 1]
+            cx, cy = xs + ww / 2, ys + hh / 2
+            edge = np.minimum(cx, gw - cx) + np.minimum(cy, gh - cy)
+            i = int(np.argmin(edge))
+            best = (int(xs[i]) * k, int(ys[i]) * k, ww * k, hh * k)
+            break
+    if not best:
+        return None
+    x, y, w, h = best
+    crop = scene.crop((x, y, x + w, y + h)).resize((int(pw), int(ph)), Image.LANCZOS)
+    if pw / max(1, w) > 1.6:                  # heavily upscaled: soften so it reads as depth, not blur
+        crop = crop.filter(ImageFilter.GaussianBlur(1.2))
+    return crop
+
+
+def _lay_page(c, rel, base, box, pad=0.07):
+    """Lay one real page flat inside box on canvas c (a desk crop), with a soft drop shadow."""
+    pg = Image.open(Path(base) / rel).convert("RGB")
+    bx0, by0, bx1, by1 = box
+    bw, bh = bx1 - bx0, by1 - by0
+    asp = pg.width / pg.height
+    h = min(bh * (1 - 2 * pad), bw * (1 - 2 * pad) / asp); w = h * asp
+    x, y = bx0 + (bw - w) / 2, by0 + (bh - h) / 2
+    sh = Image.new("L", c.size, 0)
+    ImageDraw.Draw(sh).rectangle([x + 6, y + 10, x + w + 6, y + h + 10], fill=150)
+    sh = sh.filter(ImageFilter.GaussianBlur(12))
+    dark = Image.blend(c, Image.new("RGB", c.size, (0, 0, 0)), 0.55)
+    c.paste(Image.composite(dark, c, sh))
+    c.paste(pg.resize((max(1, int(w)), max(1, int(h))), Image.LANCZOS), (int(x), int(y)))
+
+
 def _topup_pages(base, pages, want=3):
     """Add distinct real activity pages from the same build until `pages` holds `want` of them.
 
@@ -915,34 +1025,66 @@ def t_interior_3up(asset, base, S, H, right):
 
     ghosts = []
 
-    def _panel(pg, pw, ph, xy, hand=False):
+    def _hero(pg, pw, ph, xy):
+        """The big page, on the desk photo. The hand follows the Brand panel setting; the desk does not.
+
+        The desk used to be tied to the hand: with the hand off (and the panel preview always runs
+        hand-off) the hero fell through to a flat page on the background colour, so the preview
+        showed no desk at all while a real build showed one.
+        """
         a = dict(asset)
         a["pages"] = [pg]
         a.pop("corners", None)          # corners describe every sheet in the scene, not this pane
         # An explicit "hand": false in the spec always wins. Forcing the hero pane's hand on made
         # every hand-free build (and every scene with no pose) abort on the fail-closed mask.
-        a["hand"] = bool(hand) and asset.get("hand", True) is not False
-        if a["hand"]:
-            c.paste(photo(a, base, pw, ph, S=S), (int(xy[0]), int(xy[1])))
-            ghosts.extend(getattr(MC.composite, "ghosts", []) or [])
-        else:
-            # The desk photos are shot WITH a child's hand in frame, so any second pane reusing the
-            # same scene showed a second hand. Only the hero gets the photo; the rest are the real
-            # pages laid clean on the background, which is also what the approved grid looks like.
+        a["hand"] = asset.get("hand", True) is not False
+        if not a.get("scene"):
             c.paste(_clean_page(pg, base, int(pw), int(ph), S), (int(xy[0]), int(xy[1])))
-            ghosts.append(0.0)          # a clean pane covers its slot exactly: no blank sheet edge
+            ghosts.append(0.0)
+            return
+        im = photo(a, base, pw, ph, S=S)
+        ghosts.extend(getattr(MC.composite, "ghosts", []) or [])
+        for k in ("_hand", "_hand_expected", "_frame"):
+            if k in a: asset[k] = a[k]
+        # One page on a two-sheet photo leaves the second blank sheet's edge in frame. Cover it with
+        # clear desk from the same photo, feathered so the join does not read as a patch.
+        if a.get("_unused_q2"):
+            desk = _desk_crop(asset, base, pw, ph)
+            if desk is not None:
+                mk = Image.new("L", im.size, 0)
+                for q in a["_unused_q2"]:
+                    ImageDraw.Draw(mk).polygon([tuple(p) for p in q], fill=255)
+                mk = mk.filter(ImageFilter.MaxFilter(31)).filter(ImageFilter.GaussianBlur(10))
+                im = Image.composite(desk, im, mk)
+        c.paste(im, (int(xy[0]), int(xy[1])))
+
+    def _side(pgs, pw, ph, xy):
+        """The side column: the small pages laid on a hand-free piece of the same desk.
+
+        The desk photos are shot WITH a child's hand in frame, so reusing the whole photo for a
+        side pane showed a second hand. _desk_crop cuts a window clear of the sheets and the hand
+        side instead, so the column keeps the wood and props without the hand. With no usable
+        desk (no scene, or a photo that is all paper) the pages go on the background colour.
+        """
+        desk = _desk_crop(asset, base, pw, ph) if asset.get("scene") else None
+        if desk is None:
+            n = len(pgs); sh_ = (ph - gap * (n - 1)) // n
+            for k, pg in enumerate(pgs):
+                c.paste(_clean_page(pg, base, int(pw), int(sh_), S), (int(xy[0]), int(xy[1] + k * (sh_ + gap))))
+                ghosts.append(0.0)
+            return
+        n = len(pgs); slot = ph / n
+        for k, pg in enumerate(pgs):
+            _lay_page(desk, pg, base, (0, k * slot, pw, (k + 1) * slot), pad=0.06)
+            ghosts.append(0.0)          # a laid page covers its slot exactly: no blank sheet edge
+        c.paste(desk, (int(xy[0]), int(xy[1])))
 
     pages = [p for p in asset["pages"]][:3]
-    if len(pages) >= 3:
-        _panel(pages[0], bw, ih, (m, top), hand=True)
-        sh = (ih - gap) // 2
-        _panel(pages[1], sw, sh, (m + bw + gap, top))
-        _panel(pages[2], sw, sh, (m + bw + gap, top + sh + gap))
-    elif len(pages) == 2:
-        _panel(pages[0], bw, ih, (m, top), hand=True)
-        _panel(pages[1], sw, ih, (m + bw + gap, top))
+    if len(pages) >= 2:
+        _hero(pages[0], bw, ih, (m, top))
+        _side(pages[1:], sw, ih, (m + bw + gap, top))
     else:
-        _panel(pages[0], iw, ih, (m, top), hand=True)
+        _hero(pages[0], iw, ih, (m, top))
 
     # render_set records MC.composite.ghosts, which only exists when a photo pane ran. Publish the
     # per-pane list so a template with clean panes still reports ghost data instead of "no panel

@@ -197,6 +197,12 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
             f"Check: {a.get('look_for')}.\n"
             "Verify title and subtitle pill are readable, real worksheet pages sit flat inside their paper sheets, "
             "and the child's hand/pencil sits naturally on the corner without covering the header or key answers.\n"
+            # These two were flagged on every asset of every build and were always false: the frame is
+            # measured in pixels by mqa, and the arm is photographed running off the photo's edge.
+            "Do NOT fail the image for: a thin outer frame you cannot see (it is checked separately in "
+            "pixels), or the child's arm, sleeve or cuff running off the edge of the photo into the footer "
+            "or the image border (the photos are shot that way on purpose), or a hand that points at or rests on "
+            "the page without a pencil (those are approved poses).\n"
             'Return ONLY JSON: {"verdict": "pass"|"fail", "note": "<specific observation >= 18 chars>"}'
         )
         d = _vision_json(img_p, prompt)

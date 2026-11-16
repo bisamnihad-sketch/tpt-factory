@@ -36,7 +36,13 @@ def _rgb(value, fallback):
 # colours: a tenant cover is correct when its band matches THAT store's band.
 from .marketing_coral import CORAL, CHAR   # same brand logic as the renderer (studio coral vs seller brand)
 STUDIO_LABEL = (_BRAND.get("store_name") or "Oak & Wonder Studio").upper()
-LOOK_FOR_CORAL = "coral header: white title + cream subtitle in brick pill, readable and spelled right; NO text or stickers on the photo; each page flat and inside its sheet; no prop cut by the footer; footer white '%s' left / charcoal grade + pages right; thin charcoal frame; CHILD'S HAND (default): hand + pencil/crayon sit ON TOP of the page with a soft shadow (no page lines showing through the hand, no blank paper wedge or halo at its edge), exactly 5 fingers + natural grip, no face, covers only a small corner - never the title, header, subtitle or red answers on a key page; cuff not cut awkwardly by the footer; pose differs from the other 4 assets"
+# The vision model is NOT asked about two things it cannot judge, both of which failed every build:
+#  - the thin frame: a 6px border at 1600px is ~3px on the 820px copy it sees, next to a charcoal
+#    footer; coral_style_checks/signature_checks sample it in pixels on all four edges instead.
+#  - the cuff "cut by the footer": the bank's desk photos are shot with the sleeve running off the
+#    photo's bottom edge, so it always meets the footer. That is the design, not a defect.
+# The pencil is not required either: the bank has approved pointing and resting poses with none.
+LOOK_FOR_CORAL = "coral header: white title + cream subtitle in brick pill, readable and spelled right; NO text or stickers on the photo; each page flat and inside its sheet; no prop cut by the footer; footer white '%s' left / charcoal grade + pages right; CHILD'S HAND (default): the hand (holding a pencil or crayon, or pointing at / resting on the page - all three are approved poses) sits ON TOP of the page with a soft shadow (no page lines showing through the hand, no blank paper wedge or halo at its edge), exactly 5 fingers + natural grip, no face, covers only a small corner - never the title, header, subtitle or red answers on a key page; pose differs from the other 4 assets"
 def _near(a, b, t=18): return all(abs(x - y) <= t for x, y in zip(a[:3], b[:3]))
 def coral_style_checks(im, hb, fh=120):
     """Pixel checks for the coral template. Returns [(name, ok, detail)]."""

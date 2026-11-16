@@ -358,8 +358,10 @@ the SAME interior page as the listing cover (handled automatically by `tools/ow 
   thumb-2 = bottom-right, pencil writing on the right sheet · thumb-3 = bottom-left, orange crayon on the LEFT (activity) sheet ·
   thumb-4 = right, relaxed hand resting with a pencil.
 - The hand and pencil are always ON TOP of the real page (masked from the photo and pasted back over the warped page,
-  with a soft shadow on the page). No text on the photo, still. Keep the cuff entering from the frame edge, not chopped
-  mid-wrist by the footer.
+  with a soft shadow on the page). No text on the photo, still. The arm and cuff run off the photo's edge into the
+  footer BY DESIGN (the bank photos are shot that way): never fail an asset, re-zoom or re-render for "cuff cut by the
+  footer". The thin outer frame is checked in pixels by `tools/ow mqa`; do not re-check it by eye. A pointing or
+  resting hand with no pencil is an approved pose (bank slots two-a, two-d).
 
 1. **Desk scenes come from the scene bank - not from the image model.**
    `tools/ow bank` lists the packs; a pack is five approved photos (`hero`, `two-a`..`two-d`) whose

@@ -34,7 +34,7 @@ ROOT = HERE.parent.parent
 W = 1600
 TEMPLATES = ["band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean",
              "split-right", "diagonal-split", "center-band", "corner-tabs", "stacked-cards", "badge-hero",
-             "from-store"]
+             "from-store", "interior-3up"]
 FONT_DIRS = [HERE / "fonts", ROOT / "brand-vault" / "fonts", ROOT / "control-center" / "static" / "fonts"]
 
 # ------------------------------------------------------------------ fonts
@@ -102,6 +102,13 @@ DEFAULT_SIG = {
                "background": "#FFF8EE", "footer_bg": "#1F1F1F", "footer_text": "#FFFFFF", "ink": "#1F1F1F"},
     "title_font": "Anton", "body_font": "Poppins", "title_case": "upper", "title_weight": 700,
     "badge": "pill", "footer": "split", "footer_pos": "bottom", "frame": True, "hand": True,
+    # Type scale and the bold face. All four default to "no opinion" so every existing product renders
+    # byte-identically: scale 1.0 multiplies nothing and an empty bold_font falls back to body_font.
+    "title_scale": 1.0, "body_scale": 1.0, "footer_scale": 1.0, "bold_font": "",
+    # Band heights, as multipliers of each template's own measured default. Ratios rather than
+    # pixels because the same look is rendered at 1600x1600 (thumbs) and 1600x2070 (cover page);
+    # an absolute height would be correct on one canvas and wrong on the other.
+    "header_h_scale": 1.0, "footer_h_scale": 1.0,
 }
 
 class Style:
@@ -141,8 +148,72 @@ class Style:
         return out
 
 
-    def tf(self, size): return font(self.s["title_font"], size, int(self.s.get("title_weight") or 700), self.extra)
-    def bf(self, size, weight=700): return font(self.s["body_font"], size, weight, self.extra)
+    def tf(self, size):
+        """Title face, scaled by the operator's title_scale.
+
+        The scale multiplies the size the LAYOUT asked for, never a previous result: scaling a
+        fitted size would compound every time fit_lines stepped down, so a 1.1 setting would drift
+        instead of sitting 10% larger.
+        """
+        return font(self.s["title_font"], size * self.tsc, int(self.s.get("title_weight") or 700), self.extra)
+    def bf(self, size, weight=700):
+        """Body face, scaled by body_scale.
+
+        A non-empty bold_font replaces the body face wherever text is set bold, which is how a
+        design tool's "body + bold" pair behaves: one family for running text, another for emphasis.
+        Empty (the default) keeps the single-face look every existing product has.
+        """
+        fam = self.s["body_font"]
+        if weight >= 700 and self.s.get("bold_font"):
+            fam = self.s["bold_font"]
+        return font(fam, size * self.bsc, weight, self.extra)
+    def ff(self, size, weight=700):
+        """Footer face: its own size, its own scale, and the operator's bold face."""
+        fam = self.s.get("bold_font") or self.s["body_font"]
+        return font(fam, size * self.fsc, weight, self.extra)
+
+    @property
+    def tsc(self):
+        return float(self.s.get("title_scale") or 1.0)
+
+    @property
+    def bsc(self):
+        return float(self.s.get("body_scale") or 1.0)
+
+    @property
+    def fsc(self):
+        return float(self.s.get("footer_scale") or 1.0)
+
+    @property
+    def hsc(self):
+        """Header band height multiplier."""
+        return float(self.s.get("header_h_scale") or 1.0)
+
+    def hb(self, base_h):
+        """The header band height this layout would use, adjusted by the operator.
+
+        Applied to each template's OWN measured default, never to a shared constant: band-bottom
+        sits its band at the bottom of the canvas and band-top at the top, and they use different
+        numbers (470/400 vs 480/410). One global height would break all but one template.
+
+        Clamped so a tall band can never eat the photo area or the footer outright.
+        """
+        v = int(round(base_h * self.hsc))
+        return max(140, min(int(W * 0.55), v))
+
+    def fhb(self, canvas_h):
+        """The footer band height for this canvas, adjusted by the operator, and set for the pass.
+
+        FH is read directly by every template and by footer(), so the only reliable way to change
+        it for one render is to set it before that template runs. render() resets it in a finally.
+        """
+        v = int(round(FH * self.fhs))
+        return max(60, min(int(canvas_h * 0.22), v))
+
+    @property
+    def fhs(self):
+        """Footer band height multiplier."""
+        return float(self.s.get("footer_h_scale") or 1.0)
     def case(self, t):
         m = self.s.get("title_case")
         return t.upper() if m == "upper" else (t.title() if m == "title" else t)
@@ -216,9 +287,14 @@ def badge(c, cx, cy, text, S, maxw, size=70, anchor="center", behind=None):
 def footer(c, y0, h, S, right, x0=0, x1=None):
     x1 = W if x1 is None else x1; d = ImageDraw.Draw(c); st = S.s.get("footer", "split")
     left = S.store.upper(); mx = 56
-    f = S.bf(52)
-    while (f.getlength(left) > (x1 - x0) / 2 - 2 * mx or f.getlength(right) > (x1 - x0) / 2 - 2 * mx) and f.size > 20:
-        f = S.bf(f.size - 2)
+    # Step on the UNSCALED size and re-apply the scale each time. Stepping on f.size would pass an
+    # already-scaled size back into ff() and multiply again, which with footer_scale > 1 runs the
+    # loop down to a 0-pixel font and raises "invalid pixel size".
+    size = 52
+    f = S.ff(size)
+    while (f.getlength(left) > (x1 - x0) / 2 - 2 * mx or f.getlength(right) > (x1 - x0) / 2 - 2 * mx) and size > 20:
+        size -= 2
+        f = S.ff(size)
     cy = y0 + h / 2
     if st == "split":
         mid = (x0 + x1) / 2
@@ -239,7 +315,7 @@ def footer(c, y0, h, S, right, x0=0, x1=None):
         tx0 = x1 - mx - tw if S.s.get("footer_tag_side", "right") == "right" else x0 + mx
         ty0 = y0 + (h - th) // 2
         d.rounded_rectangle([tx0, ty0, tx0 + tw, ty0 + th], th // 3, fill=S.footer_bg)
-        d.text((tx0 + tw / 2, ty0 + th / 2), left, font=S.bf(min(40, th // 2)),
+        d.text((tx0 + tw / 2, ty0 + th / 2), left, font=S.ff(min(40, th // 2)),
                fill=S.footer_text, anchor="mm")
     else:  # minimal
         d.rectangle([x0, y0, x1, y0 + h], fill=S.bg); d.rectangle([x0 + mx, y0 + 6, x1 - mx, y0 + 12], fill=S.accent)
@@ -252,12 +328,55 @@ def _union(quads):
     xs = [p[0] for q in quads for p in q]; ys = [p[1] for q in quads for p in q]
     return [(min(xs), min(ys)), (max(xs), min(ys)), (max(xs), max(ys)), (min(xs), max(ys))]
 
+def _pick_sheets(found, hand_side, n):
+    """Choose which detected sheets to use when there are more sheets than pages.
+
+    The sheet under the hand must be kept: hand_mask only counts skin that falls ON a sheet, so
+    dropping it makes the mask read 0% and the fail-closed guard rejects the whole set. The hand
+    side in the scene metadata is the reliable signal, hence 'left'/'bottom-left' -> leftmost sheet.
+    """
+    side = (hand_side or "").strip().lower()
+
+    def cx(q):
+        return sum(p[0] for p in q) / len(q)
+
+    order = sorted(found, key=cx)
+    if side in ("left", "bottom-left", "top-left", "bottom_left", "top_left"):
+        return order[:n]
+    if side in ("right", "bottom-right", "top-right", "bottom_right", "top_right"):
+        return list(reversed(order))[:n]
+    return order[:n]
+
+
 def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     """Desk photo pw x ph with the REAL pages laid on its blank sheets. box = where the
     sheets' union should land (x0,y0,x1,y1 in panel px); default = centred with pad."""
     pgs = [Image.open(base / p) for p in asset["pages"]]
     scene = Image.open(base / asset["scene"]).convert("RGB")
-    quads = [list(map(tuple, q)) for q in asset["corners"]] if asset.get("corners") else MC.find_sheets(scene, len(pgs))
+    if asset.get("corners"):
+        quads = [list(map(tuple, q)) for q in asset["corners"]]
+    else:
+        # Detect the scene's REAL sheets, then pair them with the pages we actually have.
+        # Passing len(pgs) is wrong whenever the photo holds more sheets than the asset uses:
+        # on a two-sheet scene with one page it finds only the RIGHT-hand sheet, so a bottom-LEFT
+        # hand sits off that sheet, hand_mask measures 0% skin and aborts the entire set.
+        # Detect with len(pgs) first, the way the coral path does; only look for a second sheet
+        # when a single page came back and the scene may really hold two (find_sheets(1) is
+        # SAFE on a one-sheet photo, whereas asking for 2 there fails outright).
+        found = MC.find_sheets(scene, max(1, len(pgs)))
+        if len(pgs) == 1:
+            # find_sheets(2) RAISES on a genuine one-sheet photo, so this probe must be guarded:
+            # an unguarded call turned every single-sheet scene into a hard build failure.
+            try:
+                alt = MC.find_sheets(scene, 2)
+            except SystemExit:
+                alt = []
+            if len(alt) > 1:
+                quads = _pick_sheets(alt, asset.get("hand_side"), 1)
+            else:
+                quads = found
+        else:
+            quads = found[:max(1, len(pgs))]
     # same rule as the studio renderer: grow the page until it covers its sheet, so no blank
     # rim of paper is left beside the print (the seller layouts used to skip this and show a rim)
     quads = MC.fit_sheets(scene, quads)
@@ -335,7 +454,7 @@ def _title_lines(asset, S):
     return [S.case(l.strip()) for l in asset["title"].split("|") if l.strip()]
 
 def t_band_top(asset, base, S, H, right):
-    lines = _title_lines(asset, S); HB = 480 if len(lines) > 1 else 410
+    lines = _title_lines(asset, S); HB = S.hb(480 if len(lines) > 1 else 410)
     c = Image.new("RGB", (W, H), S.primary)
     ty = draw_title(c, (70, 34, W - 70, HB - 150), lines, S, S.title_on_primary)
     badge(c, W / 2, (ty + HB) / 2 + 4, S.case(asset["sub"]), S, W - 200, behind=S.primary)
@@ -344,7 +463,7 @@ def t_band_top(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_band_bottom(asset, base, S, H, right):
-    lines = _title_lines(asset, S); HB = 470 if len(lines) > 1 else 400
+    lines = _title_lines(asset, S); HB = S.hb(470 if len(lines) > 1 else 400)
     c = Image.new("RGB", (W, H), S.primary)
     ph = H - FH - HB
     c.paste(photo(asset, base, W, ph, S=S), (0, 0))
@@ -694,16 +813,167 @@ def _wrap_sub(sub, S, maxw, rows=3):
     out.append(cur)
     return out[:rows]
 
+def _clean_page(rel, base, pw, ph, S, pad=0.045):
+    """One real page laid on its own paper with a soft shadow — no desk photo, no hand.
+
+    Used by interior-3up's secondary panes. The build's desk photos are shot with a child's hand
+    in frame, so reusing the scene for a second pane showed a second hand on the same card.
+    """
+    pg = Image.open(Path(base) / rel).convert("RGB")
+    c = Image.new("RGB", (pw, ph), S.bg if S is not None else (255, 255, 255))
+    avail_w, avail_h = pw * (1 - 2 * pad), ph * (1 - 2 * pad)
+    asp = pg.width / pg.height
+    h = min(avail_h, avail_w / asp); w = h * asp
+    x, y = (pw - w) / 2, (ph - h) / 2
+    sh = Image.new("L", c.size, 0)
+    ImageDraw.Draw(sh).rectangle([x + 8, y + 12, x + w + 8, y + h + 12], fill=110)
+    sh = sh.filter(ImageFilter.GaussianBlur(14))
+    bg = S.bg if S is not None else (255, 255, 255)
+    sc = tuple(int(v * 0.55) for v in (rgb(bg) if isinstance(bg, str) else bg))
+    c = Image.composite(Image.new("RGB", c.size, sc), c, sh)
+    c.paste(pg.resize((max(1, int(w)), max(1, int(h))), Image.LANCZOS), (int(x), int(y)))
+    return c
+
+
+def _topup_pages(base, pages, want=3):
+    """Add distinct real activity pages from the same build until `pages` holds `want` of them.
+
+    A build spec carries one page per asset, but interior-3up is a three-page grid, so without
+    this the approved grid silently degraded to a single full-bleed page. Only real activity
+    pages are used (p-01..p-activity_pages): answer keys sit after that and would show up as
+    near-duplicates of a page already in the grid. Picks are SPREAD across the packet rather
+    than the first few, so a grid never shows three near-identical early pages. Never invents a
+    page - if the build is short, the layout's own 3->2->1 degrade takes over.
+    """
+    have = [str(p) for p in (pages or [])]
+    if len(have) >= want:
+        return have
+    seen = {os.path.basename(p) for p in have}
+    try:
+        cj = json.loads((Path(base) / "content.json").read_text(encoding="utf-8"))
+        n_real = int(cj.get("activity_pages") or 0)
+    except Exception:
+        n_real = 0
+    if not n_real:
+        return have
+    avail = ["hi/p-%02d.png" % i for i in range(1, n_real + 1)
+             if os.path.basename("hi/p-%02d.png" % i) not in seen
+             and (Path(base) / ("hi/p-%02d.png" % i)).exists()]
+    # spread: sample evenly across what is left so the panels look like different activities
+    need = want - len(have)
+    if avail and need > 0:
+        step = max(1, len(avail) // (need + 1))
+        picks = [avail[min(len(avail) - 1, step * (k + 1))] for k in range(need)]
+        for p in picks:
+            if p not in have:
+                have.append(p)
+    return have[:want]
+
+
+def t_interior_3up(asset, base, S, H, right):
+    """One big page on the left, one or two stacked on the right — the 'look inside' grid.
+
+    This is the approved interior grid: a short title band, a full-width subtitle strip, then the
+    content split 64.5% / remainder with the side column stacked. It is deliberately NOT a
+    full-bleed desk photo: the panels sit on the background colour with a small gutter, so each
+    page reads as its own sheet instead of merging into one wide photo.
+
+    Degrades honestly by how many real pages the asset carries: three pages is the full grid, two
+    gives a tall single side panel, and one page lets the hero span the whole content width. No
+    panel is ever filled with a duplicate of a page already shown.
+    """
+    lines = _title_lines(asset, S)
+    d = ImageDraw.Draw
+    HB = S.hb(max(300, int(H * 0.205)))     # title band + subtitle strip
+    SH = max(70, int(H * 0.074))           # full-width subtitle strip
+    top = HB + int(H * 0.012)
+    bot = H - FH - int(H * 0.012)
+    gap = max(8, int(W * 0.012))
+    m = max(8, int(W * 0.012))
+
+    c = Image.new("RGB", (W, H), S.bg)
+    d(c).rectangle([0, 0, W, HB - SH], fill=S.primary)
+    draw_title(c, (int(W * 0.06), int((HB - SH) * 0.10), int(W * 0.94), int((HB - SH) * 0.94)),
+               lines, S, S.title_on_primary)
+
+    # The full-width strip is this template's signature, so it replaces the badge SHAPE other
+    # templates use; badge "none" still removes it, which keeps that control meaningful here.
+    if S.s.get("badge", "pill") != "none":
+        d(c).rectangle([0, HB - SH, W, HB], fill=S.accent)
+        sub = S.case(asset["sub"])
+        # step the unscaled size, same reason as footer(): re-scaling an already-scaled size compounds
+        sz = int(SH * 0.46)
+        f = S.bf(sz)
+        while sz > 14 and f.getlength(sub) > W * 0.90:
+            sz -= 2
+            f = S.bf(sz)
+        d(c).text((W / 2, HB - SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
+
+    iw, ih = W - 2 * m, bot - top
+    bw = int(iw * 0.645)
+    sw = iw - bw - gap
+
+    ghosts = []
+
+    def _panel(pg, pw, ph, xy, hand=False):
+        a = dict(asset)
+        a["pages"] = [pg]
+        a.pop("corners", None)          # corners describe every sheet in the scene, not this pane
+        # An explicit "hand": false in the spec always wins. Forcing the hero pane's hand on made
+        # every hand-free build (and every scene with no pose) abort on the fail-closed mask.
+        a["hand"] = bool(hand) and asset.get("hand", True) is not False
+        if a["hand"]:
+            c.paste(photo(a, base, pw, ph, S=S), (int(xy[0]), int(xy[1])))
+            ghosts.extend(getattr(MC.composite, "ghosts", []) or [])
+        else:
+            # The desk photos are shot WITH a child's hand in frame, so any second pane reusing the
+            # same scene showed a second hand. Only the hero gets the photo; the rest are the real
+            # pages laid clean on the background, which is also what the approved grid looks like.
+            c.paste(_clean_page(pg, base, int(pw), int(ph), S), (int(xy[0]), int(xy[1])))
+            ghosts.append(0.0)          # a clean pane covers its slot exactly: no blank sheet edge
+
+    pages = [p for p in asset["pages"]][:3]
+    if len(pages) >= 3:
+        _panel(pages[0], bw, ih, (m, top), hand=True)
+        sh = (ih - gap) // 2
+        _panel(pages[1], sw, sh, (m + bw + gap, top))
+        _panel(pages[2], sw, sh, (m + bw + gap, top + sh + gap))
+    elif len(pages) == 2:
+        _panel(pages[0], bw, ih, (m, top), hand=True)
+        _panel(pages[1], sw, ih, (m + bw + gap, top))
+    else:
+        _panel(pages[0], iw, ih, (m, top), hand=True)
+
+    # render_set records MC.composite.ghosts, which only exists when a photo pane ran. Publish the
+    # per-pane list so a template with clean panes still reports ghost data instead of "no panel
+    # data" (which mqa reports as a blank-sheet-edge failure).
+    MC.composite.ghosts = ghosts
+
+    footer(c, H - FH, FH, S, right)
+    return c
+
+
 RENDER = {"band-top": t_band_top, "band-bottom": t_band_bottom, "split-side": t_split_side,
           "full-photo-overlay": t_full_photo_overlay, "frame-border": t_frame_border, "minimal-clean": t_minimal_clean,
           "split-right": t_split_right, "diagonal-split": t_diagonal_split, "center-band": t_center_band,
           "corner-tabs": t_corner_tabs, "stacked-cards": t_stacked_cards, "badge-hero": t_badge_hero,
-          "from-store": t_from_store}
+          "from-store": t_from_store, "interior-3up": t_interior_3up}
 
 def render(asset, base, S: Style, grade_label, pages, H=W):
     right = f"{grade_label} • {pages} PAGES"
     random.seed(1)
-    ac = dict(asset); c = RENDER[S.template](ac, base, S, H, right)
+    # Apply the operator's band heights for this render only. FH is a module global that every
+    # template and footer() read directly, so it must be set before the template runs and restored
+    # afterwards — a stale value would silently resize the next canvas (thumbs are 1600, the cover
+    # page is 2070). band_h() must stay factored by H where the template already factored it.
+    global FH
+    saved_fh = FH
+    ac = dict(asset)
+    try:
+        FH = S.fhb(H)
+        c = RENDER[S.template](ac, base, S, H, right)
+    finally:
+        FH = saved_fh
     for k in ("_hand", "_hand_expected", "_frame"):      # photo() records these on the copy
         if k in ac: asset[k] = ac[k]
     # Footer at the top: every template composes its footer into the band at the BOTTOM of the
@@ -711,27 +981,30 @@ def render(asset, base, S: Style, grade_label, pages, H=W):
     # band above it, and redraw the footer there — no template needs to know. The cover-page
     # render is H=2070 pre-resize, so the shift is measured on the real canvas, not on W.
     if S.footer_pos == "top":
-        c = _footer_to_top(c, H, right, S)
+        c = _footer_to_top(c, H, right, S, S.fhb(H))
     if S.s.get("frame", True):
         ImageDraw.Draw(c).rectangle([0, 0, W - 1, H - 1], outline=S.ink, width=6)
     return c
 
 
-def _footer_to_top(c, H, right, S):
+def _footer_to_top(c, H, right, S, fh):
     """Move the rendered footer band from the bottom edge to the top edge.
 
     A pure translation: the band is cut from the bottom, the content slides down by
-    exactly FH, and the band is pasted in the space that opens at the top. Content
-    height is H-FH and it is pasted at y=FH, so it covers the canvas exactly — no
+    exactly fh, and the band is pasted in the space that opens at the top. Content
+    height is H-fh and it is pasted at y=fh, so it covers the canvas exactly — no
     pixel is lost, cropped or resized. (The templates all reserve the footer band at
-    y=H-FH and draw nothing else there, which is what makes this safe.)
+    y=H-fh and draw nothing else there, which is what makes this safe.)
+
+    fh is passed in rather than read from the module global: at this point render() has already
+    restored FH, and using the restored value here would move the band by the wrong amount.
     """
     try:
-        band = c.crop((0, H - FH, W, H))
-        out = c.crop((0, 0, W, H - FH))
+        band = c.crop((0, H - fh, W, H))
+        out = c.crop((0, 0, W, H - fh))
         full = Image.new("RGB", (W, H), S.bg)
         full.paste(band, (0, 0))
-        full.paste(out, (0, FH))
+        full.paste(out, (0, fh))
         return full
     except Exception:
         return c
@@ -747,7 +1020,18 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
                          "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"], "ghost": getattr(MC.composite, "ghosts", [])}]}
         if a["name"] == "cover":
             cp = MC.cover_page_asset(spec, a, base)          # never the same interior page as the cover
-            cp = dict(cp); im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
+            cp = dict(cp)
+            # The grid tops the cover up to three pages, but PDF page 1 must be ONE page: reusing
+            # the grid made the cover page repeat pages the listing cover already shows, which mqa
+            # correctly flags as "cover-page shows the cover's own page".
+            if spec.get("cover_page_pages"):
+                cp["pages"] = list(spec["cover_page_pages"])[:1]
+            else:
+                # Page 1 must be the page the listing cover LEADS with (the grid's hero slot), since
+                # that is what a buyer reads as "the cover". The grid may show three pages; the PDF
+                # page shows the one the cover leads on.
+                cp["pages"] = [a["pages"][0]]
+            im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
             im2.resize((1632, 2112), Image.LANCZOS).save(out / "cover-page.png", optimize=True)
             qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "signature",
                                 "template": S.template, "pages": cp["pages"], "cover_pages": a["pages"], "hand": cp.get("_hand", "off"), "hand_expected": cp.get("_hand_expected", False), "frame": cp.get("_frame", [])}

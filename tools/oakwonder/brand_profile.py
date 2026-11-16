@@ -35,12 +35,17 @@ DEFAULTS = {
     # fonts
     "heading_font": "Anton",
     "body_font": "Andika",
+    # the face used for bold body text (footers, strips, badges). Empty = use body_font.
+    "bold_font": "",
     # optional flourishes
     "hand_with_pencil": True,
     "reference_image": "",
     "logo": "",
     # free-text
     "grades": "PreK-2nd",
+    # set by the owner's Brand panel. The renderer keys off this to let the studio's own account
+    # render a signature look; without it marketing_coral keeps the studio's coded band-top look.
+    "signature_owner": False,
 }
 
 HEX_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -132,7 +137,7 @@ def clean_look(raw) -> dict:
 
 SIGNATURE_TEMPLATES = ("band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border",
                        "minimal-clean", "split-right", "diagonal-split", "center-band", "corner-tabs",
-                       "stacked-cards", "badge-hero", "from-store")
+                       "stacked-cards", "badge-hero", "from-store", "interior-3up")
 
 
 def _sig_templates() -> tuple:
@@ -170,9 +175,19 @@ def clean_signature(raw) -> dict:
     cc = {k: cols[k].strip().upper() for k in SIG_COLORS if isinstance(cols.get(k), str) and HEX_RX.match(cols[k].strip())}
     if cc:
         out["colors"] = cc
-    for k in ("title_font", "body_font"):
-        if isinstance(raw.get(k), str) and _FONT_RX.match(raw[k].strip()):
-            out[k] = raw[k].strip()
+    for k in ("title_font", "body_font", "bold_font"):
+        if isinstance(raw.get(k), str) and (not raw[k].strip() or _FONT_RX.match(raw[k].strip())):
+            # bold_font may legitimately be "" (= use the body face); the others must name a face
+            if raw[k].strip() or k == "bold_font":
+                out[k] = raw[k].strip()
+    # Type scale. Bounded hard: these multiply a font size, so 9.0 would push text off the canvas.
+    # Absent or 1.0 means "default", and is stored as-is so a saved look round-trips unchanged.
+    for k in ("title_scale", "body_scale", "footer_scale", "header_h_scale", "footer_h_scale"):
+        v = raw.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            f = float(v)
+            if 0.5 <= f <= 2.0:
+                out[k] = round(f, 2)
     if raw.get("title_case") in ("upper", "title", "as-is"):
         out["title_case"] = raw["title_case"]
     try:
@@ -260,6 +275,12 @@ def normalise(raw: dict | None) -> dict:
             continue
         if k == "hand_with_pencil":
             out[k] = bool(v)
+            continue
+        if k == "signature_owner":
+            # must stay a real bool: the renderer tests `is True`, and normalise() stringifies
+            # every other scalar, so without this branch the flag saves as the string "True"
+            # and the studio silently never renders its own signature look.
+            out[k] = v is True
             continue
         if isinstance(v, (str, int, float)):
             out[k] = str(v).strip()

@@ -1,5 +1,6 @@
 {
  "body_font": "Andika",
+ "bold_font": "",
  "copyright": "\u00a9 {store_name}",
  "coral_cream": "#FFF4E0",
  "coral_header": "#DE5234",
@@ -12,6 +13,7 @@
  "ink_color": "#111111",
  "logo": "",
  "reference_image": "",
+ "signature_owner": false,
  "store_name": "Oak & Wonder Studio",
  "strip_color": "#F8D878",
  "strip_text_color": "#222222",

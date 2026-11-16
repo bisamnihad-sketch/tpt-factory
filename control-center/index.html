@@ -308,6 +308,125 @@
             <span class="muted small" id="brState" aria-live="polite"></span>
           </div>
         </div>
+
+        <!-- ---------------- brand style: layout, fonts, footer, colours ---------------- -->
+        <div class="page-head" style="margin-top:28px">
+          <div class="page-title">
+            <p class="kicker">Style</p>
+            <h1>Look &amp; layout</h1>
+            <p class="lede">The layout engine your covers and thumbnails render from. Pick a template, the two faces, footer treatment and palette, preview it on a real packet, then save. Saving switches new builds to this look; <b>Reset</b> returns to the coded studio default.</p>
+          </div>
+        </div>
+
+        <div class="card form-card">
+          <div id="bs-warn" class="notice" hidden></div>
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="bsTemplate">Layout template</label>
+              <select id="bsTemplate" class="field"></select>
+              <p class="hint" id="bsTemplateHint"></p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleFont">Heading font</label>
+              <select id="bsTitleFont" class="field"></select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBodyFont">Body font</label>
+              <select id="bsBodyFont" class="field"></select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBoldFont">Bold font</label>
+              <select id="bsBoldFont" class="field"></select>
+              <p class="hint">Used wherever body text is bold — footers, strips, badges. Leave on "Same as body" to use one face.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleScale">Title size <span class="muted mono" id="bsTitleScaleVal">100%</span></label>
+              <input id="bsTitleScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Scales the fitted title. Long titles still shrink to fit the band.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBodyScale">Body size <span class="muted mono" id="bsBodyScaleVal">100%</span></label>
+              <input id="bsBodyScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Badges, subtitle strips and running text.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterScale">Footer size <span class="muted mono" id="bsFooterScaleVal">100%</span></label>
+              <input id="bsFooterScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Store name and page count in the footer bar.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsHeaderH">Header height <span class="muted mono" id="bsHeaderHVal">100%</span></label>
+              <input id="bsHeaderH" class="field" type="range" min="60" max="220" step="5" value="100">
+              <p class="hint">Depth of the title band. Scales each template's own band, so it stays right on every layout and canvas size.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterH">Footer height <span class="muted mono" id="bsFooterHVal">100%</span></label>
+              <input id="bsFooterH" class="field" type="range" min="60" max="220" step="5" value="100">
+              <p class="hint">Depth of the footer bar, independent of its text size.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleCase">Title case</label>
+              <select id="bsTitleCase" class="field">
+                <option value="upper">UPPERCASE</option>
+                <option value="title">Title Case</option>
+                <option value="as-is">As typed</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleWeight">Heading weight</label>
+              <select id="bsTitleWeight" class="field">
+                <option>400</option><option>500</option><option>600</option>
+                <option>700</option><option>800</option><option>900</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooter">Footer style</label>
+              <select id="bsFooter" class="field">
+                <option value="split">Split (white | black)</option>
+                <option value="solid">Solid band</option>
+                <option value="minimal">Minimal</option>
+                <option value="corner-tag">Corner tag</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterPos">Footer position</label>
+              <select id="bsFooterPos" class="field">
+                <option value="bottom">Bottom</option>
+                <option value="top">Top</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBadge">Badge</label>
+              <select id="bsBadge" class="field">
+                <option value="pill">Pill</option>
+                <option value="box">Box</option>
+                <option value="ribbon">Ribbon</option>
+                <option value="starburst">Starburst</option>
+                <option value="none">None</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label">Treatments</label>
+              <label class="inline" style="cursor:pointer;gap:8px;display:flex;margin-top:8px">
+                <input type="checkbox" id="bsFrame"> <span class="small">Thin frame</span>
+              </label>
+              <label class="inline" style="cursor:pointer;gap:8px;display:flex;margin-top:6px">
+                <input type="checkbox" id="bsHand"> <span class="small">Child's hand in photos</span>
+              </label>
+            </div>
+          </div>
+
+          <h2 class="h2" style="margin:18px 0 8px">Palette</h2>
+          <div class="form-grid" id="bsColors"></div>
+
+          <div class="form-actions" style="margin-top:16px">
+            <button type="button" class="btn" id="bsPreview">Preview</button>
+            <button type="button" class="btn btn-primary" id="bsSaveStyle">Save look</button>
+            <button type="button" class="btn btn-ghost" id="bsReset">Reset to studio default</button>
+            <span class="muted small" id="bsState" aria-live="polite"></span>
+          </div>
+          <div id="bsPrev" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:14px"></div>
+        </div>
       </section>
 
       <section id="admin" class="panel" role="tabpanel" aria-label="Admin">
@@ -474,5 +593,6 @@
 <script defer src="/static/products.js?v=2"></script>
 <script defer src="/static/bundles.js?v=2"></script>
 <script src="/static/settings.js?v=2"></script>
+<script src="/static/brandstyle.js?v=1"></script>
 </body>
 </html>

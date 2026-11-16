@@ -32,13 +32,21 @@ class Signature(unittest.TestCase):
         self.assertNotIn("title_font", s); self.assertNotIn("frame", s); self.assertNotIn("evil", s)
         self.assertEqual(BP.clean_signature({"template": "copy-someone"}), {})
 
-    def test_owner_is_protected(self):
+    def test_owner_is_a_style_target(self):
+        # The owner edits the studio's own look from the Brand panel, so the owner is a valid
+        # target. The studio defaults are protected by signature_owner (set only on Save) and by
+        # style_reset, which is owner-only.
         owner = _support.make_user("own-%s@example.com" % self._testMethodName, "Oak & Wonder Studio")
-        server.SU.update(owner["id"], role="owner") if hasattr(server.SU, "update") else None
+        server.SU.update(owner["id"], role="owner")
         o = server.SU.get(owner["id"])
-        if o.get("role") == "owner":
-            t, err = server._style_target(o["id"])
-            self.assertIsNone(t); self.assertEqual(err[0], 403)
+        self.assertEqual(o.get("role"), "owner")
+        t, err = server._style_target(o["id"])
+        self.assertIsNone(err); self.assertEqual(t["id"], o["id"])
+        self.assertEqual(server._style_target("0" * 32)[1][0], 404)
+
+    def test_reset_is_owner_only(self):
+        self.assertNotEqual(self.u.get("role"), "owner")
+        self.assertEqual(server.style_reset(self.u, ACTOR, "")[0], 403)
 
     def test_analyze_preview_save(self):
         self.assertEqual(server.style_analyze(self.u, {}, ACTOR, "")[0], 400)

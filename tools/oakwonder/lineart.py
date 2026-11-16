@@ -8,6 +8,7 @@ Pure Pillow; no numpy/scipy needed.
 from __future__ import annotations
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from . import common as _C
 
 def clean(src: Path, dst: Path, thicken: int = 2, ink_threshold: int = 150, pad: int = 6) -> Path:
     g = Image.open(src).convert("L")
@@ -73,7 +74,7 @@ def crayon_texture(colored_page: Path, plain_page: Path, dst: Path) -> Path:
     """Make a flat-colored page render look hand-colored (port of color23.py, Pillow only)."""
     import random
     a = Image.open(colored_page).convert("RGB"); p = Image.open(plain_page).convert("RGB").resize(a.size)
-    noise = Image.effect_noise((max(1, a.width // 4), a.height), 60).resize(a.size).filter(ImageFilter.GaussianBlur(1))
+    noise = _C.noise_l(max(1, a.width // 4), a.height, 60).resize(a.size).filter(ImageFilter.GaussianBlur(1))
     tex = noise.point(lambda v: int(185 + 70 * v / 255))                         # 0.72..1.0
     blended = Image.composite(a, Image.blend(p, a, 0.75), tex.point(lambda v: 255 if v > 230 else 0))
     sat = Image.eval(a.convert("HSV").getchannel("S"), lambda v: 255 if v > 40 else 0)

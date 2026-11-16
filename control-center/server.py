@@ -2,7 +2,7 @@
 """Oak & Wonder Studio Control Center - stdlib only."""
 import urllib.parse
 import sys
-import base64, gzip, hashlib, io, json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error
+import base64, gzip, hashlib, io, json, os, re, time, threading, uuid, signal, subprocess, urllib.request, urllib.error, glob
 import ipaddress, socket
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from datetime import datetime
@@ -846,9 +846,11 @@ def _style_target(uid):
     u = SU.get(uid)
     if not u:
         return None, (404, {"error": "No such user."})
-    if u.get("role") == "owner":
-        # Oak & Wonder's coral look is fixed; never re-derive or overwrite it here
-        return None, (403, {"error": "Oak & Wonder Studio keeps its fixed look."})
+    # The owner is a valid style target: his Brand panel edits the studio's own look. This used to
+    # 403 with "Oak & Wonder keeps its fixed look", which is why the owner had no working style
+    # editor while every tenant did. The studio defaults are protected instead by only switching the
+    # renderer to the signature path once the owner actually saves one (see brand_profile
+    # signature_owner / marketing_coral).
     return u, None
 
 
@@ -856,10 +858,39 @@ def _font_dir(u):
     return os.path.join(os.path.dirname(brand_file(u)), "fonts")
 
 
+def effective_signature(prof: dict) -> dict:
+    """The look that is actually live right now, as a signature.
+
+    With no saved signature the studio renders its coded flat keys (header_color, heading_font...).
+    Handing the panel the generic DEFAULT_SIG in that case was a trap: the owner would open a panel
+    showing someone else's blue, press Save, and instantly rebrand the studio. So when there is no
+    signature we synthesise one from the live flat values, which is exactly what the renderer is
+    using. Any field the flat profile cannot express falls back to the coded default.
+    """
+    sig = dict(prof.get("signature") or {})
+    if sig.get("template"):
+        return sig
+    base = json.loads(json.dumps(LAYOUTS.DEFAULT_SIG))
+    cols = dict(base.get("colors") or {})
+    for key, flat in (("primary", "header_color"), ("accent", "strip_color"),
+                      ("accent_text", "strip_text_color"), ("ink", "ink_color")):
+        v = (prof.get(flat) or "").strip().upper()
+        if BP.HEX_RX.match(v):
+            cols[key] = v
+    base["colors"] = cols
+    for key, flat in (("title_font", "heading_font"), ("body_font", "body_font")):
+        v = (prof.get(flat) or "").strip()
+        if BP._FONT_RX.match(v):
+            base[key] = v
+    base["footer"] = base.get("footer") or "split"
+    return base
+
+
 def style_view(u):
     prof = brand_get(u)
     return 200, {"store_name": prof.get("store_name") or u.get("store_name") or "",
-                 "signature": prof.get("signature") or {},
+                 "signature": effective_signature(prof),
+                 "saved_signature": prof.get("signature") or {},
                  "references": ref_list(u),
                  "fonts": sorted(LAYOUTS.available_fonts([_font_dir(u)])),
                  "templates": list(LAYOUTS.TEMPLATES)}
@@ -1042,6 +1073,11 @@ def style_preview(u, d):
     tmp = tempfile.mkdtemp(prefix="sigprev-")
     try:
         prof = brand_get(u); prof["signature"] = sig
+        # Preview must render exactly what Save would produce. For the studio that means the
+        # signature path has to be armed HERE too: signature_owner is only written on Save, so
+        # without this the owner previewed coral/studio colours while the edit was teal.
+        if (u or {}).get("role") == "owner":
+            prof["signature_owner"] = True
         with open(os.path.join(tmp, "brand.json"), "w") as f:
             json.dump(prof, f)
         if os.path.isdir(_font_dir(u)):
@@ -1051,6 +1087,23 @@ def style_preview(u, d):
             spec = json.load(f)
         for a in spec["assets"]:
             a["scene"] = os.path.join(kit, a["scene"]); a["pages"] = [os.path.join(kit, x) for x in a["pages"]]
+        # interior-3up exists to show a three-page grid. A real build's assets carry one or two
+        # pages, so without this the owner would pick the template and always see its 1-2 page
+        # degrade — the grid he approved would appear broken. Top the preview up with DISTINCT
+        # kit pages so the template is previewed in the shape it is for.
+        if sig.get("template") == "interior-3up":
+            # An answer-key page is the same activity filled in; showing it beside its blank twin
+            # reads as a duplicated panel rather than a third page. Prefer the non-key sheets.
+            spare = [p for p in sorted(glob.glob(os.path.join(kit, "hi", "p-*.png")))
+                     if os.path.basename(p) != "p-15.png"]
+            for a in spec["assets"]:
+                have = list(a["pages"])
+                for cand in spare:
+                    if len(have) >= 3:
+                        break
+                    if cand not in have:
+                        have.append(cand)
+                a["pages"] = have
         sp = os.path.join(tmp, "spec.json")
         with open(sp, "w") as f:
             json.dump(spec, f)
@@ -1078,6 +1131,37 @@ def style_preview(u, d):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def signature_to_flat(prof: dict) -> dict:
+    """Mirror a signature into the flat keys the cover/thumbnail renderers read.
+
+    The profile genuinely holds two vocabularies: the flat keys (header_color, strip_color,
+    heading_font...) that Oak & Wonder's coded look renders from, and the nested `signature`
+    (primary/accent/title_font...) that the layout engine renders from. A panel that writes only one
+    of them looks like it works and changes nothing: the swatch saves, the next build ignores it.
+    Saving a look therefore updates both, so whichever path a given build takes it lands on the same
+    colours and faces.
+    """
+    sig = prof.get("signature") or {}
+    cols = sig.get("colors") or {}
+    pairs = (("header_color", "primary"), ("strip_color", "accent"),
+             ("strip_text_color", "accent_text"), ("ink_color", "ink"))
+    out = dict(prof)
+    for flat, key in pairs:
+        v = (cols.get(key) or "").strip().upper()
+        if BP.HEX_RX.match(v):
+            out[flat] = v
+    tf = (sig.get("title_font") or "").strip()
+    bf = (sig.get("body_font") or "").strip()
+    if BP._FONT_RX.match(tf):
+        out["heading_font"] = tf
+    if BP._FONT_RX.match(bf):
+        out["body_font"] = bf
+    bold = (sig.get("bold_font") or "").strip()
+    if bold and BP._FONT_RX.match(bold):
+        out["bold_font"] = bold
+    return out
+
+
 def style_save(u, d, actor, ip):
     sig = BP.clean_signature((d or {}).get("signature"))
     if not sig:
@@ -1090,10 +1174,32 @@ def style_save(u, d, actor, ip):
     else:
         sig["hand"] = True; sig.pop("hand_off_by", None)
     prof = brand_get(u); prof["signature"] = sig
+    # The studio's account is allowed to render its own signature look, defaulting to on.
+    # Tenants render signatures already, so the flag is meaningless for them and left alone.
+    if (u or {}).get("role") == "owner":
+        prof["signature_owner"] = True
+    prof = signature_to_flat(prof)
     saved = brand_save(u, prof)
     SA.audit("brand_signature_saved", actor["id"], u["email"], "%s %s %s" % (
         sig["template"], (sig.get("colors") or {}).get("primary", ""), sig.get("title_font", "")), ip)
-    return 200, {"ok": True, "signature": saved.get("signature") or {}}
+    return 200, {"ok": True, "signature": saved.get("signature") or {},
+                 "profile": saved}
+
+
+def style_reset(u, actor, ip):
+    """Drop the saved look and restore the coded studio defaults.
+
+    Without this the owner has no way back: the first save flips the renderer to the signature path,
+    and that path only ever stops when the signature is gone.
+    """
+    if (u or {}).get("role") != "owner":
+        return 403, {"error": "Owner only."}
+    prof = brand_get(u)
+    prof.pop("signature", None)
+    prof["signature_owner"] = False
+    saved = brand_save(u, prof)
+    SA.audit("brand_signature_reset", actor["id"], u["email"], "studio defaults", ip)
+    return 200, {"ok": True, "profile": saved}
 
 
 def ref_list(user):
@@ -1270,16 +1376,27 @@ def build_prompt(c, oid, user=None, order=None):
     """The exact Hermes prompt for an order (no side effects; also used by dry runs)."""
     prompt = c["prompt"].replace("{id}", oid)
     hand = True
+    # Brand instruction for EVERY store, the studio included. This used to be gated on
+    # role != "owner", so an owner build was told nothing at all and the agent fell back to the
+    # coral defaults even though the owner had saved a look in the Brand panel.
+    bf = brand_file(user) if user else os.path.join(BASE, "data", "brand.json")
+    try: prof = BP.load(bf) or {}
+    except Exception: prof = {}
+    store = prof.get("store_name") or (user or {}).get("store_name") or "Oak & Wonder Studio"
+    sig = prof.get("signature") or {}
+    hand = sig.get("hand", prof.get("hand", True)) is not False
     if user and (user.get("role") != "owner"):
-        bf = brand_file(user)
-        try: prof = BP.load(bf) or {}
-        except Exception: prof = {}
-        store = prof.get("store_name") or user.get("store_name") or "My Store"
-        hand = (prof.get("signature") or {}).get("hand", prof.get("hand", True)) is not False
         prompt = prompt.replace("Oak & Wonder Studio", store)
         prompt += (" BRAND: this product is for the store \"%s\", not Oak & Wonder Studio. "
                    "Every page footer, cover, thumbnail and listing must say \u00a9 %s. "
                    "The brand profile is %s (also in $OAK_BRAND); use its colors and fonts and never the Oak & Wonder coral defaults." % (store, store, bf))
+    elif sig.get("template"):
+        # The studio's own saved look. Without this the agent believes the studio is coral-locked.
+        prompt += (" BRAND: this product is for Oak & Wonder Studio, which HAS a saved brand style. "
+                   "The brand profile is %s (also in $OAK_BRAND). Its signature block controls the "
+                   "marketing layout, palette and fonts: render marketing with "
+                   "`tools/ow marketing_coral` and do not hand-pick colours, fonts or a layout, and do "
+                   "not substitute the coral defaults." % bf)
     if hand:
         prompt += (" DESK PHOTOS: the brand has the child's hand ON - every desk scene in art_plan.json uses a "
                    "desk_scene_coral_hand_* template (tools/ow art maps the others automatically); never set \"hand\": false.")
@@ -1969,6 +2086,17 @@ class H(BaseHTTPRequestHandler):
             u = AW.session_user(self)
             if not u: return self.send(401, {"error": "login required"})
             return self.send(200, {"profile": brand_get(u), "editable": True})
+        if p == "/api/brand/style":
+            # read shape for the owner's Brand panel: saved signature plus the real template list,
+            # font list and the coded defaults, so the UI offers only what the renderer accepts
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            code, out = style_view(u)
+            out["defaults"] = LAYOUTS.DEFAULT_SIG
+            out["is_owner"] = (u or {}).get("role") == "owner"
+            prof = brand_get(u)
+            out["signature_owner"] = prof.get("signature_owner") is True
+            return self.send(code, out)
         m = re.match(r"^/api/brand/reference/([^/]+)$", p)
         if m:
             u = AW.session_user(self)
@@ -2119,6 +2247,21 @@ class H(BaseHTTPRequestHandler):
                 SA.audit("brand_updated", u["id"], u["email"], ", ".join(sorted(d or {})),
                          AW.client_ip(self))
                 return self.send(200, {"ok": True, "profile": saved})
+            # ---- the account's own style panel (layout, fonts, footer, colours) ----
+            # These mirror the admin endpoints onto the signed-in user, so the owner can edit the
+            # studio look from his own Settings tab instead of only through the tenant admin modal.
+            if p == "/api/brand/style":
+                u = AW.session_user(self)
+                if not u: return self.send(401, {"error": "login required"})
+                return self.send(*style_save(u, d, u, AW.client_ip(self)))
+            if p == "/api/brand/style/reset":
+                u = AW.session_user(self)
+                if not u: return self.send(401, {"error": "login required"})
+                return self.send(*style_reset(u, u, AW.client_ip(self)))
+            if p == "/api/brand/style/preview":
+                u = AW.session_user(self)
+                if not u: return self.send(401, {"error": "login required"})
+                return self.send(*style_preview(u, d))
             if p == "/api/auth/logout": return self.auth_logout()
             if p == "/api/auth/password": return self.auth_password(d)
             if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})

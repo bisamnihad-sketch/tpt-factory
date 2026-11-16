@@ -104,6 +104,23 @@ def pdf_pages_to_png(pdf: Path, out_dir: Path, dpi: int = 150, prefix: str = "p"
         im = doc[i].render(scale=dpi / 72).to_pil(); f = out_dir / f"{prefix}-{i+1:02d}.png"; im.save(f); res.append(f)
     return res
 
+def noise_l(image_w, image_h, sigma=10, seed=1):
+    """Gaussian noise as an "L" image, deterministic.
+
+    Image.effect_noise() draws from a process-global C RNG that random.seed() cannot reach, so two
+    renders of the same asset differed by up to 4/255 wherever the grain was blended in. Builds
+    could not be reproduced or hash-compared. This produces the same visual grain from a seeded
+    numpy generator, so the same inputs always give the same pixels.
+
+    sigma is the Gaussian standard deviation, matching effect_noise's second argument.
+    """
+    import numpy as np
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    px = rng.normal(128.0, float(sigma), (int(image_h), int(image_w)))
+    return Image.fromarray(np.clip(px, 0, 255).astype("uint8"), "L")
+
+
 def test_stamp(im, text="TEST PLACEHOLDER - NOT FOR SALE"):
     """Mark an image as a test placeholder (diagonal red text)."""
     from PIL import Image, ImageDraw, ImageFont

@@ -30,6 +30,7 @@ FONT = next((p for p in [HERE / "fonts" / "Fredoka-VariableFont_wdth,wght.ttf"] 
 W = 1600; MX = 60; FH = 120; FRAMEW = 6
 GHOST_TARGET = 0.010   # page must cover its sheet: <=1% of the sheet may show as blank paper
 from . import brand_profile as _BP     # brand values are data, never constants
+from . import common as _C
 from . import scenebank as _SB
 
 _BRAND = _BP.active()
@@ -511,7 +512,9 @@ def composite(scene, sheets, occ=None):
         except Exception:
             hand = scene
         out.paste(hand, (0, 0), occ.point(lambda v: 255 if v > 96 else 0).filter(ImageFilter.GaussianBlur(1.2)))
-    noise = Image.effect_noise((sw, sh), 10).convert("RGB")
+    # deterministic grain: effect_noise() is unreachable from random.seed(), so identical builds
+    # produced different pixels. common.noise_l is seeded and gives the same grain every run.
+    noise = _C.noise_l(sw, sh, 10).convert("RGB")
     out = Image.blend(out, ImageChops.overlay(out, noise), 0.06)
     composite.ghosts = ghosts
     return out
@@ -755,7 +758,13 @@ def render(spec_path, out=None):
         _a["_pack"] = S.get("pack")
     out = Path(out) if out else base/S.get("out_dir", "marketing/coral")
     sig = _BRAND.get("signature")
-    if not _STUDIO and sig:
+    # A store's signature look is data-driven. The studio used to be excluded here on the
+    # assumption that its band-top look was fixed in code; that made the owner's Brand panel inert —
+    # it saved a signature and this check threw it away. The exclusion is now narrow: the studio only
+    # keeps the studio path while it has no signature, so its defaults stay byte-identical until the
+    # owner actually saves a look. A signature with source "studio-admin" is the owner editing from
+    # the panel, and must always be honoured.
+    if sig and (_BRAND.get("signature_owner") is True or not _STUDIO):
         # a seller with a signature look: data-driven layout (Oak & Wonder never takes this path)
         import os
         from . import layouts
@@ -769,6 +778,15 @@ def render(spec_path, out=None):
             c = _SB.corners(sc, a.get("_pack"))
             if c: a["corners"] = c          # a bank scene owns its sheets, whatever the spec says
             a["scene"] = str(_scene_file(base, a))
+            # interior-3up IS a three-page grid. A build spec normally carries one page per
+            # asset, so the approved grid silently degraded to a single full-bleed page and the
+            # owner saw a look that was not the template they picked. Top up to three DISTINCT
+            # real pages from the same build, skipping answer keys, exactly as the panel preview
+            # does. Only inside this template: every other layout is happy with one page.
+            if (sig.get("template") == "interior-3up" and len(a.get("pages") or []) < 3):
+                if a["name"] == "cover":
+                    S.setdefault("_cover_orig_pages", list(a["pages"] or []))
+                a["pages"] = layouts._topup_pages(base, a.get("pages") or [], 3)
         st = layouts.render_set(S, base, out, sig, _BRAND.get("store_name") or "My Store", only=only, extra_dirs=extra)
         for a in S["assets"]:
             if not only or a["name"] in only: print("ok", out/f"{a['name']}.png", "(%s)" % st.template)

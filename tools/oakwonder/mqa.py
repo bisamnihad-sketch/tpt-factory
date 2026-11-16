@@ -49,7 +49,22 @@ def coral_style_checks(im, hb, fh=120):
     return R
 def _hx(h):
     h = (h or "#000000").lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
+
+
+def _active_sig():
+    """The signature to grade against, for ANY store including the studio.
+
+    This used to be `_BRAND["signature"] if label != "OAK & WONDER STUDIO" else None`, which made
+    every studio signature set ungradeable: the studio rendered its saved look, then QA measured it
+    against the coral palette and failed all five assets. The gate is the saved signature itself.
+    """
+    sig = _BRAND.get("signature") or None
+    if not sig:
+        return None
+    return sig if (_BRAND.get("signature_owner") is True or STUDIO_LABEL != "OAK & WONDER STUDIO") else None
+
+
+SIG = _active_sig()
 
 REC = None          # the palette recorded in marketing/_qa.json (the one the set was rendered with)
 
@@ -73,7 +88,7 @@ def use_brand_record(br):
     REC = br
     CORAL = _hx(br.get("header")); CHAR = _hx(br.get("ink") or "#111111")
     STUDIO_LABEL = (br.get("store") or STUDIO_LABEL).upper()
-    SIG = _BRAND.get("signature") if STUDIO_LABEL != "OAK & WONDER STUDIO" else None
+    SIG = _active_sig()
     return True
 def paper_white(im, header_h=410, footer_h=120):
     """(share of paper pixels, p10, p50) for the photo band.
@@ -279,9 +294,12 @@ def run(build_dir: Path) -> dict:
         ok("title matches contents (hard rule)", not rule, " | ".join(rule))
         if key == "cover" and pq.get("cover-page"):
             cpg = set(pq["cover-page"].get("pages") or []); cvg = set(pq["cover-page"].get("cover_pages") or [p_ for pp in q.get("panels", []) for p_ in pp.get("pages", [])])
-            # owner, Nov 2026: page 1 of the PDF must sell the page the listing cover sells
-            ok("cover-page shows the cover's own page", bool(cpg) and cpg == cvg,
-               "" if cpg and cpg == cvg else "cover-page.png shows %s, the cover shows %s" %
+            # owner, Nov 2026: page 1 of the PDF must sell a page the listing cover sells.
+            # A grid cover shows several pages while page 1 can only be one of them, so require
+            # that page 1 is drawn from the cover's set - not that the two sets are identical,
+            # which a 3-page grid cover can never satisfy.
+            ok("cover-page shows the cover's own page", bool(cpg) and cpg.issubset(cvg),
+               "" if cpg and cpg.issubset(cvg) else "cover-page.png shows %s, the cover shows %s" %
                (", ".join(sorted(cpg) or ["(none)"]), ", ".join(sorted(cvg) or ["(none)"])))
         v = (prev.get(key) or {}).get("vision")
         if v and v.get("sha") != h: v = None

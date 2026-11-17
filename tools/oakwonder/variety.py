@@ -122,32 +122,27 @@ def _load(path: Path) -> dict | None:
 
 
 def peers(build_dir: Path, content: dict) -> list[dict]:
-    """Every other packet on disk that shares a grade band with this one.
+    """Every other packet that shares a grade band with this one, in EVERY account.
 
-    `products/` holds the delivered copy of a `build/` folder, so the same packet
-    appears twice. Dedupe by base slug or a packet clashes with itself and the
-    error message names the product the operator already shipped.
+    This used to read build/ and products/ under the packet's own root only, so a seller's packet
+    was never compared with the owner's or another seller's: five sellers could each open a PreK
+    Thanksgiving packet with the same three pages. The catalogue (corpus.packets) spans the owner
+    tree and every workspace, and already counts a build and its delivered copy once.
     """
-    root = Path(build_dir).resolve().parent.parent
+    from . import corpus as CO
     band = grades_of(content)
-    mine = _base_slug(content.get("slug") or Path(build_dir).name)
+    mine = {_base_slug(content.get("slug") or Path(build_dir).name),
+            _base_slug(content.get("rebuild_of") or "")} - {""}
     out: list[dict] = []
     seen: set[str] = set()
-    for parent in ("build", "products"):
-        for p in sorted((root / parent).glob("*/content.json")):
-            c = _load(p)
-            if not c:
-                continue
-            slug = c.get("slug") or p.parent.name
-            base = _base_slug(slug)
-            if base == mine or base in seen:
-                continue
-            other = grades_of(c)
-            if band and other and not (band & other):
-                continue
-            seen.add(base)
-            out.append({"slug": slug, "grades": sorted(other),
-                        "mechanics": mechanics(c), "path": str(p)})
+    for p in CO.packets():
+        if p["base"] in mine or (p["workspace"], p["base"]) in seen:
+            continue
+        if band and p["band"] and not (band & p["band"]):
+            continue
+        seen.add((p["workspace"], p["base"]))
+        out.append({"slug": p["slug"], "grades": sorted(p["band"]),
+                    "mechanics": [x["type"] or "untyped" for x in p["pages"]], "path": p["path"]})
     return out
 
 

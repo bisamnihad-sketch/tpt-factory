@@ -7,7 +7,8 @@ Validates before spending LLM review or Vertex image credits:
 2. Every activity type is in packet.TYPES; flags banned 'maze' in new builds and warns on custom_svg.
 3. Every activity carries skill, standard, and why_this_level.
 4. Grade limits (grade.check_limits) and subject exclusivity (mqa.title_rule) pass.
-5. Curriculum progression check for Math (5-phase ladder variety) and Science/Inquiry units.
+5. No page repeats a product already in the catalogue, across every account (corpus.check).
+6. Curriculum progression check for Math (5-phase ladder variety) and Science/Inquiry units.
 6. Lists available shared/clipart/clean cache matches for the planned art items.
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from . import art as ART, grade as GR, mqa, packet as PK
 from . import variety as VY
+from . import corpus as CO
 
 
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
@@ -80,6 +82,16 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         errors.extend(variety_res.get("errors") or [])
         warnings.extend(variety_res.get("warnings") or [])
 
+    # Catalogue repeats (see corpus.py): variety.py compares against ONE workspace; this compares the
+    # packet with every product the studio and its sellers have made for an overlapping grade.
+    corpus_res = {}
+    try:
+        corpus_res = CO.check(C, p.parent)
+    except Exception as e:                       # the catalogue is advisory if it cannot be read
+        warnings.append(f"catalogue repeat check skipped: {e}")
+    errors.extend(corpus_res.get("errors") or [])
+    warnings.extend(corpus_res.get("warnings") or [])
+
     for tr in mqa.title_rule(C, [C.get("title", ""), C.get("term", "")]):
         errors.append(tr)
 
@@ -118,6 +130,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         "cached_clipart_matches": cache_hits,
         "available_shared_clipart_count": len(ART.available_clipart()),
         "variety": variety_res,
+        "catalogue_repeats": corpus_res.get("repeats") or [],
     }
 
 

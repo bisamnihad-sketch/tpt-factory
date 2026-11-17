@@ -73,10 +73,39 @@
     warn.textContent = text;
     warn.classList.toggle("warn", bad);
 
+    checkDuplicates(o);
+
     $("#oadd").disabled = !ok;
     $("#ocopy").disabled = !ok;
     $("#oadd").textContent = editId ? "Save changes" : "Add to queue";
     $("#ocancel").hidden = !editId;
+  }
+
+  /* Products already made for this term + grade, in every account. Same term + same grade gives
+     nearly the same packet, so the operator should add a twist in the notes or pick another term. */
+  let dupKey = "", dupTimer = null;
+  function checkDuplicates(o) {
+    const el = $("#odup");
+    if (!el) return;
+    const key = o.term ? o.term.toLowerCase() + "|" + o.grades.join(",") : "";
+    if (key === dupKey) return;
+    dupKey = key;
+    clearTimeout(dupTimer);
+    if (!key) { el.hidden = true; el.textContent = ""; return; }
+    dupTimer = setTimeout(async () => {
+      try {
+        const r = await api("/api/orders/similar?term=" + encodeURIComponent(o.term) +
+                            "&grades=" + encodeURIComponent(o.grades.join(",")));
+        if (key !== dupKey) return;
+        if (!r || !r.count) { el.hidden = true; el.textContent = ""; return; }
+        const names = (r.mine || []).concat(r.others_list || []);
+        const others = r.others_list ? "" : (r.others ? ` (+${r.others} in other stores)` : "");
+        el.textContent = `Already made ${r.count}× for this term and grade` +
+          (names.length ? ": " + names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "") : "") + others +
+          ". The same term gives a very similar packet: add a twist in the notes (theme, skill focus) or pick another term.";
+        el.hidden = false;
+      } catch (e) { el.hidden = true; }
+    }, 350);
   }
 
   function setTerm(term, grade) {
@@ -185,6 +214,10 @@
       return `<button type="button" class="btn btn-primary btn-sm" data-approve-bp="${esc(o.id)}">Approve Blueprint &amp; Build Full Packet</button>
         <span class="hint">Blueprint + sample page ready. Click to finish all pages &amp; art.</span>`;
     }
+    if (OW.blueprints && OW.blueprints.required(o)) {
+      return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
+        <span class="hint">Choose one of the three blueprints above first.</span>`;
+    }
     const again = /^Hermes (stopped|failed|done)$/.test(o.status || "");
     return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>
       <span class="hint">${o.blueprint_only ? "Stops after plan + sample p4." : "Runs the build on the studio server."}</span>`;
@@ -212,10 +245,12 @@
         </div>
       </header>
       ${o.notes ? `<p class="order-notes">${esc(o.notes)}</p>` : ""}
+      ${o.chosen_blueprint ? `<p class="order-notes"><b>Plan:</b> blueprint ${esc(o.chosen_blueprint)} · ${esc(o.chosen_blueprint_name || "")}</p>` : ""}
       <div class="order-meta">
         <span>Created ${esc(fmt(o.created))}</span>
       </div>
       ${hermesInfo(o)}
+      <div class="bp-slot" data-bp="${esc(o.id)}">${OW.blueprints ? OW.blueprints.html(o) : ""}</div>
       <div class="build-row" data-build="${esc(o.id)}">
         <div class="build-cta">${buildCta(o)}</div>
       </div>
@@ -236,7 +271,9 @@
           <span>Add an order above, or pick a term in Search terms and press “Order”.</span>
         </div>`;
     $("#qcount").textContent = orders().length ? orders().length + (orders().length === 1 ? " order" : " orders") : "";
+    if (OW.blueprints) OW.blueprints.fill(list);
   }
+
 
   /* ------------------------------------------------------------ loading + polling */
   async function loadQueue() {

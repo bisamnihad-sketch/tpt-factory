@@ -173,7 +173,13 @@ class LegacyCutover(unittest.TestCase):
         nb = tmp / "build" / "new-k"
         nb.mkdir(parents=True, exist_ok=True)
         (nb / "content.json").write_text(json.dumps(new), encoding="utf-8")
-        res = VY.check(nb)
+        # peers come from the whole catalogue (every account); point it at this tree
+        import os
+        old_env = os.environ.get("TPT_CORPUS_ROOTS"); os.environ["TPT_CORPUS_ROOTS"] = str(tmp)
+        try:
+            res = VY.check(nb)
+        finally:
+            os.environ["TPT_CORPUS_ROOTS"] = old_env or ""
         self.assertEqual(res["opening_clash"], ["already-built-k"])
         self.assertFalse(res["ok"])
 

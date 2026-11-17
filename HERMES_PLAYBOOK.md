@@ -125,6 +125,15 @@ to pick a term unless he already gave one.
 
 ## 2. Activity plan (stage 02)
 
+**APPROVED BLUEPRINT (Nov 2026).** New orders are planned on the dashboard before they build: a
+competitor scan of the term (`tools/ow competitors`) and three skill-distinct blueprints
+(`tools/ow blueprints`), of which the seller chose one. When the prompt contains `APPROVED PLAN`,
+skip the planning below: build exactly those activities, in that order, with those page types,
+titles, skills and pictures. You still write every param, direction and answer, and you may change
+a title or picture ONLY when `content_check` or the grade review rejects it (say which in the
+summary). `content_check` also fails a page whose title, or whose type + picture, already ships in
+ANY account's catalogue for the same grade (`tools/ow corpus repeats`).
+
 1. Read `shared/activity_log.json` (every activity already sold, by grade) and run
    `python3 scripts/activity_variety_audit.py` (current corpus: distinct types, repeat pages,
    and the first three activities each same-grade packet already opens with).

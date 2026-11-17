@@ -908,3 +908,21 @@ select.field {
   .bnd-existing { grid-template-columns: 1fr; }
   .bnd-price { margin-left: 0; }
 }
+
+/* ---- 3-blueprint picker (blueprints.js) ---- */
+.bp-box { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2); }
+.bp-market p { margin: 4px 0; }
+.bp-market .chip { font-size: 11px; padding: 1px 7px; }
+.bp-top { margin: 6px 0 0 16px; padding: 0; }
+.bp-top li { margin: 3px 0; }
+.bp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; }
+.bp-card { padding: 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.bp-card p { margin: 0; }
+.bp-card.is-chosen { border-color: var(--accent-line); background: var(--accent-soft); }
+.bp-card .btn { align-self: flex-start; margin-top: 6px; }
+.bp-table { width: 100%; font-size: 12px; border-collapse: collapse; margin-top: 4px; }
+.bp-table td { padding: 2px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.bp-table code { font-size: 11px; }
+.hint.ok { color: var(--ok, #5fbf7f); }
+.spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line-3); border-top-color: var(--accent); border-radius: 50%; animation: bpspin .9s linear infinite; vertical-align: -1px; }
+@keyframes bpspin { to { transform: rotate(360deg); } }

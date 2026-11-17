@@ -1,0 +1,116 @@
+"""Three blueprints per order: planning is checked, a build waits for a choice, the choice reaches the agent."""
+import json, os, tempfile, unittest
+from pathlib import Path
+
+import _support  # noqa: F401
+
+from oakwonder import blueprints as BPL
+
+PLAN = {"blueprints": [
+    {"key": k, "name": f"Plan {k}", "focus": f"focus {k}", "why_it_wins": "no prep", "theme_art": ["pie"],
+     "activities": [{"type": t, "title": f"{k} {t} {art}", "skill": "s", "kind": kind, "standard": "PK.CC.1",
+                     "why_this_level": "fits PreK", "art": art}
+                    for t, art, kind in rows]}
+    for k, rows in (
+        ("A", [("count_and_circle", "pie", "math"), ("trace_numbers", "corn", "math"), ("pattern_ab", "leaf", "math"),
+               ("color_by_code", "turkey", "math"), ("match_same", "acorn", "readiness"), ("category_sort", "hat", "readiness")]),
+        ("B", [("trace_words", "pie", "literacy"), ("match_same", "corn", "literacy"), ("category_sort", "leaf", "literacy"),
+               ("sequence_123", "turkey", "readiness"), ("pattern_ab", "acorn", "math"), ("color_by_code", "hat", "math")]),
+        ("C", [("number_tracing", "pie", "math"), ("letter_sort", "corn", "readiness"), ("sequence_123", "leaf", "readiness"),
+               ("trace_words", "turkey", "literacy"), ("count_and_circle", "acorn", "math"), ("match_same", "hat", "readiness")]),
+    )]}
+
+
+def _gen(**kw):
+    calls = []
+    def ask(prompt):
+        calls.append(prompt); return json.dumps(PLAN)
+    def fetch(url):
+        raise RuntimeError("offline in tests")
+    g = BPL.generate("thanksgiving activities", "PreK", 6, ask=ask, fetch=fetch, **kw)
+    return g, calls
+
+
+class Generate(unittest.TestCase):
+    def test_three_plans_with_market_note_when_offline(self):
+        g, calls = _gen()
+        self.assertEqual([b["key"] for b in g["blueprints"]], ["A", "B", "C"])
+        self.assertIn("competitor scan unavailable", calls[0])
+        self.assertIn("offline", g["market"]["error"])
+
+    def test_invented_types_are_mapped_to_real_ones(self):
+        g, _ = _gen()
+        c = g["blueprints"][2]
+        self.assertIn("trace_numbers", c["types"]); self.assertIn("category_sort", c["types"])
+        self.assertEqual(len(c["retyped"]), 2)
+        self.assertTrue(all(a["type"] in BPL.allowed_types("prek") for a in c["activities"]))
+
+    def test_prek_plans_never_offer_kindergarten_types(self):
+        self.assertNotIn("count_and_write", BPL.allowed_types("prek"))
+        self.assertNotIn("addition_pictures", BPL.allowed_types("prek"))
+
+    def test_validate_reports_what_a_build_would_reject(self):
+        bp = json.loads(json.dumps(PLAN["blueprints"][0]))
+        bp["activities"][0]["type"] = "count_and_write"
+        errs = BPL.validate(bp, "thanksgiving", "PreK", 6)
+        self.assertTrue(any("not allowed for PreK" in e for e in errs))
+        bp["activities"] = bp["activities"][:4]
+        self.assertTrue(any("needs exactly 6" in e for e in BPL.validate(bp, "thanksgiving", "PreK", 6)))
+
+    def test_brief_lists_every_page(self):
+        g, _ = _gen()
+        txt = BPL.as_brief(g["blueprints"][0], g)
+        self.assertIn("APPROVED BLUEPRINT A", txt)
+        self.assertEqual(sum(1 for line in txt.splitlines() if line[:2].rstrip(".").isdigit()), 6)
+
+
+class Server(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ["TPT_AUTH"] = "1"
+        import server
+        cls.S = server
+        _support.workspace_base(_support.tmpdir("ws-bp"))
+        cls.u = _support.make_user("bp-%d@example.com" % os.getpid(), "BP Store")
+
+    def _order(self, **extra):
+        o = {"id": os.urandom(4).hex(), "term": "thanksgiving activities", "grades": ["PreK"], "pages": 6,
+             "notes": "", "status": "New", "created": "2026-11-17T09:00:00", **extra}
+        self.S.save_orders(self.u, self.S.orders_of(self.u) + [o])
+        return o
+
+    def test_new_order_needs_a_blueprint_rebuild_and_old_orders_do_not(self):
+        self.assertTrue(self.S.bp_required(self._order()))
+        self.assertFalse(self.S.bp_required(self._order(output_slug="x-v2", rebuild_of="x")))
+        self.assertFalse(self.S.bp_required(self._order(notes="BUNDLE ORDER: a b")))
+        self.assertFalse(self.S.bp_required(self._order(created="2026-11-10T09:00:00")))
+
+    def test_choose_saves_the_plan_and_the_prompt_carries_it(self):
+        o = self._order()
+        g, _ = _gen()
+        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready"))
+        self.assertEqual(self.S.bp_choose(self.u, o, "Z")[0], 404)
+        self.assertEqual(self.S.bp_choose(self.u, o, "B")[0], 200)
+        o2 = next(x for x in self.S.orders_of(self.u) if x["id"] == o["id"])
+        self.assertEqual(o2["chosen_blueprint"], "B"); self.assertFalse(self.S.bp_required(o2))
+        prompt = self.S.build_prompt(self.S.hcfg(), o2["id"], self.u, order=o2)
+        self.assertIn("APPROVED BLUEPRINT B", prompt)
+        self.assertIn("Skip step 2 planning", prompt)
+
+    def test_choose_before_planning_is_refused(self):
+        self.assertEqual(self.S.bp_choose(self.u, self._order(), "A")[0], 409)
+
+    def test_rebuild_cannot_be_planned(self):
+        self.assertEqual(self.S.bp_start(self.u, self._order(output_slug="x-v2"))[0], 400)
+
+    def test_order_ids_cannot_escape_the_folder(self):
+        with self.assertRaises(self.S._BadRequest):
+            self.S.bp_path(self.u, "../../etc")
+
+    def test_pages_are_clamped(self):
+        self.assertEqual(self.S._pages(5000), 30); self.assertEqual(self.S._pages(0), 20)
+        self.assertEqual(self.S._pages(-4), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

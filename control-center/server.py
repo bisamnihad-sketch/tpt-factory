@@ -17,6 +17,8 @@ SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS = AW.LIM, AW.SDB, AW.WS                     # noqa: E402
 LIM, WS, BU, DV = AW.LIM, AW.WS, AW.BU, AW.DV             # noqa: E402
 from oakwonder import brand_profile as BP               # noqa: E402
+from oakwonder import corpus as CORPUS                  # noqa: E402
+from oakwonder import blueprints as BPL                 # noqa: E402
 DATA = os.path.join(BASE, "data"); PULLS = os.path.join(DATA, "pulls")
 os.makedirs(PULLS, exist_ok=True)
 LOCK = threading.Lock()
@@ -340,7 +342,7 @@ def product_post(user, slug, action, d):
         if not term or not grades: return 400, {"error": "term and at least one grade required"}
         with LOCK:
             os_ = orders_of(user)
-            o = {"id": uuid.uuid4().hex[:8], "term": term, "grades": grades, "pages": int(d.get("pages") or 20),
+            o = {"id": uuid.uuid4().hex[:8], "term": term, "grades": grades, "pages": _pages(d.get("pages")),
                  "notes": d.get("notes", ""), "status": "New", "created": datetime.now().isoformat(timespec="seconds"),
                  "rebuild_of": slug, "output_slug": PR.next_version(c, slug),
                  "rebuild_mode": d.get("rebuild_mode") or "targeted",
@@ -805,6 +807,133 @@ def brand_file(user):
         except Exception:
             pass
     return path
+
+
+# ---------------------------------------------------------------- 3-blueprint planning
+BP_SEM = threading.BoundedSemaphore(2)        # each run is one long text-model call (+1 repair)
+BP_RUNS = {}                                  # (user id, order id) -> started epoch
+BP_HITS = {}                                  # user id -> [epoch, ...]  (hourly cap)
+BP_PER_HOUR = 6
+
+
+def bp_path(user, oid):
+    d = os.path.join(WS.ensure(user)["data"] if user else DATA, "blueprints")
+    os.makedirs(d, exist_ok=True)
+    if not re.match(r"^\w{1,40}$", oid or ""):
+        raise _BadRequest("bad order id")
+    return os.path.join(d, oid + ".json")
+
+
+def bp_view(user, oid):
+    """What the dashboard shows for an order's blueprints: running, failed, or the three plans."""
+    key = ((user or {}).get("id") or "", oid)
+    if key in BP_RUNS:
+        return {"state": "running", "started": BP_RUNS[key]}
+    d = rj(bp_path(user, oid), None)
+    if not d:
+        return {"state": "none"}
+    return d
+
+
+def bp_start(user, o, refresh=False):
+    """Plan three blueprints for this order in the background. Never touches the build quota."""
+    if o.get("output_slug") or "BUNDLE ORDER:" in (o.get("notes") or ""):
+        return 400, {"error": "rebuilds and bundles keep their existing plan"}
+    uid = (user or {}).get("id") or ""
+    key = (uid, o["id"])
+    if key in BP_RUNS:
+        return 200, {"state": "running"}
+    now = time.time()
+    hits = [t for t in BP_HITS.get(uid, []) if now - t < 3600]
+    if len(hits) >= BP_PER_HOUR and (user or {}).get("role") != "owner":
+        return 429, {"error": "blueprint limit reached (%d an hour); try again later" % BP_PER_HOUR}
+    BP_HITS[uid] = hits + [now]
+    BP_RUNS[key] = datetime.now().astimezone().isoformat(timespec="seconds")
+    grade = (o.get("grades") or ["K"])[0]
+
+    def fetch(url):
+        # the competitor scan shares TpT pacing with term checks, so the scraper is never hit twice at once
+        if not CHECK_LOCK.acquire(timeout=120):
+            raise RuntimeError("TpT is busy with another check")
+        try:
+            wait = 3.0 - (time.time() - LAST_CHECK[0])
+            if wait > 0: time.sleep(wait)
+            try: return tpt_check.get(url)
+            finally: LAST_CHECK[0] = time.time()
+        finally:
+            CHECK_LOCK.release()
+
+    def run():
+        out = None
+        try:
+            with BP_SEM:
+                g = BPL.generate(o["term"], grade, int(o.get("pages") or 12), o.get("notes") or "",
+                                 refresh=refresh, fetch=fetch)
+            out = dict(g, state="ready", order_id=o["id"])
+        except Exception as e:
+            print("blueprints failed:", repr(e), flush=True)
+            out = {"state": "failed", "error": str(e)[:300], "order_id": o["id"]}
+        try:
+            wj(bp_path(user, o["id"]), out)
+            _set_order(user, o["id"], blueprints_state=out["state"])
+        finally:
+            BP_RUNS.pop(key, None)
+    threading.Thread(target=run, daemon=True).start()
+    _set_order(user, o["id"], blueprints_state="running")
+    return 200, {"state": "running"}
+
+
+def bp_choose(user, o, key):
+    d = rj(bp_path(user, o["id"]), None) or {}
+    if d.get("state") != "ready":
+        return 409, {"error": "no blueprints ready for this order"}
+    bp = next((b for b in d.get("blueprints") or [] if b.get("key") == key), None)
+    if not bp:
+        return 404, {"error": "no such blueprint"}
+    d["chosen"] = key
+    wj(bp_path(user, o["id"]), d)
+    _set_order(user, o["id"], chosen_blueprint=key, chosen_blueprint_name=bp.get("name") or "",
+               blueprint_only=False)
+    return 200, {"ok": True, "chosen": key}
+
+
+def bp_required(o):
+    """New orders must pick a blueprint before they build. Rebuilds, bundles and orders made before
+    the 3-blueprint flow shipped do not (their plan already exists or predates it)."""
+    if o.get("output_slug") or "BUNDLE ORDER:" in (o.get("notes") or ""):
+        return False
+    return str(o.get("created") or "") >= BP_REQUIRED_FROM and not o.get("chosen_blueprint")
+
+
+BP_REQUIRED_FROM = "2026-11-17T01:00"
+
+
+def _pages(v):
+    """Activity pages for an order: 1..30. A bare int() let one order ask for thousands of pages,
+    each of which spends image-model calls on the owner's account."""
+    try: n = int(v or 20)
+    except (TypeError, ValueError): raise _BadRequest("pages must be a number")
+    return max(1, min(30, n))
+
+
+def similar_products(user, term, grades):
+    """Products already made for this term and grade, for the queue warning.
+
+    The catalogue spans every account (oakwonder.corpus). A seller sees the names of their own
+    products and only a count for everyone else's; the owner sees every name.
+    """
+    term = (term or "").strip()
+    if not term:
+        return {"count": 0, "mine": [], "others": 0}
+    hits = CORPUS.for_term(term, grades)
+    owner = (user or {}).get("role") == "owner"
+    mine_label = "owner" if owner or not user else (user or {}).get("id")
+    mine = sorted({h["slug"] for h in hits if h["workspace"] == mine_label})
+    others = [h for h in hits if h["workspace"] != mine_label]
+    out = {"count": len(hits), "mine": mine, "others": len(others)}
+    if owner:
+        out["others_list"] = sorted({h["slug"] for h in others})
+    return out
 
 
 def brand_get(user):
@@ -1400,6 +1529,18 @@ def build_prompt(c, oid, user=None, order=None):
     if hand:
         prompt += (" DESK PHOTOS: the brand has the child's hand ON - every desk scene in art_plan.json uses a "
                    "desk_scene_coral_hand_* template (tools/ow art maps the others automatically); never set \"hand\": false.")
+    if order and order.get("chosen_blueprint"):
+        try:
+            d = rj(bp_path(user, order["id"]), None) or {}
+            bp = next((x for x in d.get("blueprints") or [] if x.get("key") == order["chosen_blueprint"]), None)
+        except Exception:
+            bp = None
+        if bp:
+            prompt += (" APPROVED PLAN: the seller chose this blueprint from three, after a competitor scan of the "
+                       "term. Build EXACTLY these activities in this order with these page types, titles, skills and "
+                       "pictures; you write the params, directions and answers, and you may only change a title or "
+                       "picture when content_check or the grade review rejects it. Skip step 2 planning.\n"
+                       + BPL.as_brief(bp, d) + "\n")
     if order and order.get("blueprint_only"):
         prompt += (" BLUEPRINT + 1 SAMPLE PAGE GATE: This order is in Blueprint Gate mode. "
                    "Write build/<slug>/brief.json, build/<slug>/content.json (using built-in packet.TYPES), "
@@ -2144,6 +2285,17 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/terms/queue": return self.send(200, queue_public())
         if p == "/api/terms/topsearches": return self.send(200, top_view())
         if p == "/api/orders": return self.send(200, orders_of(user))
+        m = re.match(r"^/api/orders/(\w+)/blueprints$", p)
+        if m:
+            if AW.enforce() and not user: return self.send(401, {"error": "login required"})
+            if not any(x.get("id") == m.group(1) for x in orders_of(user)):
+                return self.send(404, {"error": "no such order"})
+            return self.send(200, bp_view(user, m.group(1)))
+        if p == "/api/orders/similar":
+            if AW.enforce() and not user: return self.send(401, {"error": "login required"})
+            q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            return self.send(200, similar_products(user, (q.get("term") or [""])[0][:200],
+                                                   [g[:12] for g in (q.get("grades") or [""])[0].split(",") if g][:6]))
         m = re.match(r"^/api/products/([\w.-]+)/listing$", p)
         if m:
             u = AW.session_user(self)
@@ -2341,6 +2493,13 @@ class H(BaseHTTPRequestHandler):
                     SA.audit("webhook_saved", u["id"], url, "", AW.client_ip(self))
                     return self.send(200, hook_public())
                 return self.send(200, hook_post({"source": "oak-wonder-control-center", "test": True}))
+            m = re.match(r"^/api/orders/(\w+)/blueprints(/choose)?$", p)
+            if m:
+                f, os_, o = order_get(m.group(1), user)
+                if not o: return self.send(404, {"error": "no such order"})
+                if m.group(2):
+                    return self.send(*bp_choose(user, o, str((d or {}).get("key") or "")[:1]))
+                return self.send(*bp_start(user, o, refresh=bool((d or {}).get("refresh")) and is_local(self)))
             m = re.match(r"^/api/orders/(\w+)/hermes(/stop)?$", p)
             if m:
                 f, os_, o = order_get(m.group(1), user)
@@ -2350,6 +2509,9 @@ class H(BaseHTTPRequestHandler):
                     if code == 200:      # never overwrite a finished build's verdict
                         _set_order(user, o["id"], status="Hermes stopped")
                     return self.send(code, out)
+                if bp_required(o):
+                    return self.send(409, {"error": "choose one of the three blueprints first",
+                                           "need_blueprint": True})
                 code, out = BU.enqueue(user, o)
                 if code == 200:
                     _set_order(user, o["id"], status="Queued for build")
@@ -2378,8 +2540,8 @@ class H(BaseHTTPRequestHandler):
                         wj(f, os_)
                 r["order"] = o; return self.send(200, r)
             if p == "/api/orders":
-                o = {"id": uuid.uuid4().hex[:8], "term": str(d.get("term", "")).strip(), "grades": d.get("grades", []),
-                     "pages": int(d.get("pages") or 20), "notes": d.get("notes", ""), "status": "New",
+                o = {"id": uuid.uuid4().hex[:8], "term": str(d.get("term", "")).strip()[:120], "grades": d.get("grades", []),
+                     "pages": _pages(d.get("pages")), "notes": str(d.get("notes", ""))[:1000], "status": "New",
                      "blueprint_only": bool(d.get("blueprint_only")),
                      "created": datetime.now().isoformat(timespec="seconds")}
                 if not o["term"] or not o["grades"]: return self.send(400, {"error": "term and at least one grade required"})
@@ -2412,7 +2574,10 @@ class H(BaseHTTPRequestHandler):
                     for o in os_:
                         if o["id"] == m.group(1):
                             for k in ("term", "grades", "pages", "notes", "status", "blueprint_only"):
-                                if k in d: o[k] = int(d[k]) if k == "pages" else (bool(d[k]) if k == "blueprint_only" else d[k])
+                                if k in d: o[k] = _pages(d[k]) if k == "pages" else (bool(d[k]) if k == "blueprint_only" else d[k])
+                            # a changed term, grade or page count makes the planned blueprints wrong
+                            if any(k in d for k in ("term", "grades", "pages")) and o.get("chosen_blueprint"):
+                                o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None)
                             wj(f, os_); return self.send(200, o)
                     return self.send(404, {"error": "no such order"})
                 m = re.match(r"^/api/products/([\w.-]+)$", p)

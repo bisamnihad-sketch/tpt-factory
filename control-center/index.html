@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=theme-5">
+<link rel="stylesheet" href="/static/theme.css?v=theme-6">
 </head>
 <body>
 
@@ -153,6 +153,7 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="otodisc">Choose in Discover →</button>
               </div>
               <p class="hint" id="owarn"></p>
+              <p class="hint warn" id="odup" hidden></p>
             </div>
             <div class="field-wrap">
               <label class="label" for="opages">Activity pages</label>
@@ -169,7 +170,7 @@
               <label class="label" for="onotes">Notes <span class="opt">optional</span></label>
               <textarea id="onotes" class="field" rows="2" placeholder="Anything the builder should know about this pack…"></textarea>
             </div>
-            <div class="field-wrap span2">
+            <div class="field-wrap span2" hidden>
               <label class="inline" style="cursor:pointer;gap:8px">
                 <input id="oblueprint" type="checkbox">
                 <span><b>Blueprint + 1 Sample Page gate</b> <span class="muted small">— stop after planning &amp; 1 sample page (p4) so you can approve before full art spend</span></span>
@@ -589,7 +590,8 @@
 <script defer src="/static/discover.js?v=2"></script>
 <script defer src="/static/admin.js?v=3"></script>
 <script defer src="/static/catalog.js?v=4"></script>
-<script defer src="/static/orders.js?v=2"></script>
+<script defer src="/static/blueprints.js?v=1"></script>
+<script defer src="/static/orders.js?v=3"></script>
 <script defer src="/static/products.js?v=2"></script>
 <script defer src="/static/bundles.js?v=2"></script>
 <script src="/static/settings.js?v=2"></script>

@@ -16,6 +16,10 @@ os.environ["TPT_AUTH"] = "1"
 os.environ["OAK_BRAND"] = os.path.join(FIXTURES, "brand.json")
 os.environ.setdefault("ART_MIN_INTERVAL", "0")
 os.environ.pop("OAK_ROOT", None)
+# the catalogue (oakwonder.corpus) reads every workspace on the server; tests get an empty one
+os.makedirs(os.path.join(_TMP, "corpus"), exist_ok=True)
+os.environ["TPT_CORPUS_ROOTS"] = os.path.join(_TMP, "corpus")
+os.environ["TPT_COMPETITOR_CACHE"] = os.path.join(_TMP, "competitors")   # never the live cache
 
 for p in (os.path.join(ROOT, "control-center"), os.path.join(ROOT, "tools")):
     if p not in sys.path:

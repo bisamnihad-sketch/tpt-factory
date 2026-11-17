@@ -1016,7 +1016,10 @@ DESK_3SHEET = ROOT / "shared" / "scenes" / "props" / "desk-3sheet-wide.jpg"
 # composites the real pages at those exact slots; a photo that carried its own blank sheets dragged
 # the layout to wherever it felt like placing them (left page 40% vs the reference's 46%, gutter
 # 2.6% vs 15%), so it could never match the approved shot.
-DESK_PROPS = ROOT / "shared" / "scenes" / "props" / "desk-props.jpg"
+# BARE wood only — no props, no paper. The props are alpha-cut sprites composited on top, so a
+# backdrop that also carries props duplicates every one of them: the photo's pens sat under the
+# pages while the sprites sat on them, and the scene read as two overlapping desk setups.
+DESK_PROPS = ROOT / "shared" / "scenes" / "props" / "desk-wood.jpg"
 # Alpha-cut classroom props, pasted AFTER the pages so they lie ON TOP of the paper. They cannot
 # come from the backdrop photo: whatever the photo has is under the pages by definition.
 _PROP_DIR = ROOT / "shared" / "scenes" / "props"

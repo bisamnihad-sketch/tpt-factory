@@ -1,0 +1,10 @@
+# Bare desk surface ONLY for t_interior_3up. No props, no paper, no sheets, no shadows of objects.
+# Warm golden-orange honey oak, medium-coarse grain, straight horizontal grain lines. The props are
+# alpha-cut sprites composited later, so anything baked in here would be duplicated.
+Top-down photograph of a bare wooden tabletop filling the entire frame, edge to edge. Warm
+golden-orange honey oak with medium-width, clearly visible, high-contrast horizontal grain lines
+running left to right, natural subtle knots and tonal streaks. Soft even natural window light,
+gentle sheen, no harsh highlights. Absolutely empty: no paper, no sheets, no documents, no books,
+no pencils, no crayons, no tape, no hands, no objects of any kind, no shadows of objects, no text,
+no logos, no borders. The wood surface is continuous and seamless across the whole frame with no
+visible tiling, no mirror symmetry and no repeated pattern.

@@ -1,0 +1,11 @@
+# Classroom prop SPRITES for t_interior_3up, on a flat chroma backdrop for alpha-keying.
+# Magenta (#FF00FF) is used because no classroom prop contains it, so the key cannot eat the prop
+# the way a green plate bled into green crayons and a white plate bled into the beige tape.
+# {props} = the classroom-items clause.
+Top-down photograph of classroom supplies lying flat on a perfectly uniform solid magenta
+(#FF00FF) chroma-key backdrop. The props are: {props}. Props are fully inside the frame, well
+separated from each other, none touching another, arranged in a single loose horizontal row across
+the middle of the frame. Sharp focus, soft natural contact shadows directly under each prop, no
+other objects, no surface texture, no gradients, no vignette, no hands, no people, no text, no
+logos, no paper, no sheets. The backdrop fills the entire frame edge to edge and is exactly one
+flat magenta colour.

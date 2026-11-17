@@ -1008,6 +1008,10 @@ def _prop_sprites():
 
 
 DESK_CLEAN = ROOT / "shared" / "scenes" / "props" / "desk-clean.jpg"
+# Photographed 3-sheet desk flat-lay: one big sheet left, two stacked right, classroom props
+# (crayons, pencils, tape) along the TOP edge. Real pages are warped onto its sheets by
+# MC.composite, so the props stay photographed on top of the paper instead of pasted back.
+DESK_3SHEET = ROOT / "shared" / "scenes" / "props" / "desk3sheetC.jpg"
 # The sheet boxes measured on the approved screenshot, as fractions of the square. A page is
 # fitted INSIDE its box at its own aspect ratio and centred (never stretched to the box), which
 # is what the approved shot actually shows: the right boxes are taller than a letter page.
@@ -1017,6 +1021,11 @@ SLOTS_3UP = (
     (0.711, 0.631, 0.927, 0.915),
 )
 BAND_TOP, BAND_BOT = 0.278, 0.945
+# White separators measured off the approved screenshot. Fractions of the band, not the canvas:
+# a vertical rule between the columns and a horizontal rule between the two right sheets. They
+# are the "interior separator" that makes the three pages read as three sheets, not one photo.
+SEP_V_X, SEP_H_Y = 0.647, 0.611
+SEP_W = 0.005      # of W — 4 px on the 800 px reference, 8 px at 1600
 
 
 def _slot_boxes(top, bot, W, n=3):
@@ -1113,12 +1122,59 @@ def _topup_pages(base, pages, want=3):
     return have[:want]
 
 
-def t_interior_3up(asset, base, S, H, right):
-    """One clean wood desk, measured off the approved screenshot.
+def _desk3up_panel(pages, base, pw, ph):
+    """Rectify the photographed 3-sheet desk into pw x ph with the real pages on its sheets.
 
-    One big real page on the left, two real pages stacked on the right, each laid at its own
-    aspect ratio on bare wood. No props: the hand, crayons and tape live in the photo this
-    replaced and their pixel masks left flat blocks over the pages.
+    Uses MC.photo_area so EVERY sheet (and therefore the props along the top edge) stays inside
+    the frame — a plain centre-crop of a square photo onto a wide band sliced the classroom props
+    off, which is what made the cover read as pages pasted on a wood texture. The props are then
+    lifted back on top of the pages from the rectified photo itself.
+    """
+    scene = Image.open(DESK_3SHEET).convert("RGB")
+    quads = _order_3sheet(MC.find_sheets(scene, 3))[:max(1, len(pages))]
+    pgs = [Image.open(Path(base) / r).convert("RGB") for r in pages]
+    panel, q2 = MC.photo_area(scene, quads, ph, pad=0.015)
+    occ = MC.occluder(panel, q2, sat_max=18, lum_min=150)
+    out = MC.composite(panel, list(zip(pgs, q2)), occ)
+    return out, q2
+
+
+def _order_3sheet(quads):
+    """Big sheet on the left; the other two stack top then bottom on the right."""
+    quads = sorted(quads, key=lambda q: min(p[0] for p in q))
+    left, rest = quads[0], sorted(quads[1:], key=lambda q: min(p[1] for p in q))
+    return [left] + rest
+
+
+def _separators(c, q2, top, bot, H):
+    """The white rules the approved reference has between the sheets.
+
+    A 4 px (at 800) white rule straight down between the columns and one across between the two
+    right sheets. Without them the three pages read as one pasted block instead of three sheets
+    lying separately on the desk, which is what the reference actually shows.
+    """
+    if len(q2) < 3:
+        return
+    d = ImageDraw.Draw(c)
+    w = max(6, int(W * SEP_W))
+    xs = [p[0] for p in q2[0]]
+    vx = int((max(xs) + min(min(p[0] for p in q2[1]), min(p[0] for p in q2[2]))) / 2)
+    d.rectangle([vx - w // 2, top, vx + w // 2, bot], fill=(255, 255, 255))
+    ty = max(p[1] for p in q2[1]); by = min(p[1] for p in q2[2])
+    hy = int((ty + by) / 2)
+    hw = max(5, int(H * 0.004))
+    x0 = int(min(p[0] for p in q2[1] + q2[2]))
+    x1 = int(max(p[0] for p in q2[1] + q2[2]))
+    d.rectangle([x0, hy - hw // 2, x1, hy + hw // 2], fill=(255, 255, 255))
+
+
+def t_interior_3up(asset, base, S, H, right):
+    """The approved screenshot: one big real page left, two stacked right, on a real desk photo.
+
+    The pages are warped onto the photographed sheets of `desk-3sheet.jpg`, so the classroom
+    props along its top edge (crayons, pencils, masking tape) stay photographed on top of the
+    paper instead of being re-pasted from a mask. White separators between the sheets, straight
+    edges, no frame — matching the reference.
     """
     lines = _title_lines(asset, S)
     d = ImageDraw.Draw
@@ -1131,8 +1187,17 @@ def t_interior_3up(asset, base, S, H, right):
     bot = H - fh
 
     c = Image.new("RGB", (W, H), S.bg)
-    if DESK_CLEAN.is_file():
-        # cover the band, never letterbox it: a fitted photo left flat colour bars at the sides
+    pages = [p for p in (asset.get("pages") or [])][:3]
+    asset["_hand"] = "off"
+    asset["_hand_expected"] = False
+    q2 = []
+    # The photographed desk only makes sense with three pages: fewer pages would leave its unused
+    # blank sheets showing as empty white paper. Degrade to bare wood + true-aspect pages instead.
+    if len(pages) >= 3 and DESK_3SHEET.is_file():
+        panel, q2 = _desk3up_panel(pages, base, W, bot - top)
+        c.paste(panel, (0, top))
+    elif DESK_CLEAN.is_file():
+        # no photographed desk: bare wood, pages laid at true aspect. Never letterboxed.
         raw = Image.open(DESK_CLEAN).convert("RGB")
         sw, sh = raw.size
         scale = max(W / sw, (bot - top) / sh)
@@ -1140,6 +1205,10 @@ def t_interior_3up(asset, base, S, H, right):
         resized = raw.resize((nw, nh), Image.LANCZOS)
         c.paste(resized.crop(((nw - W) // 2, (nh - (bot - top)) // 2,
                               (nw - W) // 2 + W, (nh - (bot - top)) // 2 + (bot - top))), (0, top))
+        for i, box in enumerate(_slot_boxes(top, bot, W, len(pages))):
+            if i < len(pages):
+                _lay_page_box(c, pages[i], base, box)
+
     d(c).rectangle([0, 0, W, title_h], fill=S.primary)
     draw_title(c, (int(W * 0.06), int(title_h * 0.08), int(W * 0.94), int(title_h * 0.92)),
                lines, S, S.title_on_primary)
@@ -1153,14 +1222,11 @@ def t_interior_3up(asset, base, S, H, right):
             f = S.bf(sz)
         d(c).text((W / 2, title_h + SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
     d(c).rectangle([0, HB, W, top], fill=(255, 255, 255))
-
-    pages = [p for p in (asset.get("pages") or [])][:3]
-    asset["_hand"] = "off"
-    asset["_hand_expected"] = False
-    for i, box in enumerate(_slot_boxes(top, bot, W, len(pages))):
-        if i < len(pages):
-            _lay_page_box(c, pages[i], base, box)
-    MC.composite.ghosts = [0.0] * len(pages)
+    if q2:
+        _separators(c, q2, top, bot, H)
+    else:
+        # keep real ghost data from composite() when the desk ran; a clean layout has none
+        MC.composite.ghosts = [0.0] * len(pages)
 
     footer(c, H - fh, fh, S, right)
     return c

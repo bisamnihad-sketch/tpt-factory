@@ -1026,6 +1026,7 @@ BAND_TOP, BAND_BOT = 0.278, 0.945
 # are the "interior separator" that makes the three pages read as three sheets, not one photo.
 SEP_V_X, SEP_H_Y = 0.647, 0.611
 SEP_W = 0.005      # of W — 4 px on the 800 px reference, 8 px at 1600
+SHEET_INSET = 0.965  # each sheet shrunk toward its centre so real wood shows in the gutters
 
 
 def _slot_boxes(top, bot, W, n=3):
@@ -1134,9 +1135,20 @@ def _desk3up_panel(pages, base, pw, ph):
     quads = _order_3sheet(MC.find_sheets(scene, 3))[:max(1, len(pages))]
     pgs = [Image.open(Path(base) / r).convert("RGB") for r in pages]
     panel, q2 = MC.photo_area(scene, quads, ph, pad=0.015)
+    # Shrink every sheet toward its own centre. The photographed blank sheets underneath are white
+    # and nearly touch, so a white separator painted between them was white-on-white and invisible.
+    # Insetting leaves a sliver of wood at each edge; the white rule then reads as a real gutter.
+    q2 = [_inset_quad(q, SHEET_INSET) for q in q2]
     occ = MC.occluder(panel, q2, sat_max=18, lum_min=150)
     out = MC.composite(panel, list(zip(pgs, q2)), occ)
     return out, q2
+
+
+def _inset_quad(q, k):
+    """Scale a quad toward its centroid by k (e.g. 0.97 leaves ~1.5% wood at every edge)."""
+    cx = sum(p[0] for p in q) / len(q)
+    cy = sum(p[1] for p in q) / len(q)
+    return [(cx + (p[0] - cx) * k, cy + (p[1] - cy) * k) for p in q]
 
 
 def _order_3sheet(quads):
@@ -1149,9 +1161,9 @@ def _order_3sheet(quads):
 def _separators(c, q2, top, bot, H):
     """The white rules the approved reference has between the sheets.
 
-    A 4 px (at 800) white rule straight down between the columns and one across between the two
-    right sheets. Without them the three pages read as one pasted block instead of three sheets
-    lying separately on the desk, which is what the reference actually shows.
+    q2 are quads in PANEL coordinates (the desk panel is pasted at y=top), so every y must be
+    shifted by `top` before drawing — the horizontal rule used to land 410 px too high, under the
+    subtitle strip, and the right pair read as one tall sheet instead of two.
     """
     if len(q2) < 3:
         return
@@ -1161,7 +1173,7 @@ def _separators(c, q2, top, bot, H):
     vx = int((max(xs) + min(min(p[0] for p in q2[1]), min(p[0] for p in q2[2]))) / 2)
     d.rectangle([vx - w // 2, top, vx + w // 2, bot], fill=(255, 255, 255))
     ty = max(p[1] for p in q2[1]); by = min(p[1] for p in q2[2])
-    hy = int((ty + by) / 2)
+    hy = top + int((ty + by) / 2)
     hw = max(5, int(H * 0.004))
     x0 = int(min(p[0] for p in q2[1] + q2[2]))
     x1 = int(max(p[0] for p in q2[1] + q2[2]))

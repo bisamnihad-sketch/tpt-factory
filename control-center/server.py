@@ -539,14 +539,14 @@ HERMES_DEFAULT = {
     "bin": "~/.local/bin/hermes",
     "args": ["chat", "--oneshot", "--yolo", "--accept-hooks", "--source", "tool", "--in", "{project}", "--query-file", "{prompt_file}"],
     "project_dir": "..",
-    "prompt": ("Build the Oak & Wonder Studio TpT package for the order in orders/{id}.json, following HERMES_PLAYBOOK.md exactly, step by step. "
-               "You (the Hermes agent) write all activity content, answers, the listing and the marketing text yourself; do not call the Gemini text model unless the order notes ask for it. "
+    "prompt": ("Build the Oak & Wonder Studio TpT package for the order in orders/{id}.json. "
+               "SPEED: Do not open HERMES_PLAYBOOK.md, packet.py, marketing_coral.py, layouts.py, or any renderer source. "
+               "Do not study contracts or example products. Write the files in one pass, then run autobuild. "
+               "You write activity content, answers, the listing and the marketing text yourself; do not call the Gemini text model unless the order notes ask for it. "
                "All pictures must come from the image model nano-banana through tools/lib/generate.py (tools/ow art); never draw art in code. "
-               "Use the order's term, grades, activity_pages and notes; skip step 1 research because the term is already chosen, but still apply every hard rule. "
-               "Report progress for the dashboard as you go (HERMES_PLAYBOOK.md, 'Progress reporting'): right after planning run "
-               "`tools/ow progress {id} init --activities <activity_pages> --slug <slug>`, then run `tools/ow progress {id} set <page> <status> --item \"...\"` "
-               "every time a page or asset changes state or finishes (pages a1..aN, k1..kN, cover, thumb-1..thumb-4, listing; statuses art, layout, key, done) "
-               "and `tools/ow progress {id} step \"<step number and name>\"` when you start each playbook step. "
+               "Use the order's term, grades, activity_pages and notes; skip step 1 research because the term is already chosen. "
+               "Hard rules are enforced by content_check, grade, and qa — do not re-read them. "
+               "Run `tools/ow progress {id} init --activities <activity_pages> --slug <slug>` once, then let autobuild update the dashboard. "
                "If the order has output_slug, it is a rebuild of products/<rebuild_of>: run "
                "`tools/ow rebuild_prep <rebuild_of> <output_slug> --order {id}` first to clone the existing build, "
                "art and QA verdicts into build/<output_slug>, and unless the order notes ask for a FULL REBUILD from scratch, "
@@ -737,7 +737,8 @@ def notify_telegram(user, oid: str, status: str, result: dict | None = None, dri
             if sm_txt:
                 lines.append(f"• Summary: {str(sm_txt)[:180]}")
         else:
-            lines.append(f"❌ iTPT Build {status}: {term} ({grades}) [#{oid}]")
+            mark = "⚠️" if status == "needs review" else "❌"
+            lines.append(f"{mark} iTPT Build {status}: {term} ({grades}) [#{oid}]")
             if error:
                 lines.append(f"• Reason: {error[:200]}")
         body = json.dumps({"chat_id": chat, "text": "\n".join(lines), "disable_web_page_preview": False}).encode()
@@ -1299,6 +1300,11 @@ def style_save(u, d, actor, ip):
     # the hand is on by default; an admin unticking it here is the only way to turn it off
     raw_sig = (d or {}).get("signature") or {}
     if raw_sig.get("hand") is False:
+        # Only the studio may switch the hand off. A seller saving their own look used to be able
+        # to do it too, and the save recorded it as hand_off_by "admin" — the one value
+        # brand_profile trusts — so it stuck across every later build (L2).
+        if (actor or {}).get("role") != "owner":
+            return 403, {"error": "Only the studio owner can turn off the child's hand."}
         sig["hand"] = False; sig["hand_off_by"] = "admin"
     else:
         sig["hand"] = True; sig.pop("hand_off_by", None)
@@ -1552,12 +1558,10 @@ def build_prompt(c, oid, user=None, order=None):
     else:
         prompt += (" If build/<slug>/content.json and build/<slug>/art_plan.json already exist from an approved "
                    "Blueprint Gate run for this order, keep them untouched and run "
-                   "`tools/ow autobuild build/<slug> --order %s` directly. Otherwise, after writing "
+                   "`tools/ow autobuild build/<slug> --order %s` directly. Otherwise write "
                    "build/<slug>/brief.json, build/<slug>/content.json (using built-in packet.TYPES), and "
-                   "build/<slug>/art_plan.json, run `tools/ow autobuild build/<slug> --order %s` to execute "
-                   "Steps 3b through 10 (content_check, grade, art, packet, parallel contact-sheet vision, thumbs, "
-                   "swap_page1, listing.json, qa, and copy to products/<slug>/) in one command; only step in manually "
-                   "if autobuild reports a specific activity or image to fix." % (oid, oid))
+                   "build/<slug>/art_plan.json in one pass, then run `tools/ow autobuild build/<slug> --order %s` immediately. "
+                   "Do not open renderer source. Only step in if autobuild names a specific failure." % (oid, oid))
     return prompt
 
 def hermes_start(o, user=None):
@@ -1609,7 +1613,7 @@ def hermes_check(o, user=None):
             sm = r["summary"]
             r["summary"] = "%s: %s. %s. %s." % (sm.get("title", ""), sm.get("packet", ""), sm.get("subject_mix", ""), sm.get("qa", ""))
         if not alive or o.get("status") == "Building (Hermes)":
-            o["status"] = "Hermes done" if ok else "Hermes failed"; o["hermes_result"] = r; o.setdefault("hermes_finished", now)
+            o["status"] = _done_status(r) if ok else "Hermes failed"; o["hermes_result"] = r; o.setdefault("hermes_finished", now)
     elif not alive and o.get("status") == "Building (Hermes)":
         pr = PROCS.get(o["hermes_pid"]); code = pr.returncode if pr else None
         o["status"] = "Hermes failed"; o["hermes_finished"] = now
@@ -1763,7 +1767,9 @@ def progress(o, user=None):
     else: r = progress_inferred(o, user)
     st = o.get("status")
     if st == "Hermes done": r.update(percent=100, done_pages=r["total_pages"], current_step="Done, ready for review")
-    r["state"] = "done" if st == "Hermes done" else "failed" if st in ("Hermes failed", "Hermes stopped") else "building"
+    if st == REVIEW: r.update(percent=100, done_pages=r["total_pages"],
+                              current_step="Finished, but its QA did not pass: check it before delivering")
+    r["state"] = "done" if st in ("Hermes done", REVIEW) else "failed" if st in ("Hermes failed", "Hermes stopped") else "building"
     r["elapsed_s"] = _elapsed(o) if st == "Building (Hermes)" else None
     if st != "Building (Hermes)" and o.get("hermes_finished"):
         try: r["elapsed_s"] = int(datetime.fromisoformat(o["hermes_finished"]).timestamp() - datetime.fromisoformat(o["hermes_started"]).timestamp())
@@ -1780,6 +1786,23 @@ def _set_order(user, oid, **fields):
             if o["id"] == oid:
                 o.update(fields)
         save_orders(user, os_)
+
+
+REVIEW = "Needs review"     # done.json exists but its own QA did not pass: never delivered, never announced as done
+
+
+def qa_ok(result):
+    """A finished build may be delivered only when its own QA passed (or it is a blueprint stop).
+
+    done.json carries qa_passed, and the agent writes it false when QA fails. This used to be ignored:
+    any done.json meant "Hermes done", a Drive upload to the customer and a "Build complete" message.
+    Missing or non-boolean counts as not passed (fail closed)."""
+    r = result or {}
+    return bool(r.get("blueprint_ready")) or r.get("qa_passed") is True
+
+
+def _done_status(result):
+    return "Hermes done" if qa_ok(result) else REVIEW
 
 
 def _finish_build(b, status=None, reason=""):
@@ -1811,8 +1834,11 @@ def _finish_build(b, status=None, reason=""):
             LIM.refund(b["user_id"], day=cday)
         else:
             LIM.add_finished(b["user_id"], day=cday)
-        _set_order(user, oid, status="Hermes done", hermes_finished=now, hermes_result=result)
-        if user and os.environ.get("TPT_DRIVE_AUTO", "1") != "0":
+        _set_order(user, oid, status=_done_status(result), hermes_finished=now, hermes_result=result)
+        if not qa_ok(result):
+            notify_telegram(user, oid, "needs review", result=result,
+                            error="the build finished but its own QA did not pass; not delivered")
+        elif user and os.environ.get("TPT_DRIVE_AUTO", "1") != "0":
             threading.Thread(target=drive_auto_deliver, args=(user, oid, result), daemon=True).start()
     elif status == "failed":
         LIM.add_failed(b["user_id"], day=cday)
@@ -1916,7 +1942,9 @@ def reconcile_late_done():
                 LIM.add_started(b["user_id"], day=cday)
                 LIM.add_finished(b["user_id"], day=cday)
             except Exception: pass
-            try: _set_order(user, b["id"], status="Hermes done", hermes_result=rj(done, {}) or {})
+            try:
+                r_ = rj(done, {}) or {}
+                _set_order(user, b["id"], status=_done_status(r_), hermes_result=r_)
             except Exception: pass
 
 
@@ -1988,6 +2016,10 @@ class H(BaseHTTPRequestHandler):
         lim = UPLOAD_BODY if re.search(r"/(reference|style/ref|style/font)$", (self.path or "").split("?")[0]) else MAX_BODY
         if n > lim: raise _BadBody("request body too large")
         if not n: return {}
+        # JSON only. A plain HTML form (enctype text/plain) can post a JSON-looking body with no preflight;
+        # the dashboard always sends application/json, so anything else is refused before it is parsed.
+        if "application/json" not in (self.headers.get("Content-Type") or "").lower():
+            raise _BadRequest("send the body as application/json")
         try: return json.loads(self.rfile.read(n) or b"{}")
         except (ValueError, UnicodeDecodeError): raise _BadRequest("request body is not valid JSON")
     # ---------------------------------------------------------------- auth
@@ -2346,7 +2378,11 @@ class H(BaseHTTPRequestHandler):
             if not fp: return self.send(404, b"not found", "text/plain")
             with open(fp, "rb") as f: data = f.read()
             return self.send(200, data, PR.SAFE_EXT.get(os.path.splitext(fp)[1].lower(), "application/octet-stream"))
-        if p == "/api/config": return self.send(200, cfg())
+        if p == "/api/config":
+            # config.json is operator settings (hermes bin/args, port, seed lists), not a
+            # seller's business. Nothing in the dashboard reads it, so close it to the owner.
+            if not is_local(self): return self.send(403, {"error": "owner only"})
+            return self.send(200, cfg())
         if p == "/api/webhook":
             u = AW.session_user(self)
             if not u or u.get("role") != "owner":
@@ -2379,6 +2415,10 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         p = self.path.split("?")[0]
         try:
+            # Same-origin check FIRST, for every write including login. It used to run after the Drive,
+            # brand and brand-style routes, so a page on another *.merchflow.cloud subdomain (same-site,
+            # so the session cookie is sent) could change a seller's brand or force Drive uploads.
+            if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
             d = self.body()
             if AW.password_change_required(self, p):
                 return self.send(403, {"error": "password_change_required"})
@@ -2474,11 +2514,19 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/terms/topsearches/pull":
                 if not is_local(self): return self.send(403, {"error": "owner only"})
                 code, out = top_pull_popular(); return self.send(code, out)
+            # One shared TpT scraper and one shared check queue: a seller starting, pausing or
+            # pacing it changes what every other account sees, and a check writes the global
+            # seen_terms.json that the whole studio reads. The role is the gate (M5).
             m = re.match(r"^/api/terms/queue/(start|pause|resume|stop|interval)$", p)
-            if m: code, out = queue_cmd(m.group(1), d); return self.send(code, out)
+            if m:
+                if not is_local(self): return self.send(403, {"error": "owner only"})
+                code, out = queue_cmd(m.group(1), d); return self.send(code, out)
             if p == "/api/terms/check":
+                if not is_local(self): return self.send(403, {"error": "owner only"})
                 code, out = check_term(d.get("term")); return self.send(code, out)
-            if p == "/api/refresh": return self.send(200, refresh())
+            if p == "/api/refresh":
+                if not is_local(self): return self.send(403, {"error": "owner only"})
+                return self.send(200, refresh())
             if p in ("/api/webhook", "/api/webhook/test"):
                 # one global webhook: only the studio owner may read or replace it
                 u = AW.session_user(self)
@@ -2524,6 +2572,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(code, out)
             m = re.match(r"^/api/orders/(\w+)/send$", p)
             if m:
+                # One global webhook: sending posts to it and stamps the order "Sent to Rossini".
+                # That is the studio's hand-off pipe, not a per-seller action (M5).
+                if not is_local(self): return self.send(403, {"error": "owner only"})
                 f = ojson(user); os_ = rj(f, [])
                 o = next((x for x in os_ if x["id"] == m.group(1)), None)
                 if not o: return self.send(404, {"error": "no such order"})
@@ -2561,10 +2612,10 @@ class H(BaseHTTPRequestHandler):
     def do_PUT(self):
         p = self.path.split("?")[0]
         try:
+            if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
             d = self.body()
             if AW.password_change_required(self, p):
                 return self.send(403, {"error": "password_change_required"})
-            if not AW.csrf_ok(self): return self.send(403, {"error": "origin not allowed"})
             if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
             user = AW.session_user(self)
             with LOCK:
@@ -2593,7 +2644,15 @@ class H(BaseHTTPRequestHandler):
                             wj(f, ps); return self.send(200, x)
                     return self.send(404, {"error": "no such product"})
             self.send(404, {"error": "not found"})
-        except Exception as e: self.send(500, {"error": str(e)})
+        except _BadBody as e: self.send(413, {"error": str(e)})
+        except (_BadRequest, ValueError) as e:
+            try: return self.send(400, {"error": str(e)[:200] if isinstance(e, _BadRequest) else "bad request"})
+            except Exception: return None
+        except Exception as e:
+            # never echo the exception: an OSError here carries server paths (audit L1)
+            try: print("PUT failed:", repr(e), flush=True)
+            except Exception: pass
+            self.send(500, {"error": "server error"})
     def do_DELETE(self):
         try: return self._do_DELETE()
         except Exception as e:

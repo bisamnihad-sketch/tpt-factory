@@ -167,6 +167,9 @@ class SeasonalityAndGradeMatrixAndBlueprintGate(unittest.TestCase):
         self.assertIn("blueprint_ready: true", p)
         p_full = server.build_prompt(c, "ord123", order={"id": "ord123", "blueprint_only": False})
         self.assertIn("tools/ow autobuild", p_full)
+        self.assertIn("SPEED:", p_full)
+        self.assertIn("Do not open HERMES_PLAYBOOK.md", p_full)
+        self.assertNotIn("following HERMES_PLAYBOOK.md exactly", p_full)
 
     def test_sentence_starter_draw_label_is_start_anchored_inside_margins(self):
         fn = PK.TYPES["sentence_starter"](_make_art(), {

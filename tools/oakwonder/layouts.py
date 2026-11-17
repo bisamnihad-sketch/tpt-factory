@@ -1022,25 +1022,38 @@ def _desk_panel(rels, base, pw, ph):
     scene = Image.open(DESK_3UP).convert("RGB")
     quads = _order_sheets(MC.find_sheets(scene, 3))[:len(rels)]
     pgs = [Image.open(Path(base) / r).convert("RGB") for r in rels]
-    u = _union(quads)
-    asp = (u[1][0] - u[0][0]) / max(1.0, u[2][1] - u[1][1])
-    bw, bh = float(pw), float(ph)
-    h = bh; w = h * asp
-    if w > bw:
-        w = bw; h = w / asp
-    uw = u[1][0] - u[0][0]
-    k = w / uw
-    x0, y0 = (bw - w) / 2, (bh - h) / 2
-    dst = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
-    cf = MC.coeffs(dst, u)
-    fill = scene.resize((1, 1)).getpixel((0, 0))
-    im = scene.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)
-    sx = w / uw
-    sy = h / (u[2][1] - u[1][1])
-    q2 = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q] for q in quads]
+    # Cover the panel. Fitting the sheets inside it left grey bars on the sides.
+    sw, sh = scene.size
+    scale = max(pw / sw, ph / sh)
+    nw, nh = max(1, int(sw * scale)), max(1, int(sh * scale))
+    resized = scene.resize((nw, nh), Image.LANCZOS)
+    ox = max(0, (nw - int(pw)) // 2)
+    oy = max(0, (nh - int(ph)) // 2)
+    im = resized.crop((ox, oy, ox + int(pw), oy + int(ph)))
+    q2 = [[(p[0] * scale - ox, p[1] * scale - oy) for p in q] for q in quads]
     occ = MC.occluder(scene, quads, sat_max=18, lum_min=150)
-    occ = occ.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC)
-    return MC.composite(im, list(zip(pgs, q2)), occ)
+    occ = occ.resize((nw, nh), Image.BICUBIC).crop((ox, oy, ox + int(pw), oy + int(ph)))
+    panel = MC.composite(im, list(zip(pgs, q2)), occ)
+    return _white_splits(panel, q2)
+
+
+def _white_splits(panel, q2):
+    """White lines between the big page and the two stacked pages. Not a grey gap."""
+    if len(q2) < 3:
+        return panel
+    d = ImageDraw.Draw(panel)
+    left, top, bot = q2[0], q2[1], q2[2]
+    lx = max(p[0] for p in left)
+    rx = min(min(p[0] for p in top), min(p[0] for p in bot))
+    vx = int((lx + rx) / 2)
+    d.line([(vx, 0), (vx, panel.height)], fill=(255, 255, 255), width=8)
+    ty = max(p[1] for p in top)
+    by = min(p[1] for p in bot)
+    hy = int((ty + by) / 2)
+    x0 = int(min(p[0] for p in top + bot)) - 4
+    x1 = int(max(p[0] for p in top + bot)) + 4
+    d.line([(x0, hy), (x1, hy)], fill=(255, 255, 255), width=8)
+    return panel
 
 
 def _lay_page(c, rel, base, box, pad=0.11):
@@ -1106,10 +1119,10 @@ def t_interior_3up(asset, base, S, H, right):
     d = ImageDraw.Draw
     HB = S.hb(max(300, int(H * 0.205)))     # title band + subtitle strip
     SH = max(70, int(H * 0.074))           # full-width subtitle strip
-    top = HB + int(H * 0.012)
-    bot = H - FH - int(H * 0.012)
+    top = HB
+    bot = H - FH
     gap = max(8, int(W * 0.012))
-    m = max(8, int(W * 0.012))
+    m = 0
 
     c = Image.new("RGB", (W, H), S.bg)
     d(c).rectangle([0, 0, W, HB - SH], fill=S.primary)
@@ -1128,6 +1141,8 @@ def t_interior_3up(asset, base, S, H, right):
             sz -= 2
             f = S.bf(sz)
         d(c).text((W / 2, HB - SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
+    # white separator under the subtitle strip, full width
+    d(c).rectangle([0, HB - 3, W, HB + 5], fill=(255, 255, 255))
 
     iw, ih = W - 2 * m, bot - top
     pages = [p for p in (asset.get("pages") or [])][:3]

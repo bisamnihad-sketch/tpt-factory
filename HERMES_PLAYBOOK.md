@@ -167,6 +167,21 @@ ANY account's catalogue for the same grade (`tools/ow corpus repeats`).
    first/last letter, rest of the word printed), `syllable_clap` (picture + word +
    write the number of claps), and `custom_svg` (last resort only; `maze` is retired
    for new builds). **Always use a built-in type over `custom_svg` (hard):**
+   **New page types (Nov 2026, `oakwonder/activities_extra.py`; params are in each function's docstring,
+   `content_check` refuses a bad plan with the reason):**
+   - PreK: `trace_shapes` (dotted shapes to trace), `bigger_smaller` (circle the bigger/smaller one),
+     `dot_to_dot` (1-10 or up to 20, vector outline: star, heart, house, fish, apple, leaf, boat, tree,
+     kite, pumpkin), `find_and_color` (find every target in a grid + circle how many),
+     `order_by_size` (line from each picture to small / middle / big).
+   - K: `picture_graph` (count a scene, color one box per picture), `shape_hunt` (2D and 3D shapes,
+     circle the matches), `beginning_sound` (circle the pictures that start with the letter; the word
+     decides the answer and is not printed), `position_words` (above / below / beside).
+   - 1st: `clock_time` (hour and half hour; mode read or draw), `tens_ones` (base-ten blocks),
+     `measure_length` (cubes under a picture), `digraph_sort` (write words under sh / ch / th...).
+   - 2nd: `count_money` (q d n p, up to 100¢), `arrays` (rows x cols + repeated addition),
+     `read_bar_graph` (four questions built from the data), `compound_words`.
+   Prefer these over the long-used types when they fit the term: they are what keeps a new packet
+   from repeating the catalogue.
    the 27 built-ins are pre-fitted to the page and their keys are derived from the same render, so
    they never have margin, text-collision or key-drift bugs. Run `tools/ow content_check build/<slug>/content.json`
    right after writing `content.json` to verify 0 errors before calling `tools/ow grade`.

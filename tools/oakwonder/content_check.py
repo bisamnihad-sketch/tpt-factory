@@ -21,6 +21,7 @@ from pathlib import Path
 from . import art as ART, grade as GR, mqa, packet as PK
 from . import variety as VY
 from . import corpus as CO
+from . import activities_extra as AX
 
 
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
@@ -45,6 +46,13 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             errors.append(f"p{i+3} '{title}': unknown type '{t}' (must be in packet.TYPES)")
         if t == "maze" and not (allow_maze or is_rebuild or legacy):
             errors.append(f"p{i+3} '{title}': type 'maze' is retired for new packets; use a curriculum-grounded built-in type")
+        if t in AX.TYPES:
+            # the Nov 2026 types check their own params (a beginning-sound row with no matching picture,
+            # a graph with a tie for "most", coins over a dollar) - catch it here, not mid-render
+            try:
+                AX.TYPES[t](None, a.get("params") or {})
+            except (ValueError, KeyError, TypeError) as e:
+                errors.append(f"p{i+3} '{title}': {e}")
         if t == "custom_svg":
             custom_count += 1
             if not allow_custom_svg and not is_rebuild and not legacy:

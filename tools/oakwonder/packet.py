@@ -923,6 +923,10 @@ TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_c
          "reading_comprehension": act_reading_comprehension, "read_and_match": act_read_and_match,
          "fill_in_the_blank": act_fill_in_the_blank, "letter_sound_write": act_letter_sound_write,
          "syllable_clap": act_syllable_clap, "custom_svg": act_custom_svg}
+# Seventeen grade-specific types added Nov 2026 (PreK shapes and sizes, K graphs and sounds, 1st time
+# and place value, 2nd money and arrays). They use the helpers above, so the import sits here.
+from . import activities_extra as _AX     # noqa: E402
+if hasattr(_AX, "TYPES"): TYPES.update(_AX.TYPES)   # else activities_extra registers itself
 
 # ---------------------------------------------------------------- build
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:

@@ -263,7 +263,7 @@ def check_reps(content: dict, meta: dict | None = None) -> list[str]:
             continue
         nominal, per = REPS[t]
         n = None
-        for k in ("items", "rows", "words", "numbers", "sentences", "art"):
+        for k in ("items", "rows", "words", "numbers", "sentences", "art", "shapes"):
             v = p.get(k)
             if isinstance(v, list) and v:
                 n = len(v); break
@@ -288,7 +288,12 @@ REPS = {"trace_numbers": (148, 2), "count_and_circle": (186, 1), "count_and_writ
         "number_line_jumps": (184, 1), "compare_quantities": (184, 1), "missing_numbers": (184, 1),
         "number_bonds": (252, 2), "label_picture": (220, 2), "syllable_clap": (252, 2),
         "letter_sound_write": (252, 2), "trace_sentences": (184, 1), "read_and_match": (176, 1),
-        "fill_in_the_blank": (160, 1)}
+        "fill_in_the_blank": (160, 1),
+        # Nov 2026 types (activities_extra.py); dot_to_dot, find_and_color, picture_graph, digraph_sort and
+        # read_bar_graph are one full-page layout each, so they have no row count to check
+        "trace_shapes": (252, 2), "bigger_smaller": (186, 1), "order_by_size": (252, 1), "shape_hunt": (186, 1),
+        "beginning_sound": (186, 1), "position_words": (186, 1), "clock_time": (252, 2), "tens_ones": (252, 2),
+        "measure_length": (186, 1), "count_money": (252, 2), "arrays": (200, 1), "compound_words": (150, 1)}
 
 
 def build_prompt(content: dict, meta: dict) -> str:

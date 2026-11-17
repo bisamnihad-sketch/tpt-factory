@@ -216,6 +216,58 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
         return list(ex.map(review_asset, awaiting))
 
 
+# Code whose change can change a marketing pixel. Editing any of these forces a fresh render.
+_RENDER_CODE = ("marketing_coral.py", "layouts.py", "brand_profile.py", "common.py", "scenebank.py",
+                "recipe.py", "typeface.py")
+
+
+def _marketing_inputs(b: Path, spec: dict) -> str:
+    """Fingerprint of everything the marketing render reads: spec, brand, pages, scenes and code.
+
+    marketing_coral is deterministic (seeded grain since Nov 2026), so the same inputs give the same
+    pixels. A re-run whose inputs match the last render can keep its images, and the vision verdicts
+    recorded against them, instead of spending about a minute drawing identical files.
+    """
+    import hashlib
+    h = hashlib.sha256()
+    h.update(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode())
+    h.update(json.dumps(MC._BRAND, sort_keys=True, ensure_ascii=False, default=str).encode())
+    here = Path(__file__).resolve().parent
+    for fn in _RENDER_CODE:
+        f = here / fn
+        if f.is_file():
+            h.update(fn.encode()); h.update(f.read_bytes())
+    files = set()
+    for a in spec.get("assets") or []:
+        for pg in a.get("pages") or []:
+            files.add(b / pg)
+        sc = a.get("scene") or ""
+        if sc.startswith("@bank/"):
+            try:
+                files.add(SB.resolve(sc, spec.get("pack")))
+            except Exception:
+                h.update(("missing " + sc).encode())
+        elif sc:
+            files.add(b / sc)
+    for f in sorted(files, key=str):
+        h.update(str(f).encode())
+        h.update(f.read_bytes() if Path(f).is_file() else b"<missing>")
+    return h.hexdigest()
+
+
+def _marketing_current(b: Path, spec: dict, fp: str) -> bool:
+    """True when the last render used exactly these inputs and its files are still there."""
+    rec = b / "marketing" / "_render_inputs.json"
+    try:
+        if json.loads(rec.read_text()).get("sha") != fp:
+            return False
+    except Exception:
+        return False
+    names = [a.get("name") for a in spec.get("assets") or []]
+    need = [f"{n}.png" for n in names] + [f"{n}-820.png" for n in names] + ["cover-page.png", "_coral.json", "_qa.json"]
+    return all((b / "marketing" / n).is_file() for n in need)
+
+
 def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     md_path = b / "listing.md"
     # An existing listing.md is reused so a hand-written one survives a rebuild - but that
@@ -340,8 +392,15 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if rep.get("auto_failed"):
         print(PC.summary(rep))
         return 3
-    if rep.get("awaiting_vision"):
-        _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(rep.get('sheets') or [])} contact sheets")
+    # Page 1 of the draft is a placeholder cover that swap_page1 replaces wholesale at step 7.6, where
+    # the real cover gets its own vision verdict. Sending the placeholder to vision only produced
+    # "final cover artwork is missing" fails. It is not looked at here (and gets no verdict: the
+    # real cover must earn one); its automatic checks still run and still block.
+    draft_cover = {e["n"]: e for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
+    look = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
+    if look:
+        rep = dict(rep, awaiting_vision=look)
+        _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(look)} changed page(s)")
         verdicts = vision_review_sheets(b, rep, meta)
         rep = PC.verdict(b, verdicts, by="autobuild-vision")
     # Page 1 is the draft placeholder here; marketing has not rendered the real cover yet and
@@ -349,19 +408,34 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     # every order whose title was too long for the placeholder's single 48px line, and the
     # verdict was then discarded anyway. Its auto-checks still run (auto_failed is fatal
     # above); the real cover gets its own vision verdict after the splice.
-    draft_cover = {e["n"]: e for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
     if rep.get("status") != "pass":
         blocking = [n for n in (rep.get("vision_failed") or []) if n not in draft_cover]
-        if rep.get("auto_failed") or blocking or rep.get("awaiting_vision"):
+        waiting = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
+        if rep.get("auto_failed") or blocking or waiting:
             print(PC.summary(rep))
             return 3
         if draft_cover:
             print("page check: draft cover p1 noted, real cover is judged after the splice")
     rep["status"] = "pass"
 
-    # Assemble final PDF now that all page verdicts passed
-    meta = PK.build(cpath, b, order=oid)
+    # Assemble the final PDF now that all page verdicts passed. The draft that was just checked IS
+    # the packet: copy it when it is unchanged instead of re-rendering every page a second time
+    # (PK.build re-lays out, re-renders and re-checks all pages, ~20s per autobuild run). Anything
+    # unexpected falls back to the full PK.build, which re-checks and gates as before.
     pdf_path = b / f"{slug}-packet.pdf"
+    draft = b / "qa" / "draft.pdf"
+    if (draft.is_file() and rep.get("draft_sha") and PC.sha(draft) == rep["draft_sha"]
+            and not rep.get("auto_failed")
+            and all(e.get("ok") or (e["n"] in draft_cover and e.get("auto_ok")) for e in rep.get("pages", []))):
+        shutil.copyfile(draft, pdf_path)
+        meta["pdf"] = str(pdf_path); meta["page_check"] = "pass"
+        rep["final_pdf"] = pdf_path.name; rep["final_sha"] = PC.sha(pdf_path); PC._write(b, rep)
+        try:
+            AL.record(cpath)
+        except Exception:
+            pass
+    else:
+        meta = PK.build(cpath, b, order=oid)
     # PK.build sets pdf=None and deletes any stale PDF when its own gate fails, so a failed
     # assemble must stop here: carrying on produced a raw FileNotFoundError from the raster
     # step three frames deep, and worse, the previous run's PDF had already been removed.
@@ -383,7 +457,13 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     spec = TH.derive(b, chosen_pack)
     spec_path = b / "marketing-coral.json"
     spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
-    MC.render(spec_path, None)
+    fp = _marketing_inputs(b, spec)
+    if _marketing_current(b, spec, fp):
+        print("marketing: inputs unchanged since the last render, keeping the images and their verdicts")
+    else:
+        (b / "marketing" / "_render_inputs.json").unlink(missing_ok=True)
+        MC.render(spec_path, None)
+        (b / "marketing" / "_render_inputs.json").write_text(json.dumps({"sha": fp}), encoding="utf-8")
     mrep = MQA.run(b)
     if any(not x["auto_ok"] for x in mrep.get("assets", [])):
         print(MQA.summary(mrep))

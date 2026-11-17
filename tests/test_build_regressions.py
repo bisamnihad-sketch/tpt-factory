@@ -186,7 +186,7 @@ class CoverPlaceholderAndSplice(unittest.TestCase):
         import inspect
         from oakwonder import autobuild as AB
         src = inspect.getsource(AB.run_autobuild)
-        # the literal pass tuple must be gone: PC.verdict(b, [(1, "pass", "<string>"...)] )
+        # no literal pass tuple for page 1, before or after the splice: PC.verdict(b, [(1, "pass", ...)])
         self.assertNotRegex(
             src,
             r'PC\.verdict\(\s*b,\s*\[\s*\(\s*1\s*,\s*["\']pass["\']',
@@ -194,6 +194,13 @@ class CoverPlaceholderAndSplice(unittest.TestCase):
         )
         self.assertIn("FRONT COVER", src)
         self.assertIn("_vision_json", src)
+
+    def test_the_draft_cover_is_not_sent_to_vision(self):
+        """The placeholder cover is replaced at 7.6; looking at it only produced false fails."""
+        import inspect
+        from oakwonder import autobuild as AB
+        src = inspect.getsource(AB.run_autobuild)
+        self.assertIn("if n not in draft_cover", src)
 
     def test_draft_cover_does_not_block_the_build(self):
         """5b must not fail the build on a page the 7.6 splice replaces."""

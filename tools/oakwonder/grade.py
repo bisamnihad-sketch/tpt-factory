@@ -343,12 +343,22 @@ def _json(text: str) -> dict:
     raise SystemExit("the reviewer returned malformed JSON - its output is in qa/grade.raw.txt, fix it and use --file")
 
 
-def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict:
-    from lib.generate import _cc_ask, _CC_MODEL
+def _inputs(build: Path):
     content = json.loads((build / "content.json").read_text())
     mp = build / "meta.json"
     meta = (json.loads(mp.read_text()) if mp.exists() else
             {"slug": content.get("slug"), "grade": content.get("grade"), "grades": content.get("grades")})
+    return content, meta
+
+
+def _prompt_sha(prompt: str) -> str:
+    import hashlib
+    return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
+
+
+def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict:
+    from lib.generate import _cc_ask, _CC_MODEL
+    content, meta = _inputs(build)
     prompt = build_prompt(content, meta)
     if dry_run: print(prompt); return {}
     raw = None
@@ -364,7 +374,7 @@ def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict
     v = _json(raw)
     rep = {"slug": meta.get("slug"), "grade": meta.get("grade") or content.get("grade"), "label_ok": bool(v.get("label_ok")),
            "label_note": v.get("label_note") or "", "model": model or _CC_MODEL,
-           "content_sha": _sha(build / "content.json"),
+           "content_sha": _sha(build / "content.json"), "prompt_sha": _prompt_sha(prompt),
            "activities": [{"i": int(x.get("i") or 0), "title": x.get("title") or "", "verdict": x.get("verdict") or "keep",
                            "why": x.get("why") or ""} for x in (v.get("activities") or [])]}
     if len(rep["activities"]) != len(content.get("activities") or []):
@@ -400,7 +410,20 @@ def load(build: Path):
     p = build / "qa/grade.json"
     if not p.exists(): return None
     rep = json.loads(p.read_text())
-    rep["stale"] = rep.get("content_sha") != _sha(build / "content.json")
+    if rep.get("content_sha") == _sha(build / "content.json"):
+        rep["stale"] = False
+    elif rep.get("prompt_sha"):
+        # The review is of what the reviewer was SHOWN. An edit it never sees - a color-by-number
+        # label nudged onto the toes, art coordinates, layout spacing - cannot change its verdict,
+        # but used to cost a full 2-5 minute re-review on every autobuild retry. Re-review only when
+        # the prompt itself changes.
+        try:
+            content, meta = _inputs(build)
+            rep["stale"] = rep["prompt_sha"] != _prompt_sha(build_prompt(content, meta))
+        except Exception:
+            rep["stale"] = True
+    else:
+        rep["stale"] = True                 # recorded before prompt_sha existed: judge by content
     return rep
 
 

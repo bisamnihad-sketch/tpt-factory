@@ -272,6 +272,14 @@ Once `build/<slug>/content.json` and `build/<slug>/art_plan.json` are written, r
 
 If `tools/ow autobuild` exits 0 (`AUTOBUILD PASS`), proceed straight to writing `orders/<id>.done.json`. If it exits non-zero, fix only the specific flagged activity or asset it printed and re-run `tools/ow autobuild build/<slug> --order <id>`.
 
+**Re-runs are cheap now (Nov 2026) - re-run instead of checking by hand.** A re-run only redoes what its
+inputs changed: unchanged pages keep their vision verdicts, the checked draft is copied as the final
+PDF instead of rendered twice, the marketing set is kept (with its verdicts) when its pages, scenes,
+brand and render code are unchanged, and the grade review is kept when the edit does not change what
+the reviewer is shown (e.g. moving a color-by-number label or art coordinates). An unchanged re-run
+takes under a minute. The draft cover on page 1 is not vision-checked any more: the real cover is,
+after the splice. Do not hand-record a verdict for the draft cover.
+
 ## 4. Art (stage 04a) — nano-banana only
 
 1. Dry run first: `tools/ow art build/<slug>/art_plan.json --dry-run`

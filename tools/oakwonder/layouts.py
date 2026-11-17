@@ -1007,53 +1007,57 @@ def _prop_sprites():
     return sprites
 
 
-DESK_3UP = ROOT / "shared" / "scenes" / "props" / "desk-3up.jpg"
+DESK_CLEAN = ROOT / "shared" / "scenes" / "props" / "desk-clean.jpg"
+# The sheet boxes measured on the approved screenshot, as fractions of the square. A page is
+# fitted INSIDE its box at its own aspect ratio and centred (never stretched to the box), which
+# is what the approved shot actually shows: the right boxes are taller than a letter page.
+SLOTS_3UP = (
+    (0.095, 0.324, 0.557, 0.901),
+    (0.711, 0.309, 0.927, 0.590),
+    (0.711, 0.631, 0.927, 0.915),
+)
+BAND_TOP, BAND_BOT = 0.278, 0.945
 
 
-def _order_sheets(quads):
-    """Left sheet is the big page. The other two stack top then bottom."""
-    quads = sorted(quads, key=lambda q: min(p[0] for p in q))
-    left, rest = quads[0], sorted(quads[1:], key=lambda q: min(p[1] for p in q))
-    return [left] + rest
+def _slot_boxes(top, bot, W, n=3):
+    """The screenshot's sheet boxes mapped into the live band under the strip and above the footer.
+
+    Degrades by page count so a short asset never leaves a hollow slot: two pages stack both
+    sheets in the right column, one page spans the whole band.
+    """
+    if n >= 3:
+        raw = list(SLOTS_3UP)
+    elif n == 2:
+        raw = [SLOTS_3UP[0], (SLOTS_3UP[1][0], SLOTS_3UP[1][1], SLOTS_3UP[2][2], SLOTS_3UP[2][3])]
+    else:
+        raw = [(SLOTS_3UP[0][0], SLOTS_3UP[1][1], SLOTS_3UP[2][2], SLOTS_3UP[2][3])]
+    span, ch = BAND_BOT - BAND_TOP, bot - top
+    return [(int(x0 * W), int(top + (y0 - BAND_TOP) / span * ch),
+             int(x1 * W), int(top + (y1 - BAND_TOP) / span * ch)) for x0, y0, x1, y1 in raw]
 
 
-def _desk_panel(rels, base, pw, ph):
-    """One wood photo. Real pages on its sheets. Pens, crayons and tape pasted back on top."""
-    scene = Image.open(DESK_3UP).convert("RGB")
-    quads = _order_sheets(MC.find_sheets(scene, 3))[:len(rels)]
-    pgs = [Image.open(Path(base) / r).convert("RGB") for r in rels]
-    # Cover the panel. Fitting the sheets inside it left grey bars on the sides.
-    sw, sh = scene.size
-    scale = max(pw / sw, ph / sh)
-    nw, nh = max(1, int(sw * scale)), max(1, int(sh * scale))
-    resized = scene.resize((nw, nh), Image.LANCZOS)
-    ox = max(0, (nw - int(pw)) // 2)
-    oy = max(0, (nh - int(ph)) // 2)
-    im = resized.crop((ox, oy, ox + int(pw), oy + int(ph)))
-    q2 = [[(p[0] * scale - ox, p[1] * scale - oy) for p in q] for q in quads]
-    occ = MC.occluder(scene, quads, sat_max=18, lum_min=150)
-    occ = occ.resize((nw, nh), Image.BICUBIC).crop((ox, oy, ox + int(pw), oy + int(ph)))
-    panel = MC.composite(im, list(zip(pgs, q2)), occ)
-    return _white_splits(panel, q2)
+def _lay_page_box(c, rel, base, box):
+    """Lay one real page inside box at its own aspect ratio, centred. Returns the page rect.
 
+    Aspect is preserved: the old code stretched each page to the slot, so a 0.77 letter page
+    came out squashed flat whenever the slot was wider than the paper.
+    """
+    pg = Image.open(Path(base) / rel).convert("RGB")
+    x0, y0, x1, y1 = box
+    bw, bh = max(1, x1 - x0), max(1, y1 - y0)
+    asp = pg.width / max(1, pg.height)
+    h = bh if bw / asp >= bh else bw / asp
+    w = h * asp
+    w, h = max(1, int(w)), max(1, int(h))
+    x, y = x0 + (bw - w) // 2, y0 + (bh - h) // 2
+    sh = Image.new("L", c.size, 0)
+    ImageDraw.Draw(sh).rectangle([x + 5, y + 9, x + w + 5, y + h + 9], fill=150)
+    sh = sh.filter(ImageFilter.GaussianBlur(max(6, int(w * 0.035))))
+    dark = Image.blend(c, Image.new("RGB", c.size, (40, 24, 12)), 0.45)
+    c.paste(Image.composite(dark, c, sh), (0, 0))
+    c.paste(pg.resize((w, h), Image.LANCZOS), (x, y))
+    return (x, y, x + w, y + h)
 
-def _white_splits(panel, q2):
-    """White lines between the big page and the two stacked pages. Not a grey gap."""
-    if len(q2) < 3:
-        return panel
-    d = ImageDraw.Draw(panel)
-    left, top, bot = q2[0], q2[1], q2[2]
-    lx = max(p[0] for p in left)
-    rx = min(min(p[0] for p in top), min(p[0] for p in bot))
-    vx = int((lx + rx) / 2)
-    d.line([(vx, 0), (vx, panel.height)], fill=(255, 255, 255), width=8)
-    ty = max(p[1] for p in top)
-    by = min(p[1] for p in bot)
-    hy = int((ty + by) / 2)
-    x0 = int(min(p[0] for p in top + bot)) - 4
-    x1 = int(max(p[0] for p in top + bot)) + 4
-    d.line([(x0, hy), (x1, hy)], fill=(255, 255, 255), width=8)
-    return panel
 
 
 def _lay_page(c, rel, base, box, pad=0.11):
@@ -1110,56 +1114,55 @@ def _topup_pages(base, pages, want=3):
 
 
 def t_interior_3up(asset, base, S, H, right):
-    """One wood desk. One big real page on the left, two real pages stacked on the right.
+    """One clean wood desk, measured off the approved screenshot.
 
-    The desk photo is fixed: no pumpkins, one continuous wood surface. Pens, crayons and tape
-    are pixels from that photo, pasted after the real pages so they sit on the paper.
+    One big real page on the left, two real pages stacked on the right, each laid at its own
+    aspect ratio on bare wood. No props: the hand, crayons and tape live in the photo this
+    replaced and their pixel masks left flat blocks over the pages.
     """
     lines = _title_lines(asset, S)
     d = ImageDraw.Draw
-    HB = S.hb(max(300, int(H * 0.205)))     # title band + subtitle strip
-    SH = max(70, int(H * 0.074))           # full-width subtitle strip
-    top = HB
-    bot = H - FH
-    gap = max(8, int(W * 0.012))
-    m = 0
+    title_h = S.hb(int(H * 0.198))
+    SH = max(48, int(H * 0.071))
+    HB = title_h + SH
+    fh = max(48, int(H * 0.052 * float(S.s.get("footer_h_scale") or 1)))
+    line = max(3, int(H * 0.006))
+    top = HB + line
+    bot = H - fh
 
     c = Image.new("RGB", (W, H), S.bg)
-    d(c).rectangle([0, 0, W, HB - SH], fill=S.primary)
-    draw_title(c, (int(W * 0.06), int((HB - SH) * 0.10), int(W * 0.94), int((HB - SH) * 0.94)),
+    if DESK_CLEAN.is_file():
+        # cover the band, never letterbox it: a fitted photo left flat colour bars at the sides
+        raw = Image.open(DESK_CLEAN).convert("RGB")
+        sw, sh = raw.size
+        scale = max(W / sw, (bot - top) / sh)
+        nw, nh = max(1, int(sw * scale)), max(1, int(sh * scale))
+        resized = raw.resize((nw, nh), Image.LANCZOS)
+        c.paste(resized.crop(((nw - W) // 2, (nh - (bot - top)) // 2,
+                              (nw - W) // 2 + W, (nh - (bot - top)) // 2 + (bot - top))), (0, top))
+    d(c).rectangle([0, 0, W, title_h], fill=S.primary)
+    draw_title(c, (int(W * 0.06), int(title_h * 0.08), int(W * 0.94), int(title_h * 0.92)),
                lines, S, S.title_on_primary)
-
-    # The full-width strip is this template's signature, so it replaces the badge SHAPE other
-    # templates use; badge "none" still removes it, which keeps that control meaningful here.
     if S.s.get("badge", "pill") != "none":
-        d(c).rectangle([0, HB - SH, W, HB], fill=S.accent)
+        d(c).rectangle([0, title_h, W, HB], fill=S.accent)
         sub = S.case(asset["sub"])
-        # step the unscaled size, same reason as footer(): re-scaling an already-scaled size compounds
         sz = int(SH * 0.46)
         f = S.bf(sz)
         while sz > 14 and f.getlength(sub) > W * 0.90:
             sz -= 2
             f = S.bf(sz)
-        d(c).text((W / 2, HB - SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
-    # white separator under the subtitle strip, full width
-    d(c).rectangle([0, HB - 3, W, HB + 5], fill=(255, 255, 255))
+        d(c).text((W / 2, title_h + SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
+    d(c).rectangle([0, HB, W, top], fill=(255, 255, 255))
 
-    iw, ih = W - 2 * m, bot - top
     pages = [p for p in (asset.get("pages") or [])][:3]
-    ghosts = []
     asset["_hand"] = "off"
     asset["_hand_expected"] = False
-    if pages and DESK_3UP.is_file():
-        panel = _desk_panel(pages, base, iw, ih)
-        c.paste(panel, (m, top))
-        ghosts = [0.0] * len(pages)
+    for i, box in enumerate(_slot_boxes(top, bot, W, len(pages))):
+        if i < len(pages):
+            _lay_page_box(c, pages[i], base, box)
+    MC.composite.ghosts = [0.0] * len(pages)
 
-    # render_set records MC.composite.ghosts, which only exists when a photo pane ran. Publish the
-    # per-pane list so a template with clean panes still reports ghost data instead of "no panel
-    # data" (which mqa reports as a blank-sheet-edge failure).
-    MC.composite.ghosts = ghosts
-
-    footer(c, H - FH, FH, S, right)
+    footer(c, H - fh, fh, S, right)
     return c
 
 

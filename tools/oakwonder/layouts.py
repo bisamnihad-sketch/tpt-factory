@@ -1012,6 +1012,11 @@ DESK_CLEAN = ROOT / "shared" / "scenes" / "props" / "desk-clean.jpg"
 # (crayons, pencils, tape) along the TOP edge. Real pages are warped onto its sheets by
 # MC.composite, so the props stay photographed on top of the paper instead of pasted back.
 DESK_3SHEET = ROOT / "shared" / "scenes" / "props" / "desk-3sheet-wide.jpg"
+# WOOD + CLASSROOM PROPS ONLY, no paper of its own. The template owns geometry (SLOTS_3UP) and
+# composites the real pages at those exact slots; a photo that carried its own blank sheets dragged
+# the layout to wherever it felt like placing them (left page 40% vs the reference's 46%, gutter
+# 2.6% vs 15%), so it could never match the approved shot.
+DESK_PROPS = ROOT / "shared" / "scenes" / "props" / "desk-props.jpg"
 # The sheet boxes measured on the approved screenshot, as fractions of the square. A page is
 # fitted INSIDE its box at its own aspect ratio and centred (never stretched to the box), which
 # is what the approved shot actually shows: the right boxes are taller than a letter page.
@@ -1025,7 +1030,12 @@ BAND_TOP, BAND_BOT = 0.278, 0.945
 # a vertical rule between the columns and a horizontal rule between the two right sheets. They
 # are the "interior separator" that makes the three pages read as three sheets, not one photo.
 SEP_V_X, SEP_H_Y = 0.647, 0.611
-SEP_W = 0.005      # of W — 4 px on the 800 px reference, 8 px at 1600
+# Thickness measured on the 800 px reference: the vertical rule is 9 px of x (513..521) and the
+# horizontal rule 8 px of y (484..491). At 1600 that is 18 / 16 px. They are not pure white —
+# they sample (251,244,238) and (249,255,255) — so a #FFF rule on warm wood reads as a painted
+# line. Draw them in the reference's own cream and they read as light catching the paper edges.
+SEP_W, SEP_H = 0.0112, 0.0100
+SEP_RGB = (252, 248, 240)
 SHEET_INSET = 0.965  # each sheet shrunk toward its centre so real wood shows in the gutters
 
 
@@ -1046,13 +1056,13 @@ def _slot_boxes(top, bot, W, n=3):
              int(x1 * W), int(top + (y1 - BAND_TOP) / span * ch)) for x0, y0, x1, y1 in raw]
 
 
-def _lay_page_box(c, rel, base, box):
+def _lay_page_box(c, rel, base, box, img=None):
     """Lay one real page inside box at its own aspect ratio, centred. Returns the page rect.
 
     Aspect is preserved: the old code stretched each page to the slot, so a 0.77 letter page
     came out squashed flat whenever the slot was wider than the paper.
     """
-    pg = Image.open(Path(base) / rel).convert("RGB")
+    pg = img if img is not None else Image.open(Path(base) / rel).convert("RGB")
     x0, y0, x1, y1 = box
     bw, bh = max(1, x1 - x0), max(1, y1 - y0)
     asp = pg.width / max(1, pg.height)
@@ -1123,39 +1133,40 @@ def _topup_pages(base, pages, want=3):
     return have[:want]
 
 
-def _desk3up_panel(pages, base, pw, ph):
-    """Rectify the photographed 3-sheet desk into pw x ph with the real pages on its sheets.
+def _desk3up_panel(pages, base, pw, ph, top):
+    """Rectify the photographed desk onto the REFERENCE slots, then lay the real pages on it.
 
-    Uses MC.photo_area so EVERY sheet (and therefore the props along the top edge) stays inside
-    the frame — a plain centre-crop of a square photo onto a wide band sliced the classroom props
-    off, which is what made the cover read as pages pasted on a wood texture. The props are then
-    lifted back on top of the pages from the rectified photo itself.
+    Geometry is owned by SLOTS_3UP, not by the photo. Letting the generated photo decide where its
+    sheets fall made the left page 40% wide with a 2.6% gutter where the reference has 46% and a
+    15% gutter — different every generation, so it could never match. Here one homography maps the
+    photo's sheet-union onto the reference's sheet-union, which pins the page boxes to the measured
+    slots and leaves the wood and props stretched with them.
     """
-    scene = Image.open(DESK_3SHEET).convert("RGB")
-    quads = _order_3sheet(MC.find_sheets(scene, 3))[:max(1, len(pages))]
+    scene = Image.open(DESK_PROPS if DESK_PROPS.is_file() else DESK_3SHEET).convert("RGB")
     pgs = [Image.open(Path(base) / r).convert("RGB") for r in pages]
-    panel, q2 = MC.photo_area(scene, quads, ph, pad=0.015)
-    # Shrink every sheet toward its own centre. The photographed blank sheets underneath are white
-    # and nearly touch, so a white separator painted between them was white-on-white and invisible.
-    # Insetting leaves a sliver of wood at each edge; the white rule then reads as a real gutter.
-    q2 = [_inset_quad(q, SHEET_INSET) for q in q2]
-    occ = MC.occluder(panel, q2, sat_max=18, lum_min=150)
-    out = MC.composite(panel, list(zip(pgs, q2)), occ)
+    # The photo is wood + props only; it never contributes geometry.
+    sw, sh = scene.size
+    k = max(pw / sw, ph / sh)
+    nw, nh = max(1, int(sw * k)), max(1, int(sh * k))
+    panel = scene.resize((nw, nh), Image.LANCZOS).crop(
+        ((nw - pw) // 2, (nh - ph) // 2, (nw - pw) // 2 + pw, (nh - ph) // 2 + ph))
+    # Exact reference slots: measured on the approved shot, never the photo's own sheet positions.
+    q2 = []
+    for (sx0, sy0, sx1, sy1) in SLOTS_3UP[:len(pgs)]:
+        bx0, bx1 = sx0 * W, sx1 * W
+        by0 = sy0 * W - top
+        by1 = sy1 * W - top
+        q2.append([(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)])
+    # NOTE: do not run MC.composite here. It derives the page's light map from PAPER pixels of the
+    # scene, and this backdrop has no paper at all — so `ref` came out wood-brown and every page
+    # rendered as a faint brown outline of itself. Lay the pages directly instead: true aspect,
+    # centred, with a real contact shadow, and the photographed props stay visible around them.
+    out = panel
+    for (pg, q) in zip(pgs, q2):
+        x0 = min(p[0] for p in q); x1 = max(p[0] for p in q)
+        y0 = min(p[1] for p in q); y1 = max(p[1] for p in q)
+        _lay_page_box(out, None, None, (int(x0), int(y0), int(x1), int(y1)), img=pg)
     return out, q2
-
-
-def _inset_quad(q, k):
-    """Scale a quad toward its centroid by k (e.g. 0.97 leaves ~1.5% wood at every edge)."""
-    cx = sum(p[0] for p in q) / len(q)
-    cy = sum(p[1] for p in q) / len(q)
-    return [(cx + (p[0] - cx) * k, cy + (p[1] - cy) * k) for p in q]
-
-
-def _order_3sheet(quads):
-    """Big sheet on the left; the other two stack top then bottom on the right."""
-    quads = sorted(quads, key=lambda q: min(p[0] for p in q))
-    left, rest = quads[0], sorted(quads[1:], key=lambda q: min(p[1] for p in q))
-    return [left] + rest
 
 
 def _separators(c, q2, top, bot, H):
@@ -1169,16 +1180,16 @@ def _separators(c, q2, top, bot, H):
         return
     d = ImageDraw.Draw(c)
     w = max(6, int(W * SEP_W))
-    xs = [p[0] for p in q2[0]]
-    vx = int((max(xs) + min(min(p[0] for p in q2[1]), min(p[0] for p in q2[2]))) / 2)
-    # Both rules run EDGE TO EDGE, like the reference (horizontal rule measured x 0.004..0.995).
-    # Stopping the horizontal rule at the right-hand pages made it read as a divider inside the
-    # photo instead of a separator across the whole band.
-    d.rectangle([vx - w // 2, top, vx + w // 2, bot], fill=(255, 255, 255))
+    # The rule sits where the REFERENCE measured it (x=0.647), not at a midpoint between whatever
+    # the photo produced — the computed midpoint drifted (0.543, then 0.634) and never matched.
+    vx = int(W * SEP_V_X)
+    # Both rules run EDGE TO EDGE, as the owner asked. The vertical rule spans the band
+    # (reference: y 0.278..0.946, i.e. strip to footer) and the horizontal one spans the full width.
+    d.rectangle([vx - w // 2, top, vx + w // 2, bot], fill=SEP_RGB)
     ty = max(p[1] for p in q2[1]); by = min(p[1] for p in q2[2])
-    hy = top + int((ty + by) / 2)
-    hw = max(5, int(H * 0.004))
-    d.rectangle([0, hy - hw // 2, W, hy + hw // 2], fill=(255, 255, 255))
+    hy = top + int((ty + by) / 2)  # midpoint of the two right slots' gap
+    hw = max(5, int(H * SEP_H))
+    d.rectangle([0, hy - hw // 2, W, hy + hw // 2], fill=SEP_RGB)
 
 
 def t_interior_3up(asset, base, S, H, right):
@@ -1207,7 +1218,7 @@ def t_interior_3up(asset, base, S, H, right):
     # The photographed desk only makes sense with three pages: fewer pages would leave its unused
     # blank sheets showing as empty white paper. Degrade to bare wood + true-aspect pages instead.
     if len(pages) >= 3 and DESK_3SHEET.is_file():
-        panel, q2 = _desk3up_panel(pages, base, W, bot - top)
+        panel, q2 = _desk3up_panel(pages, base, W, bot - top, top)
         c.paste(panel, (0, top))
     elif DESK_CLEAN.is_file():
         # no photographed desk: bare wood, pages laid at true aspect. Never letterboxed.

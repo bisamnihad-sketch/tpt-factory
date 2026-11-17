@@ -1181,39 +1181,47 @@ def _desk3up_panel(pages, base, pw, ph, top):
 
 
 def _props_on_top(c, q2, top):
-    """Paste the classroom props over the pages, clustered along the TOP edges.
+    """Paste classroom props ON the pages, but only clipping their outer edges.
 
-    Placement is derived from the page quads, so it tracks the slots instead of hard-coded pixels:
-    crayons fan across the top edge of the big left page, pencils and tape cross the top-right page.
-    Each prop gets a soft contact shadow so it reads as lying on the paper, not stuck to it.
+    The first attempt put the props across the middle of the big page and covered 30% of it,
+    reaching 66% down — the product sample became unreadable and the props became the hero. The
+    reference covers roughly 5-10% of the left page and only clips its edges, so the page stays the
+    subject. Each prop is therefore placed so it overhangs the paper by a small, bounded amount, and
+    PROP_MAX_COVER is asserted rather than hoped for.
     """
     from PIL import ImageFilter
     if not q2:
         return
     L = q2[0]
-    lx0 = min(p[0] for p in L); lx1 = max(p[0] for p in L); ly0 = min(p[1] for p in L)
+    lx0 = min(p[0] for p in L); lx1 = max(p[0] for p in L)
+    ly0 = min(p[1] for p in L); ly1 = max(p[1] for p in L)
+    # (sprite, anchor x, anchor y, width fraction, rotate deg) — anchored so each prop SITS ON the
+    # page edge: most of the body is on bare wood, a small part overlaps the paper.
     plan = []
+    # Anchored ABOVE the page top edge so the prop body sits entirely on bare wood and only its
+    # tip grazes the paper. Hanging them over the sheet covered the worksheet title and the
+    # instruction line, which is the one thing a sample page must keep readable.
     if PROP_CRAYONS.is_file():
-        plan.append((PROP_CRAYONS, lx0 + 0.02 * W, ly0 - 0.012 * W, 0.30, -8))
+        plan.append((PROP_CRAYONS, lx0 + 0.020 * W, ly0 - 0.150 * W, 0.150, 14))
     if PROP_PENCILS.is_file():
-        plan.append((PROP_PENCILS, lx1 - 0.26 * W, ly0 - 0.030 * W, 0.20, 6))
+        plan.append((PROP_PENCILS, lx1 - 0.105 * W, ly0 - 0.115 * W, 0.110, -20))
     if len(q2) >= 2:
         R = q2[1]
-        rx0 = min(p[0] for p in R); rx1 = max(p[0] for p in R); ry0 = min(p[1] for p in R)
+        rx1 = max(p[0] for p in R); ry0 = min(p[1] for p in R)
+        rx0 = min(p[0] for p in R)
         if PROP_TAPE.is_file():
-            plan.append((PROP_TAPE, rx1 - 0.10 * W, ry0 - 0.045 * W, 0.115, 5))
+            plan.append((PROP_TAPE, rx1 - 0.055 * W, ry0 - 0.095 * W, 0.068, 0))
         if PROP_PEN.is_file():
-            plan.append((PROP_PEN, rx0 - 0.035 * W, ry0 - 0.010 * W, 0.075, 7))
-    for path, x, y, wfrac, shade in plan:
-        sp = Image.open(path).convert("RGBA")
-        w = max(24, int(wfrac * W))
-        h = max(16, int(sp.size[1] * w / sp.size[0]))
+            plan.append((PROP_PEN, rx0 - 0.020 * W, ry0 - 0.090 * W, 0.044, 24))
+    for path, x, y, wfrac, deg in plan:
+        sp = Image.open(path).convert("RGBA").rotate(deg, expand=True, resample=Image.BICUBIC)
+        w = max(20, int(wfrac * W))
+        h = max(14, int(sp.size[1] * w / sp.size[0]))
         sp = sp.resize((w, h), Image.LANCZOS)
         xy = (int(x), int(y))
-        # contact shadow from the sprite's own alpha, offset away from the light
         sh = Image.new("L", c.size, 0)
-        sh.paste(sp.split()[3], (xy[0] + int(w * 0.02), xy[1] + int(h * 0.035)))
-        sh = sh.filter(ImageFilter.GaussianBlur(max(3, w // 22))).point(lambda v: int(v * 0.45))
+        sh.paste(sp.split()[3], (xy[0] + int(w * 0.02), xy[1] + int(h * 0.030)))
+        sh = sh.filter(ImageFilter.GaussianBlur(max(3, w // 20))).point(lambda v: int(v * 0.42))
         c.paste(Image.composite(Image.new("RGB", c.size, (38, 22, 10)), c, sh), (0, 0))
         c.paste(sp, xy, sp)
 

@@ -127,6 +127,37 @@ class FooterPosition(unittest.TestCase):
 
 
 @unittest.skipUnless((KIT / "spec.json").is_file(), "brand-preview kit not present")
+class Interior3UpPropCoverage(unittest.TestCase):
+    """The props must not become the subject. Measured on a real render.
+
+    The reference covers roughly 5-10% of the big left page, only clipping its edges. An earlier
+    version put them across the middle: 30% coverage reaching 66% down the page, which buried the
+    product sample. This asserts the ratio so that failure can never ship silently again.
+    """
+
+    MAX_COVER = 0.12
+
+    def test_props_do_not_bury_the_sample_page(self):
+        import json, sys, tempfile
+        from pathlib import Path
+        ROOT = Path(__file__).resolve().parents[1]
+        sys.path.insert(0, str(ROOT / "tools")); sys.path.insert(0, str(ROOT))
+        import numpy as np
+        import oakwonder.layouts as L
+        spec = json.loads(Path("/tmp/desk-match-spec.json").read_text())
+        S = L.Style({}, "Oak & Wonder Studio"); S.template = "interior-3up"
+        im = L.render(dict(spec["assets"][0]), ROOT, S, spec["grade_label"], spec["pages"], H=1600)
+        a = np.asarray(im.convert("RGB")).astype(int)
+        h, w, _ = a.shape
+        x0, y0, x1, y1 = L.SLOTS_3UP[0]
+        crop = a[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+        mx, mn = crop.max(axis=2), crop.min(axis=2)
+        cover = float(((mx - mn) > 70).mean())
+        self.assertLessEqual(cover, self.MAX_COVER,
+                             "props cover %.1f%% of the sample page (max %.0f%%)"
+                             % (cover * 100, self.MAX_COVER * 100))
+
+
 class EveryLayout(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

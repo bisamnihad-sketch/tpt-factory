@@ -114,3 +114,23 @@ class Server(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Repair(unittest.TestCase):
+    def test_titles_must_describe_the_page(self):
+        self.assertTrue(BPL.title_fits({"type": "trace_numbers", "title": "Thanksgiving Letter Hunt"}))
+        self.assertTrue(BPL.title_fits({"type": "count_and_circle", "title": "Turkey AB Patterns"}))
+        self.assertEqual(BPL.title_fits({"type": "pattern_ab", "title": "Turkey Patterns"}), "")
+        for t, tpl in BPL._TITLE.items():
+            self.assertEqual(BPL.title_fits({"type": t, "title": tpl.replace("{A}", "Pie")}), "", t)
+
+    def test_repair_spreads_a_type_used_seven_times(self):
+        bp = {"theme_art": ["pie", "leaf", "corn", "hat", "acorn"], "activities": [
+            {"type": "pattern_ab", "title": f"Pattern {i}", "kind": "math", "art": a}
+            for i, a in enumerate(["pie", "leaf", "corn", "hat", "acorn", "pie", "leaf", "corn"])]}
+        notes = BPL.repair(bp, "prek", 8)
+        self.assertTrue(notes)
+        types = [a["type"] for a in bp["activities"]]
+        self.assertLessEqual(max(types.count(t) for t in types), 2)
+        self.assertGreaterEqual(len(set(types)), BPL.want_distinct(8, "prek"))
+        self.assertTrue(all(a["type"] in BPL.allowed_types("prek") for a in bp["activities"]))

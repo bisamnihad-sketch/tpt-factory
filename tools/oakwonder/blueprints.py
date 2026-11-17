@@ -34,7 +34,7 @@ from . import competitors as CP, corpus as CO, grade as GR, packet as PK, variet
 BAND_TYPES = {
     "prek": ["count_and_circle", "trace_numbers", "pattern_ab", "color_by_code", "match_same",
              "category_sort", "trace_words", "trace_shapes", "bigger_smaller", "dot_to_dot",
-             "find_and_color", "order_by_size", "sequence_123"],
+             "find_and_color", "order_by_size", "sequence_123", "beginning_sound"],
     "k": ["count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
           "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
           "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",
@@ -81,7 +81,8 @@ Rules for every packet:
   same picture set;
 - every page is no-prep, black and white, answered with pencil or crayon: no cutting, gluing,
   games, centers or digital (that is how these packets beat the crafts and games above);
-- every page title is new (not in the studio list above) and names the theme, not just the skill;
+- every page title is new (not in the studio list above), names the theme, and describes what the
+  page type really does (a dot_to_dot page joins numbers, so it is never "letters");
 - each activity has: type, title, skill (short), kind ("math"|"literacy"|"writing"|"reading"|"readiness"),
   standard (a real CCSS code for the grade, or a PreK foundation like PK.CC.1), why_this_level
   (one sentence on why it fits {grade} and not the grade above or below), art (one theme picture,
@@ -92,6 +93,10 @@ The three packets must differ in FOCUS, not just titles:
 - Blueprint B: a different subject area from A (if A is math, B is literacy or writing, and so on).
 - Blueprint C: built around on-grade skills competitors do NOT sell (the gaps above).
 Each blueprint shares at most 3 page types with each of the other two.
+Only build a blueprint around a subject when the type list has at least 4 page types for it: if this
+grade has few literacy types, make B a readiness / fine-motor / visual-skills packet instead.
+A title must describe what its page type does (see the list): never put "letters", "sounds",
+"rhyming" or "position" on a page type that does not teach that.
 
 Return ONLY this JSON, no prose, no code fences:
 {{"blueprints": [{{"key": "A", "name": "short product name, no grade words", "focus": "one line",
@@ -113,6 +118,84 @@ Your previous JSON:
 def band_of(grade: str) -> str:
     b = CO.norm_band([grade])
     return next(iter(b)) if b else "k"
+
+
+_DESC = {
+    "count_and_circle": "count a group of pictures and circle the right number (math only)",
+    "count_and_write": "count a group of pictures and write the number",
+    "trace_numbers": "trace dotted numerals with dot counts beside them (math only)",
+    "color_by_code": "color a picture using a number code key (1 = brown...)",
+    "match_same": "draw a line between matching pictures",
+    "trace_words": "trace dotted letters or short words beside a picture (literacy)",
+    "trace_and_copy_words": "trace a word, then copy it on a writing line",
+    "trace_sentences": "trace a short sentence",
+    "sequence_123": "number three pictures 1-2-3 in the order things happen",
+    "ten_frames": "count dots or pictures in a ten frame and write the number",
+    "addition_pictures": "add two picture groups and write the sum",
+    "subtraction_crossout": "cross out pictures to subtract and write what is left",
+    "number_line_jumps": "add or subtract with hops on a number line",
+    "number_bonds": "fill the missing part or whole of a number bond",
+    "compare_quantities": "compare two picture groups (circle or write <, >, =)",
+    "missing_numbers": "write the missing numbers in a number row",
+    "letter_sound_write": "look at a picture and write the letter its name starts with",
+    "syllable_clap": "clap a picture word and write how many syllables",
+    "label_picture": "write the word under each picture",
+    "read_and_match": "read a short sentence and match it to its picture",
+    "reading_comprehension": "read a short passage and answer questions",
+    "fill_in_the_blank": "complete a sentence with a word from a bank",
+    "sentence_starter": "finish a sentence starter in writing",
+    "list_writing": "write a short list",
+    "word_search": "find words in a letter grid",
+}
+
+
+def describe(t: str) -> str:
+    """What a page type actually is: a fixed line for the older types, the renderer's docstring for the
+    Nov 2026 ones (their first sentence says exactly what the child does)."""
+    if t in _DESC:
+        return _DESC[t]
+    fn = PK.TYPES.get(t)
+    doc = " ".join((getattr(fn, "__doc__", None) or "").split())
+    doc = doc.split(" params")[0].split(". ")[0].strip(" .")
+    return doc[:140] if doc else t.replace("_", " ")
+
+
+# Subject of each page type, for the title check. A title that promises letters on a number-tracing
+# page, or patterns on a counting page, describes a page the build cannot make.
+_LIT = {"trace_words", "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap",
+        "label_picture", "read_and_match", "reading_comprehension", "fill_in_the_blank", "sentence_starter",
+        "list_writing", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words"}
+_MATH = {"count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
+         "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers", "compare_quantities",
+         "picture_graph", "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph"}
+_LIT_RX = re.compile(r"\b(letters?|sounds?|rhym\w*|words?|read\w*|alphabet|phonics|syllables?|spell\w*)\b", re.I)
+_MATH_RX = re.compile(r"\b(count\w*|numbers?|numerals?|add\w*|subtract\w*|sums?|math)\b", re.I)
+_FAMILY = {"pattern": {"pattern_ab"}, "sequenc": {"sequence_123"}, "position": {"position_words"},
+           "rhym": set(), "graph": {"picture_graph", "read_bar_graph"}, "clock": {"clock_time"}, "time": {"clock_time"},
+           "coin": {"count_money"}, "money": {"count_money"}, "shape": {"trace_shapes", "shape_hunt"},
+           "dot to dot": {"dot_to_dot"}, "dot-to-dot": {"dot_to_dot"},
+           "color": {"color_by_code", "find_and_color", "picture_graph"},
+           "match": {"match_same", "read_and_match", "compare_quantities"},
+           "find": {"find_and_color", "word_search", "shape_hunt", "beginning_sound", "missing_numbers"},
+           "hunt": {"find_and_color", "word_search", "shape_hunt", "beginning_sound"},
+           "trace": {"trace_numbers", "trace_words", "trace_and_copy_words", "trace_sentences", "trace_shapes"},
+           "sort": {"category_sort", "digraph_sort"},
+           "order": {"order_by_size", "sequence_123", "missing_numbers"},
+           "size": {"order_by_size", "bigger_smaller", "measure_length"}}
+
+
+def title_fits(a: dict) -> str:
+    """'' when the planned title and skill describe what the page type does, else the reason."""
+    t = a.get("type") or ""; txt = f"{a.get('title') or ''} {a.get('skill') or ''}"
+    low = (a.get("title") or "").lower()          # page-family words are judged on the title only
+    if t not in _LIT and _LIT_RX.search(txt) and t not in ("color_by_code", "category_sort", "match_same", "find_and_color", "read_bar_graph"):
+        return f"'{a.get('title')}' promises {_LIT_RX.search(txt).group(0)} work but {t} is not a reading or letter page"
+    if t in _LIT and _MATH_RX.search(txt) and t not in ("word_search",):
+        return f"'{a.get('title')}' promises {_MATH_RX.search(txt).group(0)} work but {t} is a literacy page"
+    for key, fam in _FAMILY.items():
+        if re.search(r"\b" + re.escape(key), low) and t not in fam:
+            return f"'{a.get('title')}' says '{key}' but {t} is " + describe(t)
+    return ""
 
 
 def allowed_types(band: str) -> list[str]:
@@ -170,6 +253,10 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
         miss = [k for k in ("skill", "standard", "why_this_level") if not str(a.get(k) or "").strip()]
         if miss:
             errs.append(f"activity {i} '{a['title']}': missing {', '.join(miss)}")
+    for i, a in enumerate(bp.get("activities") or [], 1):
+        why = title_fits(a)
+        if why:
+            errs.append(f"activity {i}: {why}; retitle it for what the page does")
     distinct = len({a["type"] for a in acts})
     need = want_distinct(pages, band)
     if distinct < need:
@@ -229,6 +316,87 @@ def fix_types(bp: dict, band: str) -> list[str]:
     return notes
 
 
+# A title per page type, used when the planner's title does not describe the page ({A} = picture).
+_TITLE = {"count_and_circle": "Count the {A}s", "count_and_write": "How Many {A}s?", "trace_numbers": "{A} Number Trace",
+          "color_by_code": "Color the {A} by Number", "match_same": "{A} Picture Match", "category_sort": "{A} Sort",
+          "trace_words": "Trace the {A} Words", "trace_and_copy_words": "Trace and Copy {A} Words",
+          "trace_sentences": "{A} Sentence Trace", "sequence_123": "{A} First, Next, Last", "pattern_ab": "{A} Patterns",
+          "ten_frames": "{A} Ten Frames", "addition_pictures": "Add the {A}s", "subtraction_crossout": "{A} Take Away",
+          "number_line_jumps": "{A} Number Line Hops", "number_bonds": "{A} Number Bonds",
+          "compare_quantities": "More or Fewer {A}s?", "missing_numbers": "{A} Missing Numbers",
+          "letter_sound_write": "{A} First Letters", "syllable_clap": "Clap the {A} Words", "label_picture": "Label the {A}",
+          "read_and_match": "Read and Match {A}", "reading_comprehension": "Read About the {A}",
+          "fill_in_the_blank": "{A} Fill the Blank", "sentence_starter": "My {A} Sentences", "list_writing": "{A} List",
+          "word_search": "{A} Word Search", "trace_shapes": "Trace the {A} Shapes", "bigger_smaller": "Bigger or Smaller {A}?",
+          "dot_to_dot": "{A} Dot to Dot", "find_and_color": "Find the {A}s", "order_by_size": "Small to Big {A}s",
+          "picture_graph": "{A} Picture Graph", "shape_hunt": "{A} Shape Hunt", "beginning_sound": "{A} First Sounds",
+          "position_words": "Where Is the {A}?", "clock_time": "{A} Time", "tens_ones": "{A} Tens and Ones",
+          "measure_length": "How Long Is the {A}?", "digraph_sort": "{A} Digraph Sort", "count_money": "{A} Coin Count",
+          "arrays": "{A} Arrays", "read_bar_graph": "{A} Bar Graph", "compound_words": "{A} Compound Words"}
+
+
+def _retitle(a: dict, taken: set) -> None:
+    art = (a.get("art") or "").strip() or "Feast"
+    base = _TITLE.get(a.get("type"), "{A} Page").replace("{A}", art.title())
+    for t in (base, f"{base} Practice", f"{base} Challenge", f"{base} Warm-Up", f"Fun {base}"):
+        if CO.norm_title(t) not in taken:
+            break
+    a["title"] = t; a["skill"] = describe(a.get("type"))
+    taken.add(CO.norm_title(t))
+
+
+def repair(bp: dict, band: str, pages: int) -> list[str]:
+    """Fix what a planner gets wrong, without another model call. Returns a note per change.
+
+    A second model round was tried and made plans worse (it moved titles onto other page types and
+    filled one plan with seven pattern pages). These rules are mechanical: too many of one type become
+    unused allowed types of the same subject; a title that does not describe its page is rebuilt from
+    the page type; a catalogue title repeat gets a new title."""
+    ok = allowed_types(band); notes = []
+    acts = bp.get("activities") or []
+    taken = {CO.norm_title(x) for x in _own(band)[0]}
+    # 1. at most 2 of a type, and enough distinct types
+    need = want_distinct(pages, band)
+    for _ in range(len(acts)):
+        counts = {}
+        for a in acts:
+            counts[a["type"]] = counts.get(a["type"], 0) + 1
+        over = [t for t, c in counts.items() if c > 2]
+        if not over and len(counts) >= need:
+            break
+        t = over[0] if over else max(counts, key=counts.get)
+        if counts[t] < 2:
+            break
+        a = [x for x in acts if x["type"] == t][-1]
+        kind = a.get("kind") or ""
+        free = [x for x in _KIND_PREF.get(kind, ()) if x in ok and x not in counts] + [x for x in ok if x not in counts]
+        if not free:
+            break
+        notes.append(f"'{a.get('title')}' was a {counts[t]}th {t} page, planned as {free[0]}")
+        a["type"] = free[0]; a["title"] = ""
+    # 2. titles that describe the page and are new to the catalogue
+    mine = set()
+    for a in acts:
+        bad = not a.get("title") or title_fits(a) or CO.norm_title(a["title"]) in taken | mine
+        if bad:
+            old = a.get("title")
+            _retitle(a, taken | mine)
+            if old:
+                notes.append(f"'{old}' did not fit {a['type']} or was already used, retitled '{a['title']}'")
+        mine.add(CO.norm_title(a["title"]))
+    # 3. no picture on more than two pages
+    arts = [a.get("art") for a in acts]
+    pool = [x for x in bp.get("theme_art") or [] if x]
+    for a in acts:
+        if arts.count(a.get("art")) > 2:
+            spare = [x for x in pool if arts.count(x) < 2]
+            if spare:
+                arts[arts.index(a["art"])] = None
+                notes.append(f"'{a['title']}' picture {a['art']} -> {spare[0]} (picture on too many pages)")
+                a["art"] = spare[0]; arts.append(spare[0])
+    return notes
+
+
 def _overlap(bps: list[dict]) -> list[str]:
     out = []
     for i in range(len(bps)):
@@ -271,25 +439,23 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
                            own_titles="; ".join(titles[:150]) or "none",
                            own_pairs=", ".join(pairs[:120]) or "none",
                            anchor=GR.ANCHORS.get(GR._grade_key({"grade": grade}), ""),
-                           types=", ".join(types), distinct=want_distinct(pages, band))
+                           types="\n".join(f"- {t}: {describe(t)}" for t in types),
+                           distinct=want_distinct(pages, band))
     out = _ask(prompt, ask)
     bps = [b for b in (out.get("blueprints") or []) if isinstance(b, dict)][:3]
-    probs = {b.get("key"): validate(b, term, grade, pages) for b in bps}
-    shared = _overlap(bps)
-    if len(bps) < 3 or any(probs.values()) or shared:
-        lines = [f"- blueprint {k}: {e}" for k, es in probs.items() for e in es] + [f"- {e}" for e in shared]
-        if len(bps) < 3:
-            lines.append(f"- return THREE blueprints, you returned {len(bps)}")
+    if len(bps) < 3:
+        # the only thing a model round is good for: missing blueprints
         try:
-            out2 = _ask(REPAIR.format(problems="\n".join(lines), previous=json.dumps({"blueprints": bps})), ask)
+            out2 = _ask(REPAIR.format(problems=f"- return THREE blueprints, you returned {len(bps)}",
+                                      previous=json.dumps({"blueprints": bps})), ask)
             bps2 = [b for b in (out2.get("blueprints") or []) if isinstance(b, dict)][:3]
-            if bps2:
+            if len(bps2) > len(bps):
                 bps = bps2
         except Exception:
             pass
     fixed = {}
     for b in bps:
-        fixed[b.get("key")] = fix_types(b, band)
+        fixed[b.get("key")] = fix_types(b, band) + repair(b, band, pages)
     probs = {b.get("key"): validate(b, term, grade, pages) for b in bps}
     shared = _overlap(bps)
     for i, b in enumerate(bps):

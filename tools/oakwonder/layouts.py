@@ -1171,13 +1171,14 @@ def _separators(c, q2, top, bot, H):
     w = max(6, int(W * SEP_W))
     xs = [p[0] for p in q2[0]]
     vx = int((max(xs) + min(min(p[0] for p in q2[1]), min(p[0] for p in q2[2]))) / 2)
+    # Both rules run EDGE TO EDGE, like the reference (horizontal rule measured x 0.004..0.995).
+    # Stopping the horizontal rule at the right-hand pages made it read as a divider inside the
+    # photo instead of a separator across the whole band.
     d.rectangle([vx - w // 2, top, vx + w // 2, bot], fill=(255, 255, 255))
     ty = max(p[1] for p in q2[1]); by = min(p[1] for p in q2[2])
     hy = top + int((ty + by) / 2)
     hw = max(5, int(H * 0.004))
-    x0 = int(min(p[0] for p in q2[1] + q2[2]))
-    x1 = int(max(p[0] for p in q2[1] + q2[2]))
-    d.rectangle([x0, hy - hw // 2, x1, hy + hw // 2], fill=(255, 255, 255))
+    d.rectangle([0, hy - hw // 2, W, hy + hw // 2], fill=(255, 255, 255))
 
 
 def t_interior_3up(asset, base, S, H, right):

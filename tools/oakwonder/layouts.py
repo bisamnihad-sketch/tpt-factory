@@ -929,13 +929,110 @@ def _desk_crop(asset, base, pw, ph):
     return crop
 
 
-def _lay_page(c, rel, base, box, pad=0.07):
-    """Lay one real page flat inside box on canvas c (a desk crop), with a soft drop shadow."""
+def _kill_paper(im):
+    """Replace a blank sheet in a wood crop so it does not read as a second page."""
+    import numpy as np
+    arr = np.asarray(im.convert("RGB")).astype(np.int16)
+    r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+    paper = (r > 170) & (g > 170) & (b > 165) & ((np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)) < 42)
+    if paper.mean() < 0.01 or paper.mean() > 0.85:
+        return im
+    # grow the mask so the sheet edge and its soft shadow go too
+    from PIL import ImageFilter
+    mk = Image.fromarray((paper.astype(np.uint8) * 255), "L").filter(ImageFilter.MaxFilter(9))
+    paper = np.asarray(mk) > 0
+    wood = arr[~paper]
+    if len(wood) < 20:
+        return im
+    fill = np.median(wood, axis=0).astype(np.uint8)
+    out = arr.copy()
+    out[paper] = fill
+    return Image.fromarray(out.astype(np.uint8))
+
+
+def _wood_card(scene_path, base, pw, ph, which):
+    """One card's wood classroom background. Three cards take three different windows."""
+    wood = (176, 122, 72)
+    pw, ph = int(pw), int(ph)
+    try:
+        scene = Image.open(Path(base) / scene_path).convert("RGB")
+    except Exception:
+        return Image.new("RGB", (pw, ph), wood)
+    W, H = scene.size
+    anchors = [(0.0, 0.0), (0.54, 0.0), (0.22, 0.02)]
+    ax, ay = anchors[which % 3]
+    asp = pw / max(1, ph)
+    ww = max(8, int(W * 0.46))
+    hh = max(8, int(ww / asp))
+    # stay in the top of the photo: the hand and sleeve live in the bottom third
+    hh = min(hh, max(8, int(H * 0.48)))
+    ww = max(8, int(hh * asp))
+    x = int(min(max(ax * (W - ww), 0), max(0, W - ww)))
+    y = int(min(max(ay * H * 0.2, 0), max(0, H - hh)))
+    crop = scene.crop((x, y, min(W, x + ww), min(H, y + hh))).resize((pw, ph), Image.LANCZOS)
+    return _kill_paper(crop)
+
+
+def _key_magenta(im):
+    """Drop the flat backdrop. The name is historical; the colour is whatever the corner is."""
+    import numpy as np
+    arr = np.asarray(im.convert("RGB")).astype(np.int16)
+    bg = arr[2, 2]
+    dist = np.abs(arr - bg).sum(axis=2)
+    alpha = np.clip((dist - 70) * 4, 0, 255).astype(np.uint8)
+    alpha = np.asarray(Image.fromarray(alpha, "L").filter(ImageFilter.MinFilter(3)))
+    out = np.dstack([arr.astype(np.uint8), alpha])
+    rgba = Image.fromarray(out, "RGBA")
+    bbox = rgba.getbbox()
+    return rgba.crop(bbox) if bbox else rgba
+
+
+def _prop_sprites():
+    """Crayons, pens, and tape, keyed off the generated magenta sheet. Cached."""
+    if getattr(_prop_sprites, "_cache", None) is not None:
+        return _prop_sprites._cache
+    src = ROOT / "shared" / "scenes" / "props" / "classroom-items-green.png"
+    if not src.is_file():
+        _prop_sprites._cache = []
+        return []
+    im = Image.open(src).convert("RGB")
+    w, h = im.size
+    cuts = [(0.0, 0.36), (0.34, 0.68), (0.64, 1.0)]
+    sprites = []
+    for a, b in cuts:
+        part = _key_magenta(im.crop((int(w * a), 0, int(w * b), h)))
+        if part.getbbox() and part.size[0] > 8:
+            sprites.append(part)
+    _prop_sprites._cache = sprites
+    return sprites
+
+
+def _stamp_props(card, box, which):
+    """Pens, crayons, and tape overlap the real page. They are pasted last, so they sit on top."""
+    sprites = _prop_sprites()
+    if not sprites or not box:
+        return
+    x, y, w, h = box
+    # overlap the page edge only, so the items sit on the paper without covering the title
+    spots = [(0.72, -0.02), (-0.06, 0.78)]
+    for i, (fx, fy) in enumerate(spots):
+        sp = sprites[(which + i) % len(sprites)]
+        sw = max(24, int(w * 0.32))
+        sh = max(24, int(sp.height * sw / max(1, sp.width)))
+        sprite = sp.resize((sw, sh), Image.LANCZOS)
+        if (which + i) % 2:
+            sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
+        card.paste(sprite, (int(x + w * fx), int(y + h * fy)), sprite)
+
+
+def _lay_page(c, rel, base, box, pad=0.11):
+    """Lay one real page flat inside box. Returns the page rectangle so props can overlap it."""
     pg = Image.open(Path(base) / rel).convert("RGB")
     bx0, by0, bx1, by1 = box
     bw, bh = bx1 - bx0, by1 - by0
     asp = pg.width / pg.height
-    h = min(bh * (1 - 2 * pad), bw * (1 - 2 * pad) / asp); w = h * asp
+    h = min(bh * (1 - 2 * pad), bw * (1 - 2 * pad) / asp)
+    w = h * asp
     x, y = bx0 + (bw - w) / 2, by0 + (bh - h) / 2
     sh = Image.new("L", c.size, 0)
     ImageDraw.Draw(sh).rectangle([x + 6, y + 10, x + w + 6, y + h + 10], fill=150)
@@ -943,6 +1040,7 @@ def _lay_page(c, rel, base, box, pad=0.07):
     dark = Image.blend(c, Image.new("RGB", c.size, (0, 0, 0)), 0.55)
     c.paste(Image.composite(dark, c, sh))
     c.paste(pg.resize((max(1, int(w)), max(1, int(h))), Image.LANCZOS), (int(x), int(y)))
+    return (int(x), int(y), int(w), int(h))
 
 
 def _topup_pages(base, pages, want=3):
@@ -981,16 +1079,9 @@ def _topup_pages(base, pages, want=3):
 
 
 def t_interior_3up(asset, base, S, H, right):
-    """One big page on the left, one or two stacked on the right — the 'look inside' grid.
+    """Three separate cards. Each card is its own wood desk, a real page, then pens, crayons and tape on top.
 
-    This is the approved interior grid: a short title band, a full-width subtitle strip, then the
-    content split 64.5% / remainder with the side column stacked. It is deliberately NOT a
-    full-bleed desk photo: the panels sit on the background colour with a small gutter, so each
-    page reads as its own sheet instead of merging into one wide photo.
-
-    Degrades honestly by how many real pages the asset carries: three pages is the full grid, two
-    gives a tall single side panel, and one page lets the hero span the whole content width. No
-    panel is ever filled with a duplicate of a page already shown.
+    Not one hero plus a shared side desk. One or two pages degrade to that many cards, still separate.
     """
     lines = _title_lines(asset, S)
     d = ImageDraw.Draw
@@ -1020,71 +1111,19 @@ def t_interior_3up(asset, base, S, H, right):
         d(c).text((W / 2, HB - SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
 
     iw, ih = W - 2 * m, bot - top
-    bw = int(iw * 0.645)
-    sw = iw - bw - gap
-
+    pages = [p for p in (asset.get("pages") or [])][:3]
     ghosts = []
-
-    def _hero(pg, pw, ph, xy):
-        """The big page, on the desk photo. The hand follows the Brand panel setting; the desk does not.
-
-        The desk used to be tied to the hand: with the hand off (and the panel preview always runs
-        hand-off) the hero fell through to a flat page on the background colour, so the preview
-        showed no desk at all while a real build showed one.
-        """
-        a = dict(asset)
-        a["pages"] = [pg]
-        a.pop("corners", None)          # corners describe every sheet in the scene, not this pane
-        # An explicit "hand": false in the spec always wins. Forcing the hero pane's hand on made
-        # every hand-free build (and every scene with no pose) abort on the fail-closed mask.
-        a["hand"] = asset.get("hand", True) is not False
-        if not a.get("scene"):
-            c.paste(_clean_page(pg, base, int(pw), int(ph), S), (int(xy[0]), int(xy[1])))
+    asset["_hand"] = "off"
+    asset["_hand_expected"] = False
+    n = len(pages)
+    if n:
+        cw = (iw - gap * (n - 1)) // n
+        for i, pg in enumerate(pages):
+            card = _wood_card(asset.get("scene") or "", base, cw, ih, i)
+            box = _lay_page(card, pg, base, (0, 0, cw, ih), pad=0.12)
+            _stamp_props(card, box, i)
+            c.paste(card, (m + i * (cw + gap), top))
             ghosts.append(0.0)
-            return
-        im = photo(a, base, pw, ph, S=S)
-        ghosts.extend(getattr(MC.composite, "ghosts", []) or [])
-        for k in ("_hand", "_hand_expected", "_frame"):
-            if k in a: asset[k] = a[k]
-        # One page on a two-sheet photo leaves the second blank sheet's edge in frame. Cover it with
-        # clear desk from the same photo, feathered so the join does not read as a patch.
-        if a.get("_unused_q2"):
-            desk = _desk_crop(asset, base, pw, ph)
-            if desk is not None:
-                mk = Image.new("L", im.size, 0)
-                for q in a["_unused_q2"]:
-                    ImageDraw.Draw(mk).polygon([tuple(p) for p in q], fill=255)
-                mk = mk.filter(ImageFilter.MaxFilter(31)).filter(ImageFilter.GaussianBlur(10))
-                im = Image.composite(desk, im, mk)
-        c.paste(im, (int(xy[0]), int(xy[1])))
-
-    def _side(pgs, pw, ph, xy):
-        """The side column: the small pages laid on a hand-free piece of the same desk.
-
-        The desk photos are shot WITH a child's hand in frame, so reusing the whole photo for a
-        side pane showed a second hand. _desk_crop cuts a window clear of the sheets and the hand
-        side instead, so the column keeps the wood and props without the hand. With no usable
-        desk (no scene, or a photo that is all paper) the pages go on the background colour.
-        """
-        desk = _desk_crop(asset, base, pw, ph) if asset.get("scene") else None
-        if desk is None:
-            n = len(pgs); sh_ = (ph - gap * (n - 1)) // n
-            for k, pg in enumerate(pgs):
-                c.paste(_clean_page(pg, base, int(pw), int(sh_), S), (int(xy[0]), int(xy[1] + k * (sh_ + gap))))
-                ghosts.append(0.0)
-            return
-        n = len(pgs); slot = ph / n
-        for k, pg in enumerate(pgs):
-            _lay_page(desk, pg, base, (0, k * slot, pw, (k + 1) * slot), pad=0.06)
-            ghosts.append(0.0)          # a laid page covers its slot exactly: no blank sheet edge
-        c.paste(desk, (int(xy[0]), int(xy[1])))
-
-    pages = [p for p in asset["pages"]][:3]
-    if len(pages) >= 2:
-        _hero(pages[0], bw, ih, (m, top))
-        _side(pages[1:], sw, ih, (m + bw + gap, top))
-    else:
-        _hero(pages[0], iw, ih, (m, top))
 
     # render_set records MC.composite.ghosts, which only exists when a photo pane ran. Publish the
     # per-pane list so a template with clean panes still reports ghost data instead of "no panel
@@ -1166,7 +1205,10 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
             # The grid tops the cover up to three pages, but PDF page 1 must be ONE page: reusing
             # the grid made the cover page repeat pages the listing cover already shows, which mqa
             # correctly flags as "cover-page shows the cover's own page".
-            if spec.get("cover_page_pages"):
+            if S.template == "interior-3up":
+                # PDF page 1 is the listing cover, so it keeps the same three cards.
+                cp["pages"] = list(a.get("pages") or [])[:3]
+            elif spec.get("cover_page_pages"):
                 cp["pages"] = list(spec["cover_page_pages"])[:1]
             else:
                 # Page 1 must be the page the listing cover LEADS with (the grid's hero slot), since

@@ -1011,7 +1011,7 @@ DESK_CLEAN = ROOT / "shared" / "scenes" / "props" / "desk-clean.jpg"
 # Photographed 3-sheet desk flat-lay: one big sheet left, two stacked right, classroom props
 # (crayons, pencils, tape) along the TOP edge. Real pages are warped onto its sheets by
 # MC.composite, so the props stay photographed on top of the paper instead of pasted back.
-DESK_3SHEET = ROOT / "shared" / "scenes" / "props" / "desk3sheetC.jpg"
+DESK_3SHEET = ROOT / "shared" / "scenes" / "props" / "desk-3sheet-wide.jpg"
 # The sheet boxes measured on the approved screenshot, as fractions of the square. A page is
 # fitted INSIDE its box at its own aspect ratio and centred (never stretched to the box), which
 # is what the approved shot actually shows: the right boxes are taller than a letter page.

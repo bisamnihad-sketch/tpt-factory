@@ -85,5 +85,55 @@ class Signature(unittest.TestCase):
             self.assertEqual(Image.open(os.path.join(out, "cover-page.png")).size, (1632, 2112))
 
 
+class StudioBrandFallback(unittest.TestCase):
+    """A studio build that lost $OAK_BRAND must still read the saved signature.
+
+    Coded defaults hide the Brand panel save, and marketing_coral then paints coral.
+    A seller root with no brand file must not pick up the studio signature.
+    """
+
+    def test_studio_root_without_oak_brand_reads_saved_signature(self):
+        kit = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        saved = os.path.join(kit, "control-center", "data", "brand.json")
+        self.assertTrue(os.path.isfile(saved), saved)
+        with open(saved, encoding="utf-8") as f:
+            on_disk = json.load(f)
+        old_b, old_r = os.environ.get("OAK_BRAND"), os.environ.get("OAK_ROOT")
+        try:
+            os.environ.pop("OAK_BRAND", None)
+            os.environ["OAK_ROOT"] = kit
+            got = BP.load()
+        finally:
+            if old_b is None:
+                os.environ.pop("OAK_BRAND", None)
+            else:
+                os.environ["OAK_BRAND"] = old_b
+            if old_r is None:
+                os.environ.pop("OAK_ROOT", None)
+            else:
+                os.environ["OAK_ROOT"] = old_r
+        self.assertEqual((got.get("signature") or {}).get("template"),
+                         (on_disk.get("signature") or {}).get("template"))
+        self.assertIs(got.get("signature_owner"), on_disk.get("signature_owner") is True)
+
+    def test_seller_root_does_not_take_studio_signature(self):
+        old_b, old_r = os.environ.get("OAK_BRAND"), os.environ.get("OAK_ROOT")
+        try:
+            os.environ.pop("OAK_BRAND", None)
+            os.environ["OAK_ROOT"] = _support.tmpdir("seller-root")
+            got = BP.load()
+        finally:
+            if old_b is None:
+                os.environ.pop("OAK_BRAND", None)
+            else:
+                os.environ["OAK_BRAND"] = old_b
+            if old_r is None:
+                os.environ.pop("OAK_ROOT", None)
+            else:
+                os.environ["OAK_ROOT"] = old_r
+        self.assertIsNone((got.get("signature") or {}).get("template"))
+        self.assertIs(got.get("signature_owner"), False)
+
+
 if __name__ == "__main__":
     unittest.main()

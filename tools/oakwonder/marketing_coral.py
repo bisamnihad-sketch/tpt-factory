@@ -757,14 +757,18 @@ def render(spec_path, out=None):
     for _a in S.get("assets", []):          # a bank slot resolves against the spec's pack
         _a["_pack"] = S.get("pack")
     out = Path(out) if out else base/S.get("out_dir", "marketing/coral")
-    sig = _BRAND.get("signature")
+    # Re-read at render time. The import snapshot is coded coral when this process
+    # started without the brand file, and that is how a saved signature was skipped.
+    brand = _BP.active()
+    sig = brand.get("signature")
+    studio = (brand.get("store_name") or "Oak & Wonder Studio").strip() == "Oak & Wonder Studio"
     # A store's signature look is data-driven. The studio used to be excluded here on the
     # assumption that its band-top look was fixed in code; that made the owner's Brand panel inert —
     # it saved a signature and this check threw it away. The exclusion is now narrow: the studio only
     # keeps the studio path while it has no signature, so its defaults stay byte-identical until the
     # owner actually saves a look. A signature with source "studio-admin" is the owner editing from
     # the panel, and must always be honoured.
-    if sig and (_BRAND.get("signature_owner") is True or not _STUDIO):
+    if sig and (brand.get("signature_owner") is True or not studio):
         # a seller with a signature look: data-driven layout (Oak & Wonder never takes this path)
         import os
         from . import layouts
@@ -787,7 +791,7 @@ def render(spec_path, out=None):
                 if a["name"] == "cover":
                     S.setdefault("_cover_orig_pages", list(a["pages"] or []))
                 a["pages"] = layouts._topup_pages(base, a.get("pages") or [], 3)
-        st = layouts.render_set(S, base, out, sig, _BRAND.get("store_name") or "My Store", only=only, extra_dirs=extra)
+        st = layouts.render_set(S, base, out, sig, brand.get("store_name") or "My Store", only=only, extra_dirs=extra)
         for a in S["assets"]:
             if not only or a["name"] in only: print("ok", out/f"{a['name']}.png", "(%s)" % st.template)
         if (out/"cover-page.png").exists(): print("ok", out/"cover-page.png", "(PDF page 1)")

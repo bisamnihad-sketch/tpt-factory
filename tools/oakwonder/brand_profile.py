@@ -1,9 +1,12 @@
 """The brand profile a build should draw with.
 
 Resolution order, first hit wins:
-  1. the file named by the OAK_BRAND environment variable (a user's
-     workspaces/<id>/brand/brand.json)
-  2. the built-in Oak & Wonder defaults below
+  1. an explicit path passed to load()
+  2. the workspace brand file (<OAK_ROOT>/../brand/brand.json)
+  3. the file named by the OAK_BRAND environment variable
+  4. the studio Brand-panel file, only when OAK_ROOT is this kit
+     (a studio build that lost OAK_BRAND must not silently paint coral)
+  5. the built-in Oak & Wonder defaults below
 
 The defaults are the exact values the studio has shipped with, so a build with
 no profile set renders byte-for-byte what it rendered before brand profiles
@@ -324,17 +327,36 @@ def workspace_brand_path() -> str:
     return str(p) if p.is_file() else ""
 
 
+def studio_brand_path() -> str:
+    """Owner Brand-panel file, only when this process is the studio tree.
+
+    A studio build that lost OAK_BRAND used to get coded defaults and render coral.
+    Sellers resolve via workspace_brand_path and must not land here.
+    """
+    root = os.environ.get("OAK_ROOT") or ""
+    if not root:
+        return ""
+    kit = Path(__file__).resolve().parents[2]
+    try:
+        if Path(root).resolve() != kit:
+            return ""
+    except OSError:
+        return ""
+    p = kit / "control-center" / "data" / "brand.json"
+    return str(p) if p.is_file() else ""
+
+
 def load(path: str | os.PathLike | None = None) -> dict:
     # workspace first: the account owns the identity, OAK_BRAND is only a fallback for
     # runs that have no workspace (a build env that sets OAK_BRAND must not rebrand a tenant)
-    p = path or workspace_brand_path() or os.environ.get("OAK_BRAND") or ""
+    p = path or workspace_brand_path() or os.environ.get("OAK_BRAND") or studio_brand_path() or ""
     if not p:
         return normalise({})
     try:
         return normalise(json.loads(Path(p).read_text(encoding="utf-8")))
     except Exception:
-        # last resort: the workspace brand, never the built-in studio identity
-        alt = workspace_brand_path()
+        # last resort: the workspace brand, never another tenant's identity
+        alt = workspace_brand_path() or studio_brand_path()
         if alt and alt != str(p):
             try:
                 return normalise(json.loads(Path(alt).read_text(encoding="utf-8")))

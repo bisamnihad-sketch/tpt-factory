@@ -253,27 +253,28 @@ class EveryLayout(unittest.TestCase):
         # nothing but the footer may touch the very bottom rows
         self.assertLessEqual(len(set(im.crop((0, im.height - 6, im.width, im.height)).getdata())), 3)
 
-    def test_interior_3up_puts_each_page_in_its_own_card(self):
-        """Three pages land in three equal cards, left to right. Not one hero plus a stack."""
+    def test_interior_3up_is_one_desk_big_left_two_right(self):
+        """One big page on the left, two stacked on the right. Not three equal cards."""
         import tempfile
         td = Path(tempfile.mkdtemp())
-        (td / "hi").mkdir(); (td / "scenes").mkdir()
+        (td / "hi").mkdir()
         colors = [(220, 30, 30), (30, 160, 40), (30, 60, 200)]
         pages = []
         for i, col in enumerate(colors):
             rel = "hi/p-%d.png" % i
-            Image.new("RGB", (400, 520), col).save(td / rel)
+            Image.new("RGB", (700, 900), col).save(td / rel)
             pages.append(rel)
-        Image.new("RGB", (900, 700), (176, 122, 72)).save(td / "scenes/wood.png")
-        asset = {"name": "cover", "title": "A|B", "sub": "NO PREP", "scene": "scenes/wood.png",
-                 "pages": pages, "hand": False}
+        asset = {"name": "cover", "title": "A|B", "sub": "NO PREP", "pages": pages, "hand": False}
         im = L.render(asset, td, L.Style(sig("interior-3up", frame=False), "Store"),
                       "2ND", 12).convert("RGB")
-        W = im.width
-        for i, col in enumerate(colors):
-            band = im.crop((i * W // 3 + 30, 500, (i + 1) * W // 3 - 30, 1100)).resize((60, 60))
-            hits = sum(1 for px in band.getdata() if all(abs(px[j] - col[j]) <= 28 for j in range(3)))
-            self.assertGreater(hits, 40, "card %d missing its own page (%d hits)" % (i, hits))
+        left = im.crop((80, 500, 700, 1200)).resize((40, 40))
+        right_top = im.crop((980, 430, 1500, 800)).resize((40, 40))
+        right_bot = im.crop((980, 900, 1500, 1350)).resize((40, 40))
+        def hits(band, col):
+            return sum(1 for px in band.getdata() if all(abs(px[j] - col[j]) <= 36 for j in range(3)))
+        self.assertGreater(hits(left, colors[0]), 80, "big left page missing")
+        self.assertGreater(hits(right_top, colors[1]), 40, "top-right page missing")
+        self.assertGreater(hits(right_bot, colors[2]), 40, "bottom-right page missing")
 
 
 if __name__ == "__main__":

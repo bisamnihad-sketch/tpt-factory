@@ -1007,22 +1007,40 @@ def _prop_sprites():
     return sprites
 
 
-def _stamp_props(card, box, which):
-    """Pens, crayons, and tape overlap the real page. They are pasted last, so they sit on top."""
-    sprites = _prop_sprites()
-    if not sprites or not box:
-        return
-    x, y, w, h = box
-    # overlap the page edge only, so the items sit on the paper without covering the title
-    spots = [(0.72, -0.02), (-0.06, 0.78)]
-    for i, (fx, fy) in enumerate(spots):
-        sp = sprites[(which + i) % len(sprites)]
-        sw = max(24, int(w * 0.32))
-        sh = max(24, int(sp.height * sw / max(1, sp.width)))
-        sprite = sp.resize((sw, sh), Image.LANCZOS)
-        if (which + i) % 2:
-            sprite = sprite.transpose(Image.FLIP_LEFT_RIGHT)
-        card.paste(sprite, (int(x + w * fx), int(y + h * fy)), sprite)
+DESK_3UP = ROOT / "shared" / "scenes" / "props" / "desk-3up.jpg"
+
+
+def _order_sheets(quads):
+    """Left sheet is the big page. The other two stack top then bottom."""
+    quads = sorted(quads, key=lambda q: min(p[0] for p in q))
+    left, rest = quads[0], sorted(quads[1:], key=lambda q: min(p[1] for p in q))
+    return [left] + rest
+
+
+def _desk_panel(rels, base, pw, ph):
+    """One wood photo. Real pages on its sheets. Pens, crayons and tape pasted back on top."""
+    scene = Image.open(DESK_3UP).convert("RGB")
+    quads = _order_sheets(MC.find_sheets(scene, 3))[:len(rels)]
+    pgs = [Image.open(Path(base) / r).convert("RGB") for r in rels]
+    u = _union(quads)
+    asp = (u[1][0] - u[0][0]) / max(1.0, u[2][1] - u[1][1])
+    bw, bh = float(pw), float(ph)
+    h = bh; w = h * asp
+    if w > bw:
+        w = bw; h = w / asp
+    uw = u[1][0] - u[0][0]
+    k = w / uw
+    x0, y0 = (bw - w) / 2, (bh - h) / 2
+    dst = [(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)]
+    cf = MC.coeffs(dst, u)
+    fill = scene.resize((1, 1)).getpixel((0, 0))
+    im = scene.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)
+    sx = w / uw
+    sy = h / (u[2][1] - u[1][1])
+    q2 = [[(x0 + (p[0] - u[0][0]) * sx, y0 + (p[1] - u[0][1]) * sy) for p in q] for q in quads]
+    occ = MC.occluder(scene, quads, sat_max=18, lum_min=150)
+    occ = occ.transform((int(pw), int(ph)), Image.PERSPECTIVE, cf, Image.BICUBIC)
+    return MC.composite(im, list(zip(pgs, q2)), occ)
 
 
 def _lay_page(c, rel, base, box, pad=0.11):
@@ -1079,9 +1097,10 @@ def _topup_pages(base, pages, want=3):
 
 
 def t_interior_3up(asset, base, S, H, right):
-    """Three separate cards. Each card is its own wood desk, a real page, then pens, crayons and tape on top.
+    """One wood desk. One big real page on the left, two real pages stacked on the right.
 
-    Not one hero plus a shared side desk. One or two pages degrade to that many cards, still separate.
+    The desk photo is fixed: no pumpkins, one continuous wood surface. Pens, crayons and tape
+    are pixels from that photo, pasted after the real pages so they sit on the paper.
     """
     lines = _title_lines(asset, S)
     d = ImageDraw.Draw
@@ -1115,15 +1134,10 @@ def t_interior_3up(asset, base, S, H, right):
     ghosts = []
     asset["_hand"] = "off"
     asset["_hand_expected"] = False
-    n = len(pages)
-    if n:
-        cw = (iw - gap * (n - 1)) // n
-        for i, pg in enumerate(pages):
-            card = _wood_card(asset.get("scene") or "", base, cw, ih, i)
-            box = _lay_page(card, pg, base, (0, 0, cw, ih), pad=0.12)
-            _stamp_props(card, box, i)
-            c.paste(card, (m + i * (cw + gap), top))
-            ghosts.append(0.0)
+    if pages and DESK_3UP.is_file():
+        panel = _desk_panel(pages, base, iw, ih)
+        c.paste(panel, (m, top))
+        ghosts = [0.0] * len(pages)
 
     # render_set records MC.composite.ghosts, which only exists when a photo pane ran. Publish the
     # per-pane list so a template with clean panes still reports ghost data instead of "no panel

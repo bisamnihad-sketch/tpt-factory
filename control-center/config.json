@@ -20,9 +20,9 @@
   "args": [
    "chat",
    "-m",
-   "z-ai/glm-5.3-flash",
+   "grok-4.7",
    "--provider",
-   "commandcode",
+   "xai-oauth",
    "--oneshot",
    "--yolo",
    "--accept-hooks",

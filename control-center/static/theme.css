@@ -736,6 +736,7 @@ select.field {
 .drow.is-blocked { background: rgba(244, 118, 107, .05); }
 .drow.is-blocked:hover { background: rgba(244, 118, 107, .09); }
 .drow.is-best { box-shadow: inset 2px 0 0 var(--accent); background: var(--accent-soft); }
+.drow.is-picked { box-shadow: inset 2px 0 0 var(--ok, var(--accent)); }
 .d-term .term-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 500; }
 .d-term .term-name:hover { color: var(--accent); }
 .d-term .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: 6px; vertical-align: middle; }

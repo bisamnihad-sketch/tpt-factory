@@ -397,34 +397,18 @@
   }
 
   /* ------------------------------------------------------------ batch (up to 5) */
-  let batchRows = [{ term: "", grade: "K", pages: 20, notes: "" }];
-  let termOptions = [];
-
-  function termList() {
-    const rows = (OW.state.terms && OW.state.terms.rows) || [];
-    const seen = new Set();
-    const out = [];
-    rows.forEach(r => {
-      const t = (r.term || "").trim();
-      if (!t || seen.has(t.toLowerCase())) return;
-      seen.add(t.toLowerCase());
-      out.push(t);
-    });
-    return out;
-  }
+  let batchRows = [];
 
   function renderBatch() {
     const host = $("#batchRows");
     if (!host) return;
-    termOptions = termList();
-    host.innerHTML = batchRows.map((row, i) => {
-      const opts = termOptions.map(t =>
-        `<option value="${esc(t)}"${t === row.term ? " selected" : ""}>${esc(t)}</option>`).join("");
-      return `<div class="batch-row">
-      <label class="field-wrap"><span class="label">Term ${i + 1}</span>
-        <select class="field" data-batch="term" data-i="${i}">
-          <option value="">Choose a term</option>${opts}
-        </select></label>
+    if (!batchRows.length) {
+      host.innerHTML = '<p class="hint">No terms yet. Pick up to 5 in Discover, then press Set in Orders.</p>';
+      return;
+    }
+    host.innerHTML = batchRows.map((row, i) => `<div class="batch-row">
+      <div class="field-wrap"><span class="label">Term ${i + 1}</span>
+        <span class="picked-term">${esc(row.term)}</span></div>
       <label class="field-wrap"><span class="label">Grade</span>
         <select class="field" data-batch="grade" data-i="${i}">
           ${GRADES.map(g => `<option value="${esc(g)}"${g === row.grade ? " selected" : ""}>${esc(g)}</option>`).join("")}
@@ -434,10 +418,19 @@
       <label class="field-wrap"><span class="label">Notes</span>
         <input class="field" type="text" data-batch="notes" data-i="${i}" value="${esc(row.notes)}" placeholder="optional"></label>
       <button type="button" class="btn btn-ghost btn-sm" data-batch-del="${i}" aria-label="Remove term ${i + 1}">Remove</button>
-    </div>`;
-    }).join("");
-    const add = $("#batchAdd");
-    if (add) add.disabled = batchRows.length >= 5;
+    </div>`).join("");
+  }
+
+  function setBatch(items) {
+    batchRows = (items || []).slice(0, 5).filter(it => it && it.term).map(it => ({
+      term: String(it.term).trim(),
+      grade: GRADES.includes(it.grade) ? it.grade : "K",
+      pages: 20,
+      notes: "",
+    }));
+    renderBatch();
+    const card = $("#batchCard");
+    if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
   function onBatchInput(e) {
@@ -466,7 +459,7 @@
       const n = (r.orders || []).length;
       const bad = (r.errors || []).length;
       toast(bad ? `Queued ${n}. ${bad} blueprint${bad === 1 ? "" : "s"} did not start.` : `Queued ${n}. Plan A will auto-build.`, bad ? "warn" : "ok");
-      batchRows = [{ term: "", grade: "K", pages: 20, notes: "" }];
+      batchRows = [];
       renderBatch();
       await loadQueue();
     } catch (x) {
@@ -496,11 +489,7 @@
     });
     $("#ocancel").addEventListener("click", () => { resetForm(); toast("Edit cancelled", "info"); });
     $("#otodisc").addEventListener("click", () => OW.showPanel("discover"));
-    $("#batchAdd").addEventListener("click", () => {
-      if (batchRows.length >= 5) return toast("5 terms is the limit", "warn");
-      batchRows.push({ term: "", grade: "K", pages: 20, notes: "" });
-      renderBatch();
-    });
+    $("#batchAdd").addEventListener("click", () => OW.showPanel("discover"));
     $("#batchGo").addEventListener("click", submitBatch);
     $("#batchRows").addEventListener("input", onBatchInput);
     $("#batchRows").addEventListener("change", onBatchInput);
@@ -508,7 +497,6 @@
       const b = e.target.closest("[data-batch-del]");
       if (!b) return;
       batchRows.splice(Number(b.dataset.batchDel), 1);
-      if (!batchRows.length) batchRows.push({ term: "", grade: "K", pages: 20, notes: "" });
       renderBatch();
     });
 
@@ -559,6 +547,7 @@
     load: loadQueue,
     refresh: renderOrders,
     setTerm,
+    setBatch,
     onTerms: () => { renderForm(); renderBatch(); },
     orderText,
   };

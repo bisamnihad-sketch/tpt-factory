@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=theme-8">
+<link rel="stylesheet" href="/static/theme.css?v=theme-9">
 </head>
 <body>
 
@@ -95,6 +95,7 @@
             <button type="button" class="btn btn-primary" id="discBest">Find best opportunity</button>
           </div>
         </div>
+        <div class="notice" id="discPickBar" hidden></div>
         <div class="notice" id="discQueueBar" hidden></div>
 
         <div class="disc-shell">
@@ -189,10 +190,10 @@
 
         <div class="card form-card" id="batchCard">
           <h2 class="subhead">Queue up to 5</h2>
-          <p class="hint">Each term has its own grade, pages and notes. Plan A is chosen for you. Starts are 10 minutes apart. A seller build waits if both slots are taken.</p>
+          <p class="hint">Pick up to 5 terms in Discover. Set grade, pages and notes here. Plan A is chosen for you. Starts are 10 minutes apart.</p>
           <div id="batchRows"></div>
           <div class="form-actions">
-            <button type="button" class="btn btn-secondary" id="batchAdd">Add term</button>
+            <button type="button" class="btn btn-secondary" id="batchAdd">Choose in Discover</button>
             <button type="button" class="btn btn-primary" id="batchGo">Queue builds</button>
           </div>
         </div>
@@ -597,11 +598,11 @@
 
 <script defer src="/static/theme-toggle.js"></script>
 <script defer src="/static/app.js?v=3"></script>
-<script defer src="/static/discover.js?v=2"></script>
+<script defer src="/static/discover.js?v=3"></script>
 <script defer src="/static/admin.js?v=3"></script>
 <script defer src="/static/catalog.js?v=4"></script>
 <script defer src="/static/blueprints.js?v=2"></script>
-<script defer src="/static/orders.js?v=5"></script>
+<script defer src="/static/orders.js?v=6"></script>
 <script defer src="/static/products.js?v=2"></script>
 <script defer src="/static/bundles.js?v=2"></script>
 <script src="/static/settings.js?v=2"></script>

@@ -28,6 +28,7 @@
     pulled: null,
     loading: false,
     best: "",
+    picked: [],       // up to 5 {term, grade} chosen for the Orders batch
   };
 
   /* ------------------------------------------------------------ mapping */
@@ -162,7 +163,8 @@
     const rank = r.rank || i + 1;
     const demand = live ? "#" + rank : (r.score_parts && r.score_parts.demand != null ? Math.round(r.score_parts.demand) : "—");
     const conf = confidence(r);
-    return '<div class="drow' + (r.blocked ? " is-blocked" : "") + (S.best === r.term ? " is-best" : "") + '" id="disc-' + i + '" data-term="' + esc(r.term) + '">'
+    const picked = S.picked.some(p => p.term.toLowerCase() === String(r.term || "").toLowerCase());
+    return '<div class="drow' + (r.blocked ? " is-blocked" : "") + (S.best === r.term ? " is-best" : "") + (picked ? " is-picked" : "") + '" id="disc-' + i + '" data-term="' + esc(r.term) + '">'
       + '<div class="cell c-rank d-rank">' + esc(String(live ? rank : i + 1)) + "</div>"
       + '<div class="cell c-term d-term"><a class="term-name" href="' + esc(r.browse_url || "https://www.teacherspayteachers.com/browse?search=" + encodeURIComponent(r.term)) + '" target="_blank" rel="noopener" title="' + esc(r.term) + '">' + esc(r.term) + "</a>"
       + '<span class="badges">' + healthBadge(r) + "</span></div>"
@@ -175,6 +177,7 @@
       + '<div class="cell c-conf d-conf' + (conf != null && conf < 50 ? " low" : "") + '" data-label="Confidence" title="' + esc(confTip(r)) + '">' + (conf == null ? "—" : conf + "%") + "</div>"
       + '<div class="cell c-sales d-sales" data-label="Sales (est)">' + salesCell(r) + "</div>"
       + '<div class="cell c-act d-act">'
+      + '<button type="button" class="btn btn-sm' + (picked ? " btn-primary" : " btn-secondary") + '"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-pick="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">" + (picked ? "Picked" : "Pick") + "</button>"
       + '<button type="button" class="btn btn-sm btn-secondary"' + (r.blocked ? ' disabled title="Banned topic"' : ' data-q="' + esc(r.term) + '" data-g="' + esc(r.grade || "") + '"') + ">Add to Queue</button>"
       + '<button type="button" class="btn btn-sm btn-ghost" data-check="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Verify live competition, reviews &amp; Top-3 gaps on TpT">Check</button>'
       + '<button type="button" class="btn btn-sm btn-ghost" data-grades="' + esc(r.term) + '"' + (r.blocked ? " disabled" : "") + ' title="Expand and score across PreK, K, 1st &amp; 2nd Grade">4-Grades</button>'
@@ -203,6 +206,7 @@
     } else {
       list.innerHTML = shown.map(rowHtml).join("");
     }
+    paintPick();
     $("#discCount").textContent = rows.length ? (shown.length + " of " + rows.length + " shown") : "";
     $("#discMore").innerHTML = rows.length > S.page
       ? '<button type="button" class="btn btn-sm" id="discNext">Next ' + PAGE + " ›</button>"
@@ -282,6 +286,35 @@
       S.seed = ""; S.seedRows = null;
       render();
     }
+  }
+
+  function paintPick() {
+    const bar = $("#discPickBar");
+    if (!bar) return;
+    if (!S.picked.length) { bar.hidden = true; bar.innerHTML = ""; return; }
+    bar.hidden = false;
+    bar.innerHTML = "<strong>" + S.picked.length + " of 5 picked.</strong> "
+      + S.picked.map(p => esc(p.term)).join(", ")
+      + ' <button type="button" class="btn btn-sm btn-primary" id="discPickGo">Set in Orders</button>'
+      + ' <button type="button" class="btn btn-sm btn-ghost" id="discPickClear">Clear</button>';
+  }
+
+  function togglePick(term, grade) {
+    const key = String(term || "").trim().toLowerCase();
+    if (!key) return;
+    const i = S.picked.findIndex(p => p.term.toLowerCase() === key);
+    if (i >= 0) { S.picked.splice(i, 1); render(); return; }
+    if (S.picked.length >= 5) return toast("5 terms is the limit. Clear one first.", "warn");
+    S.picked.push({ term: String(term).trim(), grade: grade || "" });
+    render();
+  }
+
+  function sendPicked() {
+    if (!S.picked.length) return toast("Pick a term first", "warn");
+    if (!OW.orders || typeof OW.orders.setBatch !== "function") return toast("Orders is not ready", "error");
+    OW.orders.setBatch(S.picked.slice());
+    OW.showPanel("orders");
+    toast(S.picked.length + " term" + (S.picked.length === 1 ? "" : "s") + " ready — set grade, pages and notes", "ok");
   }
 
   function createOrder(term) {
@@ -386,14 +419,32 @@
     }
   }
 
+  function isOwner() { return !!(OW.me && OW.me.role === "owner"); }
+
+  /* The check queue and the per-row Check button drive one shared TpT scraper and write the
+     studio-wide seen_terms.json, so those routes are owner-only. OW.me arrives after an async
+     /api/auth/me, so this is applied on ow:me and re-checked at click time. */
+  function applyRole() {
+    const chk = $("#discCheckBatch");
+    if (chk) chk.hidden = !isOwner();
+  }
+  function ownerOnly(what) {
+    if (isOwner()) return true;
+    toast("Only the studio owner can " + what + ".", "warn");
+    return false;
+  }
+
   function wire() {
     document.addEventListener("ow:panel", e => { if (e.detail === "discover") { ensure(); pollCheckQueue(); } });
+    document.addEventListener("ow:me", applyRole);
+    applyRole();
 
     const qBar = $("#discQueueBar");
     if (qBar) {
       qBar.addEventListener("click", async e => {
         const b = e.target.closest("[data-qcmd]");
         if (!b) return;
+        if (!ownerOnly("control the check queue")) { await pollCheckQueue(); return; }
         try {
           await api("/api/terms/queue/" + b.dataset.qcmd, "POST", {});
           await pollCheckQueue();
@@ -404,6 +455,7 @@
     const chkBtn = $("#discCheckBatch");
     if (chkBtn) {
       chkBtn.addEventListener("click", async () => {
+        if (!ownerOnly("check terms live")) return;
         const unchecked = currentRows().filter(r => !r.blocked && (!r.verdict || r.stale)).map(r => r.term).slice(0, 25);
         if (!unchecked.length) { toast("All visible rows are already checked and fresh.", "ok"); return; }
         chkBtn.disabled = true;
@@ -474,7 +526,19 @@
       render();
     });
 
+    // A seller has no live-check rights: swallow the per-row Check click before the row handler
+    // sees it, rather than letting it round-trip to a 403. Checked at click time because the
+    // role arrives after boot.
+    document.addEventListener("click", e => {
+      if (isOwner()) return;
+      const ck = e.target.closest("[data-check]");
+      if (!ck) return;
+      e.preventDefault(); e.stopPropagation();
+      toast("Only the studio owner can check terms live.", "warn");
+    }, true);
     $("#discRows").addEventListener("click", e => {
+      const pk = e.target.closest("[data-pick]");
+      if (pk) { togglePick(pk.dataset.pick, pk.dataset.g); return; }
       const q = e.target.closest("[data-q]");
       if (q) {
         if (OW.orders && typeof OW.orders.setTerm === "function") OW.orders.setTerm(q.dataset.q, q.dataset.g);
@@ -489,6 +553,12 @@
       if (mk) { createOrder(mk.dataset.create); return; }
       const sd = e.target.closest("[data-seed]");
       if (sd) { runSeed(sd.dataset.seed); return; }
+    });
+
+    const pickBar = $("#discPickBar");
+    if (pickBar) pickBar.addEventListener("click", e => {
+      if (e.target.closest("#discPickGo")) sendPicked();
+      else if (e.target.closest("#discPickClear")) { S.picked = []; render(); }
     });
 
     $("#discMore").addEventListener("click", e => {

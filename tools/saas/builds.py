@@ -78,12 +78,73 @@ def running() -> list[dict]:
     return db.rows("SELECT * FROM builds WHERE status = 'building' ORDER BY created_at")
 
 
-def next_queued() -> dict | None:
-    r = db.row("SELECT * FROM builds WHERE status = 'queued' ORDER BY created_at LIMIT 1")
-    if not r:
+BATCH_GAP_S = 600  # ponytail: fixed 10 min; per-batch gap if he asks
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _parse_ts(s) -> datetime | None:
+    if not s:
         return None
-    r["order"] = _order_of(r)
-    return r
+    try:
+        return _aware(datetime.fromisoformat(s))
+    except Exception:
+        return None
+
+
+def _batch_sibling(bid: str, seq: int) -> dict | None:
+    # ponytail: full scan; the builds table stays small
+    for r in db.rows("SELECT id, status, started_at, order_json FROM builds"):
+        o = _order_of(r)
+        raw = o.get("batch_seq")
+        if raw is None:
+            continue
+        try:
+            n = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if str(o.get("batch_id") or "") == bid and n == seq:
+            return r
+    return None
+
+
+def batch_held(row: dict, now: datetime | None = None) -> bool:
+    """A later batch sibling waits 10 min after the previous one started.
+
+    A sibling that already ended without ever starting does not freeze the rest.
+    Held rows are skipped so another account can take a free slot.
+    """
+    order = _order_of(row)
+    bid = str(order.get("batch_id") or "")
+    try:
+        seq = int(order.get("batch_seq") or 0)
+    except (TypeError, ValueError):
+        return False
+    if not bid or seq < 1:
+        return False
+    now = _aware(now or datetime.now(timezone.utc))
+    prev = _batch_sibling(bid, seq - 1)
+    if not prev or not prev.get("started_at"):
+        if prev and prev.get("status") in ("failed", "stopped", "done"):
+            return False
+        return True
+    started = _parse_ts(prev["started_at"])
+    if not started:
+        return True
+    return (now - started).total_seconds() < BATCH_GAP_S
+
+
+def next_queued(now: datetime | None = None) -> dict | None:
+    rows = db.rows("SELECT * FROM builds WHERE status = 'queued' ORDER BY created_at")
+    now = _aware(now or datetime.now(timezone.utc))
+    for r in rows:
+        if batch_held(r, now):
+            continue
+        r["order"] = _order_of(r)
+        return r
+    return None
 
 
 def _order_of(b: dict) -> dict:

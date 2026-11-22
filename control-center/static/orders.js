@@ -5,11 +5,11 @@
   const OW = window.OW;
   const { $, $$, esc, api, toast, fmt, dur, gradeClass, GRADES } = OW;
 
-  const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Hermes done", "Hermes failed",
+  const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Hermes done", "Needs review", "Hermes failed",
     "Hermes stopped", "In progress", "Done", "Cancelled"];
   const STATUS_TONE = {
     "New": "neutral", "Queued for build": "info", "Building (Hermes)": "active",
-    "Hermes done": "ok", "Hermes failed": "danger", "Hermes stopped": "warn",
+    "Hermes done": "ok", "Needs review": "warn", "Hermes failed": "danger", "Hermes stopped": "warn",
     "In progress": "info", "Done": "ok", "Cancelled": "danger",
   };
   const PAGE_COLORS = { pending: "#E7DCCB", art: "#E8A93C", layout: "#5B9BD5", key: "#9B6BD1", done: "#2F7D4F" };
@@ -180,7 +180,7 @@
     return html + `</div>`;
   }
 
-  const RESULT_STATES = ["Hermes done", "Hermes failed", "Hermes stopped"];
+  const RESULT_STATES = ["Hermes done", "Needs review", "Hermes failed", "Hermes stopped"];
 
   function hermesInfo(o) {
     const r = o.hermes_result || {};
@@ -195,6 +195,9 @@
     </div>`;
     if (o.status === "Hermes done") {
       html += `<p class="note ok">Done${r.output_folder ? ": " + esc(r.output_folder) : ""}${r.summary ? " — " + esc(String(r.summary).slice(0, 200)) : ""}</p>`;
+    }
+    if (o.status === "Needs review") {
+      html += `<p class="note bad">Finished, but the build's own QA did not pass, so it was not sent to Drive. Check the product${r.summary ? " (" + esc(String(r.summary).slice(0, 160)) + ")" : ""} and deliver it from Products, or build again.</p>`;
     }
     if (o.status === "Hermes failed" || o.status === "Hermes stopped") {
       html += `<p class="note bad">${esc(o.status)}: ${esc(String(r.reason || "").slice(0, 240))}</p>`;
@@ -214,11 +217,18 @@
       return `<button type="button" class="btn btn-primary btn-sm" data-approve-bp="${esc(o.id)}">Approve Blueprint &amp; Build Full Packet</button>
         <span class="hint">Blueprint + sample page ready. Click to finish all pages &amp; art.</span>`;
     }
+    if (o.status === "Queued for build") {
+      return `<span class="hint">Queued. Hermes starts when a build slot is free. Plan ${esc(o.chosen_blueprint || o.bp_preferred || "A")}.</span>`;
+    }
     if (OW.blueprints && OW.blueprints.required(o)) {
+      if (o.bp_auto !== false) {
+        return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
+          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} after 4 minutes. Turn auto-build off to pick one.</span>`;
+      }
       return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
         <span class="hint">Choose one of the three blueprints above first.</span>`;
     }
-    const again = /^Hermes (stopped|failed|done)$/.test(o.status || "");
+    const again = /^(Hermes (stopped|failed|done)|Needs review)$/.test(o.status || "");
     return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>
       <span class="hint">${o.blueprint_only ? "Stops after plan + sample p4." : "Runs the build on the studio server."}</span>`;
   }
@@ -234,6 +244,7 @@
           <div class="order-tags">
             ${(o.grades || []).map(g => `<span class="gtag ${gradeClass(g)}">${esc(g)}</span>`).join("")}
             <span class="order-pages">${esc(o.pages)} + ${esc(o.pages)} pages</span>
+            ${o.batch_id ? `<span class="order-pages">batch ${Number(o.batch_seq) + 1}</span>` : ""}
             <span class="order-id">#${esc(o.id)}</span>
           </div>
         </div>
@@ -385,6 +396,84 @@
     }
   }
 
+  /* ------------------------------------------------------------ batch (up to 5) */
+  let batchRows = [{ term: "", grade: "K", pages: 20, notes: "" }];
+  let termOptions = [];
+
+  function termList() {
+    const rows = (OW.state.terms && OW.state.terms.rows) || [];
+    const seen = new Set();
+    const out = [];
+    rows.forEach(r => {
+      const t = (r.term || "").trim();
+      if (!t || seen.has(t.toLowerCase())) return;
+      seen.add(t.toLowerCase());
+      out.push(t);
+    });
+    return out;
+  }
+
+  function renderBatch() {
+    const host = $("#batchRows");
+    if (!host) return;
+    termOptions = termList();
+    host.innerHTML = batchRows.map((row, i) => {
+      const opts = termOptions.map(t =>
+        `<option value="${esc(t)}"${t === row.term ? " selected" : ""}>${esc(t)}</option>`).join("");
+      return `<div class="batch-row">
+      <label class="field-wrap"><span class="label">Term ${i + 1}</span>
+        <select class="field" data-batch="term" data-i="${i}">
+          <option value="">Choose a term</option>${opts}
+        </select></label>
+      <label class="field-wrap"><span class="label">Grade</span>
+        <select class="field" data-batch="grade" data-i="${i}">
+          ${GRADES.map(g => `<option value="${esc(g)}"${g === row.grade ? " selected" : ""}>${esc(g)}</option>`).join("")}
+        </select></label>
+      <label class="field-wrap"><span class="label">Pages</span>
+        <input class="field" type="number" min="1" max="30" data-batch="pages" data-i="${i}" value="${esc(row.pages)}"></label>
+      <label class="field-wrap"><span class="label">Notes</span>
+        <input class="field" type="text" data-batch="notes" data-i="${i}" value="${esc(row.notes)}" placeholder="optional"></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-batch-del="${i}" aria-label="Remove term ${i + 1}">Remove</button>
+    </div>`;
+    }).join("");
+    const add = $("#batchAdd");
+    if (add) add.disabled = batchRows.length >= 5;
+  }
+
+  function onBatchInput(e) {
+    const el = e.target.closest("[data-batch]");
+    if (!el) return;
+    const row = batchRows[Number(el.dataset.i)];
+    if (!row) return;
+    if (el.dataset.batch === "pages") row.pages = Math.max(1, Math.min(30, parseInt(el.value, 10) || 1));
+    else row[el.dataset.batch] = el.value;
+  }
+
+  async function submitBatch() {
+    const items = batchRows.filter(r => r.term).map(r => ({
+      term: r.term, grades: [r.grade], pages: r.pages, notes: r.notes,
+    }));
+    if (!items.length) return toast("Choose at least one term", "warn");
+    if (items.length > 5) return toast("5 terms is the limit", "warn");
+    const go = await OW.confirm({
+      title: "Queue these builds?",
+      body: `Queue ${items.length} order${items.length === 1 ? "" : "s"} on Plan A? Each plans its blueprint, then starts when a slot is free, 10 minutes after the previous one started.`,
+      ok: "Queue builds",
+    });
+    if (!go) return;
+    try {
+      const r = await api("/api/orders/batch", "POST", { items });
+      const n = (r.orders || []).length;
+      const bad = (r.errors || []).length;
+      toast(bad ? `Queued ${n}. ${bad} blueprint${bad === 1 ? "" : "s"} did not start.` : `Queued ${n}. Plan A will auto-build.`, bad ? "warn" : "ok");
+      batchRows = [{ term: "", grade: "K", pages: 20, notes: "" }];
+      renderBatch();
+      await loadQueue();
+    } catch (x) {
+      toast(x.message, "error");
+    }
+  }
+
   /* ------------------------------------------------------------ init */
   function init() {
     $("#ogr").addEventListener("click", e => {
@@ -407,6 +496,24 @@
     });
     $("#ocancel").addEventListener("click", () => { resetForm(); toast("Edit cancelled", "info"); });
     $("#otodisc").addEventListener("click", () => OW.showPanel("discover"));
+    $("#batchAdd").addEventListener("click", () => {
+      if (batchRows.length >= 5) return toast("5 terms is the limit", "warn");
+      batchRows.push({ term: "", grade: "K", pages: 20, notes: "" });
+      renderBatch();
+    });
+    $("#batchGo").addEventListener("click", submitBatch);
+    $("#batchRows").addEventListener("input", onBatchInput);
+    $("#batchRows").addEventListener("change", onBatchInput);
+    $("#batchRows").addEventListener("click", e => {
+      const b = e.target.closest("[data-batch-del]");
+      if (!b) return;
+      batchRows.splice(Number(b.dataset.batchDel), 1);
+      if (!batchRows.length) batchRows.push({ term: "", grade: "K", pages: 20, notes: "" });
+      renderBatch();
+    });
+
+    renderBatch();
+    if (OW.data && OW.data.loadTerms) OW.data.loadTerms().then(() => renderBatch()).catch(() => {});
 
     $("#qb").addEventListener("click", async e => {
       const btn = e.target.closest("button");
@@ -439,6 +546,7 @@
 
     document.addEventListener("ow:panel", e => {
       if (e.detail !== "orders") return;
+      if (OW.data && OW.data.loadTerms) OW.data.loadTerms().then(() => renderBatch()).catch(() => {});
       if (!orders().some(o => o.status === "Building (Hermes)")) loadQueue().catch(() => {});
     });
 
@@ -451,7 +559,7 @@
     load: loadQueue,
     refresh: renderOrders,
     setTerm,
-    onTerms: () => renderForm(),
+    onTerms: () => { renderForm(); renderBatch(); },
     orderText,
   };
 })();

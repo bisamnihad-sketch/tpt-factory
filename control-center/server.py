@@ -546,7 +546,7 @@ HERMES_DEFAULT = {
                "All pictures must come from the image model nano-banana through tools/lib/generate.py (tools/ow art); never draw art in code. "
                "Use the order's term, grades, activity_pages and notes; skip step 1 research because the term is already chosen. "
                "Hard rules are enforced by content_check, grade, and qa — do not re-read them. "
-               "Run `tools/ow progress {id} init --activities <activity_pages> --slug <slug>` once, then let autobuild update the dashboard. "
+               "Run `tools/ow progress {id} init --activities <activity_pages> --slug <slug>` once, then run autobuild in the foreground and wait until it exits. "
                "If the order has output_slug, it is a rebuild of products/<rebuild_of>: run "
                "`tools/ow rebuild_prep <rebuild_of> <output_slug> --order {id}` first to clone the existing build, "
                "art and QA verdicts into build/<output_slug>, and unless the order notes ask for a FULL REBUILD from scratch, "
@@ -554,7 +554,7 @@ HERMES_DEFAULT = {
                "never modify or overwrite products/<rebuild_of> or any other existing products folder. "
                "Stop at step 10 for Yassine's review; never publish or upload anything. "
                "When finished, write orders/{id}.done.json with keys output_folder (path), qa_passed (true/false) and summary. "
-               "On failure, write orders/{id}.failed.json with keys reason and step.")}
+               "On failure, write orders/{id}.failed.json with keys reason and step. Never end the session while autobuild is still running. If a tool backgrounds it, poll until it exits, then fix the named page or write the failed file. Do not end without done.json or failed.json.")}
 PROCS = {}
 MAX_BODY = 256 * 1024
 UPLOAD_BODY = 15 * 1024 * 1024        # base64 image/font uploads only
@@ -815,6 +815,8 @@ BP_SEM = threading.BoundedSemaphore(2)        # each run is one long text-model 
 BP_RUNS = {}                                  # (user id, order id) -> started epoch
 BP_HITS = {}                                  # user id -> [epoch, ...]  (hourly cap)
 BP_PER_HOUR = 6
+BP_AUTO_AFTER = 240                           # auto-build the preferred plan only after this wait
+BP_TIMERS = {}                                # (user id, order id) -> Timer
 
 
 def bp_path(user, oid):
@@ -828,15 +830,93 @@ def bp_path(user, oid):
 def bp_view(user, oid):
     """What the dashboard shows for an order's blueprints: running, failed, or the three plans."""
     key = ((user or {}).get("id") or "", oid)
+    o = next((x for x in orders_of(user) if x["id"] == oid), None) or {}
+    flags = {"auto": bp_auto_on(o), "preferred": bp_pref(o), "started": o.get("bp_started")}
     if key in BP_RUNS:
-        return {"state": "running", "started": BP_RUNS[key]}
+        return {"state": "running", "started": BP_RUNS[key], **flags}
     d = rj(bp_path(user, oid), None)
     if not d:
-        return {"state": "none"}
-    return d
+        return {"state": "none", **flags}
+    return dict(d, **flags)
 
 
-def bp_start(user, o, refresh=False):
+def bp_pref(o):
+    k = str((o or {}).get("bp_preferred") or "A")[:1]
+    return k if k in "ABC" else "A"
+
+
+def bp_auto_on(o):
+    return (o or {}).get("bp_auto", True) is not False
+
+
+def bp_cancel(user, oid):
+    t = BP_TIMERS.pop(((user or {}).get("id") or "", oid), None)
+    if t:
+        t.cancel()
+
+
+def bp_autobuild(user, oid):
+    """Choose the preferred plan and queue Hermes. No-op before the 4-minute mark or when auto is off."""
+    _, _, o = order_get(oid, user)
+    if not o or not bp_auto_on(o) or o.get("chosen_blueprint"):
+        return {"skipped": True}
+    if o.get("status") in ("Building (Hermes)", "Queued for build"):
+        return {"skipped": True}
+    d = rj(bp_path(user, oid), None) or {}
+    if d.get("state") != "ready":
+        return {"skipped": True}
+    started = float(o.get("bp_started") or 0)
+    if started and time.time() - started < BP_AUTO_AFTER:
+        return {"skipped": True, "wait": True}
+    bps = [b for b in (d.get("blueprints") or []) if isinstance(b, dict)]
+    pref = bp_pref(o)
+    bp = next((b for b in bps if b.get("key") == pref), None) or next((b for b in bps if b.get("ok")), None)
+    bp = bp or (bps[0] if bps else None)
+    if not bp:
+        return {"skipped": True}
+    code, _ = bp_choose(user, o, bp.get("key"))
+    if code != 200:
+        return {"skipped": True, "code": code}
+    _, _, o2 = order_get(oid, user)
+    code, out = BU.enqueue(user, o2 or o)
+    if code == 200:
+        _set_order(user, oid, status="Queued for build")
+        with LOCK:
+            f2, os2, o3 = order_get(oid, user)
+            if o3:
+                o3.pop("hermes_result", None)
+                o3.pop("hermes_finished", None)
+                wj(f2, os2)
+    else:
+        _set_order(user, oid, last_error=str((out or {}).get("error") or "auto-build did not start")[:200])
+    return {"ok": code == 200, "code": code, "chosen": bp.get("key")}
+
+
+def bp_schedule(user, oid):
+    """Fire the preferred-plan build once 4 minutes have passed and the plans are ready."""
+    key = ((user or {}).get("id") or "", oid)
+    bp_cancel(user, oid)
+    o = next((x for x in orders_of(user) if x["id"] == oid), None)
+    if not o or not bp_auto_on(o) or o.get("chosen_blueprint"):
+        return
+    if (rj(bp_path(user, oid), None) or {}).get("state") != "ready":
+        return
+    wait = max(0.0, BP_AUTO_AFTER - (time.time() - float(o.get("bp_started") or time.time())))
+
+    def fire():
+        BP_TIMERS.pop(key, None)
+        try:
+            bp_autobuild(user, oid)
+        except Exception as e:
+            print("blueprint auto-build failed:", repr(e), flush=True)
+
+    t = threading.Timer(wait, fire)
+    t.daemon = True
+    BP_TIMERS[key] = t
+    t.start()
+
+
+def bp_start(user, o, refresh=False, auto=None, preferred=None):
     """Plan three blueprints for this order in the background. Never touches the build quota."""
     if o.get("output_slug") or "BUNDLE ORDER:" in (o.get("notes") or ""):
         return 400, {"error": "rebuilds and bundles keep their existing plan"}
@@ -850,6 +930,11 @@ def bp_start(user, o, refresh=False):
         return 429, {"error": "blueprint limit reached (%d an hour); try again later" % BP_PER_HOUR}
     BP_HITS[uid] = hits + [now]
     BP_RUNS[key] = datetime.now().astimezone().isoformat(timespec="seconds")
+    bp_cancel(user, o["id"])
+    on = bp_auto_on(o) if auto is None else bool(auto)
+    pref = preferred if preferred in ("A", "B", "C") else bp_pref(o)
+    _set_order(user, o["id"], bp_auto=on, bp_preferred=pref, bp_started=time.time(),
+               chosen_blueprint="", chosen_blueprint_name="")
     grade = (o.get("grades") or ["K"])[0]
 
     def fetch(url):
@@ -877,6 +962,8 @@ def bp_start(user, o, refresh=False):
         try:
             wj(bp_path(user, o["id"]), out)
             _set_order(user, o["id"], blueprints_state=out["state"])
+            if out.get("state") == "ready":
+                bp_schedule(user, o["id"])
         finally:
             BP_RUNS.pop(key, None)
     threading.Thread(target=run, daemon=True).start()
@@ -893,8 +980,9 @@ def bp_choose(user, o, key):
         return 404, {"error": "no such blueprint"}
     d["chosen"] = key
     wj(bp_path(user, o["id"]), d)
+    bp_cancel(user, o["id"])
     _set_order(user, o["id"], chosen_blueprint=key, chosen_blueprint_name=bp.get("name") or "",
-               blueprint_only=False)
+               blueprint_only=False, bp_auto=False)
     return 200, {"ok": True, "chosen": key}
 
 
@@ -907,6 +995,30 @@ def bp_required(o):
 
 
 BP_REQUIRED_FROM = "2026-11-17T01:00"
+
+
+def batch_orders(items):
+    """Up to 5 orders, each with its own settings, auto Plan A, linked for the 10 min gap."""
+    if not isinstance(items, list) or not 1 <= len(items) <= 5:
+        raise _BadRequest("choose 1 to 5 terms")
+    bid = uuid.uuid4().hex[:8]
+    created = datetime.now().isoformat(timespec="seconds")
+    out = []
+    for i, d in enumerate(items):
+        if not isinstance(d, dict):
+            raise _BadRequest("each item must be an object")
+        term = str(d.get("term") or "").strip()[:120]
+        grades = d.get("grades") or []
+        if isinstance(grades, str):
+            grades = [g for g in grades.split(",") if g.strip()]
+        grades = [str(g).strip()[:12] for g in grades if str(g).strip()][:6]
+        if not term or not grades:
+            raise _BadRequest("each term needs a grade")
+        out.append({"id": uuid.uuid4().hex[:8], "term": term, "grades": grades,
+                     "pages": _pages(d.get("pages")), "notes": str(d.get("notes") or "")[:1000],
+                     "status": "New", "blueprint_only": False, "bp_auto": True, "bp_preferred": "A",
+                     "batch_id": bid, "batch_seq": i, "created": created})
+    return out
 
 
 def _pages(v):
@@ -1588,6 +1700,9 @@ def hermes_start(o, user=None):
     env = dict(os.environ); env["PATH"] = os.path.dirname(exe) + os.pathsep + os.path.expanduser("~/.local/bin") + os.pathsep + env.get("PATH", "/usr/bin:/bin")
     env["OAK_BRAND"] = brand_file(user) if user else os.path.join(BASE, "data", "brand.json")
     env["OAK_ROOT"] = proj          # products/, orders/, build/ stay inside this tenant
+    # autobuild outlasts the 180s tool wait, which backgrounds it and lets --oneshot exit before the result
+    env["TERMINAL_TIMEOUT"] = "3600"
+    env["TERMINAL_MAX_FOREGROUND_TIMEOUT"] = "3600"
     logf = os.path.join(od, "logs", oid + ".log")
     lf = open(logf, "a", encoding="utf-8"); lf.write("=== %s start: %s\n" % (now, " ".join(args))); lf.flush()
     pr = subprocess.Popen(args, cwd=proj, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
@@ -2547,7 +2662,10 @@ class H(BaseHTTPRequestHandler):
                 if not o: return self.send(404, {"error": "no such order"})
                 if m.group(2):
                     return self.send(*bp_choose(user, o, str((d or {}).get("key") or "")[:1]))
-                return self.send(*bp_start(user, o, refresh=bool((d or {}).get("refresh")) and is_local(self)))
+                body = d or {}
+                return self.send(*bp_start(user, o, refresh=bool(body.get("refresh")) and is_local(self),
+                                           auto=body.get("auto") if "auto" in body else None,
+                                           preferred=str(body.get("preferred") or "")[:1] or None))
             m = re.match(r"^/api/orders/(\w+)/hermes(/stop)?$", p)
             if m:
                 f, os_, o = order_get(m.group(1), user)
@@ -2590,6 +2708,23 @@ class H(BaseHTTPRequestHandler):
                         else: o["last_error"] = "HTTP %s: %s" % (r.get("status"), (r.get("response") or r.get("error") or "")[:200])
                         wj(f, os_)
                 r["order"] = o; return self.send(200, r)
+            if p == "/api/orders/batch":
+                if not user:
+                    return self.send(401, {"error": "login required"})
+                orders = batch_orders((d or {}).get("items"))
+                with LOCK:
+                    os_ = orders_of(user)
+                    os_.extend(orders)
+                    save_orders(user, os_)
+                started, errors = [], []
+                for o in orders:
+                    code, out = bp_start(user, o, auto=True, preferred="A")
+                    if code == 200:
+                        started.append(o["id"])
+                    else:
+                        errors.append({"id": o["id"], "term": o["term"],
+                                       "error": str((out or {}).get("error") or "blueprint did not start")[:200]})
+                return self.send(200, {"ok": True, "orders": orders, "started": started, "errors": errors})
             if p == "/api/orders":
                 o = {"id": uuid.uuid4().hex[:8], "term": str(d.get("term", "")).strip()[:120], "grades": d.get("grades", []),
                      "pages": _pages(d.get("pages")), "notes": str(d.get("notes", ""))[:1000], "status": "New",
@@ -2624,8 +2759,19 @@ class H(BaseHTTPRequestHandler):
                     f = ojson(user); os_ = rj(f, [])
                     for o in os_:
                         if o["id"] == m.group(1):
-                            for k in ("term", "grades", "pages", "notes", "status", "blueprint_only"):
-                                if k in d: o[k] = _pages(d[k]) if k == "pages" else (bool(d[k]) if k == "blueprint_only" else d[k])
+                            for k in ("term", "grades", "pages", "notes", "status", "blueprint_only", "bp_auto", "bp_preferred"):
+                                if k not in d:
+                                    continue
+                                if k == "pages":
+                                    o[k] = _pages(d[k])
+                                elif k in ("blueprint_only", "bp_auto"):
+                                    o[k] = bool(d[k])
+                                elif k == "bp_preferred":
+                                    o[k] = d[k] if str(d[k])[:1] in "ABC" else "A"
+                                else:
+                                    o[k] = d[k]
+                            if "bp_auto" in d or "bp_preferred" in d:
+                                bp_schedule(user, o["id"])
                             # a changed term, grade or page count makes the planned blueprints wrong
                             if any(k in d for k in ("term", "grades", "pages")) and o.get("chosen_blueprint"):
                                 o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None)

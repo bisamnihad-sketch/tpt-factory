@@ -127,7 +127,7 @@
       "vertex",
       "xai"
     ],
-    "_backend_note": "vertex uses the service account against gemini-nano-banana-2.1, 1K 1:1. Set ART_BACKEND=xai only to opt back into Grok Imagine.",
+    "_backend_note": "vertex uses the service account against gemini-nano-banana-2.1: 1K 1:1 for illustrations, 2K for marketing desk scenes. Set ART_BACKEND=xai only to opt back into Grok Imagine.",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
       "vertex": "gemini-nano-banana-2.1",
@@ -142,6 +142,8 @@
     "_vertex_location_note": "Must be 'global', not a region. Verified by test: the newest Gemini image models are only served from the global endpoint. With location us-central1 the models API returns 404 NOT_FOUND for every image model, even though check_api.py lists them.",
     "_vertex_credentials_note": "credentials_path is the service account JSON. When it is null, GOOGLE_APPLICATION_CREDENTIALS is used instead. The safer, more durable place for the file is outside the workspace, for example ~/.config/oak-and-wonder/service-account.json, because Downloads gets cleaned out. Update this path if you move the file. project is inferred from the JSON when it is null.",
     "default_image_size": "1K",
+    "marketing_image_size": "2K",
+    "_image_size_note": "Illustrations (object clipart, page art) are 1K. Marketing art (desk scenes composited into the 1600 px cover and thumbnails) stays 2K. Set ART_MARKETING_SIZE=1K to downgrade scenes.",
     "default_aspect_ratio": "1:1",
     "_sizes": [
       "1K",

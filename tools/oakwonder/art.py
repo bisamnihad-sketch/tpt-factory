@@ -29,6 +29,10 @@ ATTEMPTS = 6         # every attempt goes through the pacer, so retries are chea
 # back-to-back calls and 8 concurrent calls all returned 200 — so its lane runs
 # unpaced and throughput is just generation latency (~7-14 s).
 MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "22"))
+# Marketing art (desk scenes composited into 1600 px covers/thumbnails) stays 2K;
+# every other illustration is 1K. ART_MARKETING_SIZE=1K downgrades scenes too.
+MARKETING_SIZE = os.environ.get("ART_MARKETING_SIZE", "2K")
+ILLUSTRATION_SIZE = os.environ.get("ART_ILLUSTRATION_SIZE", "1K")
 _XAI_MODELS = {"grok-imagine-image", "grok-imagine-image-2.0"}
 MODELS = [m for m in os.environ.get(
     "ART_MODELS",
@@ -164,6 +168,18 @@ def _seed_shared(name: str, raw_p: Path, clean_p: Path) -> None:
             dst.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(src, dst)
         except Exception: pass
 
+def image_size_for(out: Path, raw: Path, plan: dict | None = None) -> str:
+    """1K for illustrations (anything under art/raw), 2K for marketing art (desk scenes).
+
+    A plan can pin `image_size` for itself. Module-level so the split is testable without
+    spending a Vertex call.
+    """
+    pinned = (plan or {}).get("image_size")
+    if pinned:
+        return str(pinned).upper()
+    return ILLUSTRATION_SIZE if Path(out).parent == Path(raw) else MARKETING_SIZE
+
+
 def run(plan_path: Path, dry=False, only=None, workers=None):
     P = json.loads(plan_path.read_text(encoding="utf-8")); base = plan_path.parent
     raw, clean = base / "art/raw", base / "art/clean"; jobs = []
@@ -185,11 +201,12 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     obj_total = sum(1 for j in jobs if j[3].parent == raw)
     max_cache = obj_total if obj_total < 6 else max(1, int(round(obj_total * float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE))))))
     cache_used = [0]
-    # House rule (owner, Nov 2026): 1K at 1:1 for EVERY asset, scenes included. 1K is
-    # already ~600 dpi for a 140-160 px line-art box and half the latency of 2K; scenes
-    # composited into 1600 px marketing are accepted at 1K rather than paying for 2K.
+    # Owner rule (Nov 2026): illustrations are 1K, marketing art stays 2K. Desk scenes are
+    # composited into 1600 px cover/thumbnail art, so they keep 2K; object clipart lands in
+    # a 140-160 px line-art box where 1K is already ~600 dpi. A plan may still pin its own
+    # `image_size`, and `raw` is what distinguishes an object from a scene.
     def size_for(it, out):
-        return "1K"
+        return image_size_for(out, raw, P)
 
     def one(job):
         n, pr, ar, out, it = job

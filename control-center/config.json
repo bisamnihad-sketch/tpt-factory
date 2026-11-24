@@ -20,9 +20,9 @@
   "args": [
    "chat",
    "-m",
-   "grok-4.7",
+   "deepseek-v4.1-flash",
    "--provider",
-   "xai-oauth",
+   "opencode-go",
    "--oneshot",
    "--yolo",
    "--accept-hooks",

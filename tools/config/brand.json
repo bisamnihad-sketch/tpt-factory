@@ -120,14 +120,14 @@
     "always_ship_line_art": true
   },
   "image_generation": {
-    "backend": "xai",
+    "backend": "vertex",
     "_backend_values": [
       "auto",
       "gemini_api",
       "vertex",
       "xai"
     ],
-    "_backend_note": "xai uses the Hermes-managed xAI OAuth token (~/.hermes/auth.json, refreshed automatically) against Grok Imagine. auto prefers a service account when one is configured, because Vertex AI with a service account avoids the API key restriction problems that Gemini API keys run into.",
+    "_backend_note": "vertex uses the service account against gemini-nano-banana-2.1. Set ART_BACKEND=xai only to opt back into Grok Imagine.",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
       "vertex": "gemini-nano-banana-2.1",
@@ -136,7 +136,7 @@
     "_vertex_model_note": "Confirmed reachable on Vertex AI in this project on the day it was configured: publishers/google/models/gemini-nano-banana-2.1. gemini-3.1-flash-image and gemini-3-pro-image are also available if this one is ever retired. Run tools/py tools/scripts/check_api.py to re-list what the project can reach.",
     "vertex": {
       "credentials_path": "/root/.hermes/vertex-service-account.json",
-      "project": "project-01cd48cd-299a-4ab4-af5",
+      "project": "project-d5e2415d-2ba8-45d3-82d",
       "location": "global"
     },
     "_vertex_location_note": "Must be 'global', not a region. Verified by test: the newest Gemini image models are only served from the global endpoint. With location us-central1 the models API returns 404 NOT_FOUND for every image model, even though check_api.py lists them.",
@@ -223,10 +223,10 @@
       }
     },
     "default_activity_pages": 20,
-    "image_model": "grok-imagine-image-2.0",
+    "image_model": "gemini-nano-banana-2.1",
     "text_model": "grok-4.3",
-    "qa_model": "deepseek/deepseek-v4.1-flash",
-    "_text_model_note": "Grok is only the optional listing/content draft. Image and video generation use X Premium (Grok Imagine). Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
+    "qa_model": "deepseek-v4.1-flash",
+    "_text_model_note": "Illustrations use Vertex gemini-nano-banana-2.1. Grok is only the optional listing/content draft. Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
     "rules": [
       "every activity page has its own answer-key page (same page, answers filled in); coloring keys colored",
       "black and white, US Letter, Andika, © + page number on every page",

@@ -108,7 +108,7 @@ def scan_paths(paths: list[Path | str]) -> dict:
     return report
 
 
-DEFAULT_VISION_MODEL = "deepseek/deepseek-v4.1-flash"
+DEFAULT_VISION_MODEL = "deepseek-v4.1-flash"
 
 _REVIEW_PROMPT = """You are reviewing an illustration for a Teachers Pay Teachers product
 aimed at grades PreK to 2. Determine whether it depicts any recognizable character,

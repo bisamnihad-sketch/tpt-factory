@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import layouts as L
 
-MODELS = ("deepseek/deepseek-v4.1-flash",)
+MODELS = ("deepseek-v4.1-flash",)
 FONT_MAP = {  # category -> (title font candidates, body font)
     "condensed-sans": (["Anton", "Bebas Neue", "Oswald"], "Poppins"),
     "rounded": (["Fredoka", "Baloo2", "Nunito"], "Nunito"),

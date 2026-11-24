@@ -33,6 +33,7 @@ import json
 import os
 import random
 import time
+import uuid
 from pathlib import Path
 
 DEFAULT_GEMINI_MODEL = "gemini-nano-banana-2.1"
@@ -261,7 +262,7 @@ def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: 
     """One text answer from a Grok chat model, optionally with images attached.
 
     The vision and text calls used to share this token. Vision and QA now go
-    through CommandCode. This function is only the optional listing/content draft.
+    through OpenCode Go. This function is only the optional listing/content draft.
     """
     import urllib.error
     import urllib.request
@@ -296,44 +297,66 @@ def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: 
     ).strip()
 
 
-_CC_URL = "https://api.commandcode.ai/provider/v1/chat/completions"
-_CC_MODEL = "deepseek/deepseek-v4.1-flash"
+_CC_URL = os.environ.get("TPT_QA_URL", "").strip() or "https://opencode.ai/zen/go/v1/chat/completions"
+_CC_MODEL = "deepseek-v4.1-flash"
+_CC_REASONING = "low"
 _CC_ENV_FILES = ("/etc/tpt-cc-opencode.env", os.path.expanduser("~/.hermes/.env"))
+# OpenCode Go first (current lane), CommandCode second so an old key still works.
+_CC_KEY_NAMES = ("OPENCODE_GO_API_KEY", "COMMANDCODE_API_KEY")
+
+
+def _normalize_model(model: str) -> str:
+    """OpenCode Go names models without the vendor prefix: deepseek-v4.1-flash, not
+    deepseek/deepseek-v4.1-flash. Older call sites and brand.json still carry the
+    prefixed form, so strip it here instead of chasing every string."""
+    name = (model or "").strip()
+    if name.lower().startswith("deepseek/"):
+        return name.split("/", 1)[1]
+    return name
 
 
 def _cc_key() -> str:
-    """CommandCode key. Builds do not inherit the control-center env, so read the env file."""
-    key = os.environ.get("COMMANDCODE_API_KEY", "").strip()
-    if key:
-        return key
-    for path in _CC_ENV_FILES:
-        try:
-            for line in open(path, encoding="utf-8"):
-                if line.startswith("COMMANDCODE_API_KEY="):
-                    key = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    if key:
-                        return key
-        except OSError:
-            continue
-    raise GenerationError("COMMANDCODE_API_KEY is not set. Vision and QA cannot run.")
+    """Vision/QA API key. Builds do not inherit the control-center env, so read the env file.
+
+    Names are checked in priority order across ALL files before moving to the next name,
+    so an OPENCODE_GO_API_KEY appended at the end of a file still wins over a stale
+    COMMANDCODE_API_KEY near the top of it.
+    """
+    for name in _CC_KEY_NAMES:
+        key = os.environ.get(name, "").strip()
+        if key:
+            return key
+        for path in _CC_ENV_FILES:
+            try:
+                for line in open(path, encoding="utf-8"):
+                    if line.startswith(name + "="):
+                        key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        if key:
+                            return key
+            except OSError:
+                continue
+    raise GenerationError("OPENCODE_GO_API_KEY is not set. Vision and QA cannot run.")
 
 
 def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = _CC_MODEL,
             fallback_model: str = "grok-4.3") -> str:
-    """Vision and QA. CommandCode DeepSeek V4.1 Flash, with a working second lane.
+    """Vision and QA. OpenCode Go DeepSeek V4.1 Flash at low reasoning, with a second lane.
 
-    DeepSeek is a reasoning model: on long, structured prompts (grade reviews, 4-page
-    contact sheets, 45-index JSON) it can spend the entire token budget on
-    reasoning_tokens and return `finish_reason=length` with `content=""`. Because that
-    surfaces as an empty string rather than an HTTP error, callers used to treat it as
-    "the model said nothing" and every QA/grade step died after three retries.
+    The lane is OpenCode Go (https://opencode.ai/zen/go/v1) via OPENCODE_GO_API_KEY; it
+    needs an x-opencode-session header or it 400s with MissingSessionID. Reasoning is
+    pinned to "low": DeepSeek is a reasoning model, and on long, structured prompts
+    (grade reviews, 4-page contact sheets, 45-index JSON) a higher effort can spend the
+    entire token budget on reasoning_tokens and return `finish_reason=length` with
+    `content=""`. Because that surfaces as an empty string rather than an HTTP error,
+    callers used to treat it as "the model said nothing" and every QA/grade step died
+    after three retries.
 
     Two defences, in order:
       1. A budget large enough for reasoning plus a real answer (the old 2048 was the
          whole cause: 2048 reasoning tokens, 0 text tokens).
       2. When the answer is still empty/truncated, fall back to Grok through the same
-         prompt. The xAI lane answers these prompts first try, so a CommandCode
-         reasoning spike degrades to a slower answer instead of a failed build.
+         prompt. The xAI lane answers these prompts first try, so a reasoning
+         spike degrades to a slower answer instead of a failed build.
     """
     import urllib.error
     import urllib.request
@@ -349,10 +372,10 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
     last = ""
     for budget in (8192, 16384):
         body = json.dumps({
-            "model": model,
+            "model": _normalize_model(model),
             "messages": [{"role": "user", "content": content}],
             "max_tokens": budget,
-            "thinking": {"type": "disabled"},
+            "reasoning_effort": _CC_REASONING,
         }).encode()
         req = urllib.request.Request(
             _CC_URL, data=body,
@@ -360,6 +383,8 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
                 "Authorization": "Bearer " + _cc_key(),
                 "Content-Type": "application/json",
                 "User-Agent": "hermes-agent",
+                # OpenCode Go rejects session-less calls: 400 MissingSessionID.
+                "x-opencode-session": str(uuid.uuid4()),
             },
         )
         try:
@@ -367,10 +392,10 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
                 payload = json.loads(resp.read().decode())
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode()[:300]
-            last = f"CommandCode HTTP {exc.code}: {detail}"
+            last = f"QA lane HTTP {exc.code}: {detail}"
             break
         except Exception as exc:  # noqa: BLE001
-            last = f"CommandCode call failed: {exc}"
+            last = f"QA lane call failed: {exc}"
             break
         choice = (payload.get("choices") or [{}])[0]
         text = ((choice.get("message") or {}).get("content") or "").strip()
@@ -378,7 +403,7 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
         if text and not truncated:
             return text
         usage = payload.get("usage") or {}
-        last = ("CommandCode answer %s (finish_reason=%s, reasoning_tokens=%s, chars=%d)"
+        last = ("QA lane answer %s (finish_reason=%s, reasoning_tokens=%s, chars=%d)"
                 % ("was truncated" if truncated else "was empty",
                    choice.get("finish_reason"),
                    (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
@@ -394,7 +419,7 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
         last += "; fallback %s also returned empty" % fallback_model
     except Exception as exc:  # noqa: BLE001
         last += "; fallback %s failed: %s" % (fallback_model, exc)
-    raise GenerationError(last or "CommandCode returned an empty answer")
+    raise GenerationError(last or "QA lane returned an empty answer")
 
 
 def _xai_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:

@@ -42,7 +42,7 @@ from . import (
     thumbs as TH,
 )
 
-VISION_MODELS = ("deepseek/deepseek-v4.1-flash",)
+VISION_MODELS = ("deepseek-v4.1-flash",)
 AUTUMN_RX = re.compile(r"november|thanksgiving|\bfall\b|autumn|pumpkin|harvest|halloween|october", re.I)
 
 
@@ -112,7 +112,11 @@ def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
     pairs: list[int] = []
     km = _keymap(meta)
     for p, *_ in meta.get("TOC", []):
-        k = km[int(p)]
+        k = km.get(int(p))
+        if k is None:
+            if int(p) in awaiting:
+                pairs.append(int(p))
+            continue
         if int(p) in awaiting or k in awaiting:
             pairs += [int(p), k]
     for i in range(0, len(pairs), 4):
@@ -297,6 +301,7 @@ def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     grade_str = ", ".join(grades)
     npg = int(meta.get("NP") or 44)
     n_acts = int(meta.get("activities") or len(content.get("activities") or []))
+    n_keys = n_acts if meta.get("KEYMAP") is None else len(meta["KEYMAP"])
     acts = content.get("activities") or []
     act_bullets = "\n".join(f"- **{a.get('title')}** — {a.get('skill', 'skill practice')}" for a in acts)
     term = (content.get("term") or content.get("theme") or title).lower()
@@ -324,26 +329,46 @@ def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
         "student worksheets",
     ] + [" ".join(base_words[:2])]))[:20]
 
+    if n_keys == n_acts:
+        keys_blurb = f"{n_acts} student activity pages + {n_acts} matching full-page answer keys"
+        key_lines = (
+            f"- Page {4+n_acts}: Answer Keys Divider\n"
+            f"- Pages {5+n_acts}–{npg}: {n_acts} Full-Page Answer Keys (every activity page has its own red filled-in key)\n\n"
+        )
+        why_keys = "- Real page-by-page answer keys for quick grading or independent checking\n"
+    elif n_keys:
+        ks = "key" if n_keys == 1 else "keys"
+        keys_blurb = f"{n_acts} student activity pages + {n_keys} answer {ks} (tracing pages have none)"
+        key_lines = (
+            f"- Page {4+n_acts}: Answer Keys Divider\n"
+            f"- Pages {5+n_acts}–{npg}: {n_keys} Full-Page Answer {ks.title()} (tracing pages have no key)\n\n"
+        )
+        why_keys = "- Answer keys for every activity except tracing\n"
+    else:
+        keys_blurb = f"{n_acts} student activity pages, no answer keys"
+        key_lines = "\n"
+        why_keys = ""
+        tags = [t for t in tags if t != "answer keys included"]
+
     md = (
         f"# {title}\n\n"
         f"**Title**\n{title}\n\n"
         f"**Price**\n$5.99\n\n"
         f"**Grade Levels**\n{grade_str}\n\n"
         f"**Description**\n"
-        f"Make classroom prep effortless with this **{npg}-page No Prep Packet** ({n_acts} student activity pages + {n_acts} matching full-page answer keys)!\n\n"
+        f"Make classroom prep effortless with this **{npg}-page No Prep Packet** ({keys_blurb})!\n\n"
         f"Every activity page is black-and-white, copier-friendly, and requires **only a pencil and crayons** — no cutting, no gluing, and zero prep.\n\n"
         f"**What's Inside ({npg} Total Pages):**\n"
         f"- Page 1: Cover Page\n"
         f"- Page 2: What's Included Table of Contents\n"
         f"- Page 3: Thank You & Terms of Use\n"
         f"- Pages 4–{3+n_acts}: {n_acts} No-Prep Student Activity Pages\n"
-        f"- Page {4+n_acts}: Answer Keys Divider\n"
-        f"- Pages {5+n_acts}–{npg}: {n_acts} Full-Page Answer Keys (every activity page has its own red filled-in key)\n\n"
+        f"{key_lines}"
         f"**Activities Included:**\n{act_bullets}\n\n"
         f"**Why Teachers Love It:**\n"
         f"- 100% No Prep — just print and go\n"
         f"- Black & white ink-saving pages\n"
-        f"- Real page-by-page answer keys for quick grading or independent checking\n"
+        f"{why_keys}"
         f"- Great for morning work, centers, early finishers, sub tubs, and homework\n\n"
         f"**Terms of Use:**\n"
         f"Single classroom / family license. © {CM.STUDIO}.\n\n"

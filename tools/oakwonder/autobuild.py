@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -54,9 +55,22 @@ def _step(oid: str | None, label: str, item: str = "") -> None:
         d["current_step"] = label
         if item:
             d["current_item"] = item
+        _close_stage(d)
+        d["stage_started_at"] = time.time()
         PRG.save(oid, d)
     except Exception:
         pass
+
+
+def _close_stage(d: dict) -> None:
+    """Record how long the stage that was running took, so a slow build can be
+    diagnosed from progress.json instead of reconstructed from file mtimes."""
+    started = d.pop("stage_started_at", None)
+    if not started:
+        return
+    entry = {"stage": d.get("current_step", ""), "elapsed_s": round(time.time() - started, 1)}
+    d.setdefault("timings", []).append(entry)
+    d["timings"] = d["timings"][-40:]
 
 
 def _mark_pages(oid: str | None, prefix: str, status: str = "done") -> None:
@@ -378,7 +392,8 @@ def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     return md_path
 
 
-def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None = None) -> int:
+def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None = None,
+                  repair: bool = False) -> int:
     b = Path(build_dir).resolve()
     cpath = b / "content.json"
     if not cpath.is_file():
@@ -399,6 +414,39 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if g is None or g.get("stale"):
         g = GR.review(b)
     off = GR.offenders(g)
+    if (off or not g.get("label_ok")) and repair:
+        # The reviewer's objections are content problems, not renderer problems. Hand them
+        # to the same page-level repair the drafter uses instead of ending the build and
+        # waiting for an agent to rewrite the page by hand.
+        from . import draft as DR
+        from lib.generate import _cc_ask, _CC_MODEL
+
+        errs = [f"p{o.get('i')} '{o.get('title')}': {o.get('why')}" for o in off]
+        if not g.get("label_ok"):
+            errs.append("the packet's grade label does not match its activities")
+        print("grade review: repairing", len(errs), "item(s)")
+        content_now = json.loads(cpath.read_text(encoding="utf-8"))
+        fixed = DR._repair(content_now, errs, _cc_ask, _CC_MODEL)
+        if fixed:
+            cpath.write_text(json.dumps(fixed, indent=1, ensure_ascii=False), encoding="utf-8")
+            cc = CC.check_content(cpath)
+            if not cc["ok"]:
+                # The reviewer's fix can break a structural rule (page fill, page mix).
+                # One more pass with those errors beats ending the build here.
+                fixed = DR._repair(json.loads(cpath.read_text(encoding="utf-8")),
+                                   [str(e) for e in cc["errors"]], _cc_ask, _CC_MODEL)
+                if fixed:
+                    cpath.write_text(json.dumps(fixed, indent=1, ensure_ascii=False), encoding="utf-8")
+                    cc = CC.check_content(cpath)
+            if not cc["ok"]:
+                print("CONTENT_CHECK FAILED after grade repair:", json.dumps(cc["errors"], indent=2))
+                return 2
+            try:
+                (b / "qa/grade.json").unlink()
+            except OSError:
+                pass
+            g = GR.review(b)
+            off = GR.offenders(g)
     if off or not g.get("label_ok"):
         print("GRADE REVIEW NEEDS ADJUSTMENT:", json.dumps({"label_ok": g.get("label_ok"), "offenders": off}, indent=2))
         return 2
@@ -584,8 +632,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("build", help="build/<slug>")
     ap.add_argument("--order", default=None)
     ap.add_argument("--pack", default=None)
+    ap.add_argument("--repair", action="store_true",
+                    help="let the grade reviewer's objections be repaired in place by the drafter "
+                         "instead of stopping the build for a human/agent")
     a = ap.parse_args(argv)
-    return run_autobuild(Path(a.build), order_id=a.order, pack=a.pack)
+    return run_autobuild(Path(a.build), order_id=a.order, pack=a.pack, repair=a.repair)
 
 
 if __name__ == "__main__":

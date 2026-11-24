@@ -103,9 +103,9 @@ def _vertex_available(settings: dict) -> bool:
 
 
 def resolve_backend(brand: dict, requested: str | None = None) -> str:
-    """Return 'xai', 'vertex', or 'gemini_api'."""
+    """Return 'xai', 'vertex', 'vertex_express', or 'gemini_api'."""
     chosen = requested or _generation_config(brand).get("backend") or "auto"
-    if chosen in {"xai", "vertex", "gemini_api"}:
+    if chosen in {"xai", "vertex", "vertex_express", "gemini_api"}:
         return chosen
     if _vertex_available(_vertex_settings(brand)):
         return "vertex"
@@ -315,6 +315,25 @@ def _normalize_model(model: str) -> str:
     return name
 
 
+def google_cloud_api_key() -> str:
+    """Vertex Express API key (the Studio 'get code' lane). Environment first, then the
+    env files the QA key loader already reads, so a build process does not need it exported."""
+    env_name = "GOOGLE_CLOUD_API_KEY"
+    key = os.environ.get(env_name, "").strip()
+    if key:
+        return key
+    for path in _CC_ENV_FILES + ("/opt/tpt/TPT/.env",):
+        try:
+            for line in open(path, encoding="utf-8"):
+                if line.startswith(env_name + "="):
+                    value = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if value:
+                        return value
+        except OSError:
+            continue
+    return ""
+
+
 def _cc_key() -> str:
     """Vision/QA API key. Builds do not inherit the control-center env, so read the env file.
 
@@ -464,6 +483,37 @@ def _build_client(brand: dict, api_key_value: str | None, backend: str):
             "The google-genai package is not installed. Run: bash tools/setup.sh"
         ) from exc
 
+    if backend == "vertex_express":
+        # Vertex Express Mode: a plain API key, no service account, no project
+        # credentials. This is the exact lane Google Cloud Studio's "get code"
+        # snippet emits (api_key + the vertex-agent-studio client header), so a key
+        # that works in Studio works here. location must be global for nano-banana.
+        from google.genai import types as _types
+        key = google_cloud_api_key()
+        if not key:
+            raise GenerationError(
+                "GOOGLE_CLOUD_API_KEY is not set. Vertex Express needs an API key from a "
+                "project with the Vertex AI API enabled and billing attached; put it in "
+                "/root/.hermes/.env as GOOGLE_CLOUD_API_KEY=..."
+            )
+        settings = _vertex_settings(brand)
+        location = os.environ.get("GOOGLE_CLOUD_LOCATION", "global")
+        timeout_ms = int(os.environ.get("TPT_IMAGE_TIMEOUT_MS", "120000"))
+        kwargs = dict(
+            vertexai=True,
+            api_key=key,
+            location=location,
+            http_options=_types.HttpOptions(
+                timeout=timeout_ms,
+                headers={"x-goog-api-client": "vertex-agent-studio-getcode/1"},
+            ),
+        )
+        project = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+        if project:
+            kwargs["project"] = project
+        client = genai.Client(**kwargs)
+        return client, settings["model"], "vertex_express"
+
     if backend == "vertex":
         settings = _vertex_settings(brand)
         path, project, _info = read_service_account(settings)
@@ -598,7 +648,7 @@ def _generate_bytes(
         return _xai_generate(prompt, model, aspect_ratio, image_size), "xai.images.generations"
 
     problems: list[str] = []
-    order = ("models",) if backend == "vertex" else ("interactions", "models")
+    order = ("models",) if backend in ("vertex", "vertex_express") else ("interactions", "models")
 
     for attempt in order:
         try:

@@ -589,7 +589,12 @@ def drive_sync_account(u, actor_id, ip):
 
 
 def product_drive_files(ctx, slug):
-    """The sellable files for one product, plus a generated listing.txt."""
+    """The files that go to Google Drive, plus a generated listing.txt.
+
+    Owner rule (Nov 2026): the packet PDF, thumb-1..4 and the listing only. The cover and
+    its PDF-page variant stay in the build folder — they are for TpT/listing previews, not
+    for the Drive delivery folder. `PR.bundle()` (the seller download zip) is separate.
+    """
     import tempfile
     d = PR.folder(ctx, slug)
     if not d:
@@ -599,15 +604,12 @@ def product_drive_files(ctx, slug):
     main = next((f for f in pdfs if f.endswith("-packet.pdf")), pdfs[0] if pdfs else None)
     if main:
         out.append((os.path.join(d, main), main))
-    for kind in ("cover", "cover-page", "thumb-1", "thumb-2", "thumb-3", "thumb-4"):
+    for kind in ("thumb-1", "thumb-2", "thumb-3", "thumb-4"):
         for ext in ("png", "jpg", "jpeg"):
             f = os.path.join(d, "%s.%s" % (kind, ext))
             if os.path.isfile(f):
                 out.append((f, "%s.%s" % (kind, ext)))
                 break
-    for extra in ("preview.png", "preview.jpg"):
-        if os.path.isfile(os.path.join(d, extra)):
-            out.append((os.path.join(d, extra), extra))
     code, info = PR.listing(ctx, slug)
     if code == 200:
         tf = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8")

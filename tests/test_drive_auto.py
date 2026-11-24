@@ -92,8 +92,12 @@ class DriveAuto(unittest.TestCase):
         server.drive_auto_deliver(self.user, "oid1", {"output_folder": "products/" + self.slug})
         st = json.load(open(os.path.join(self.dir, "drive.json")))
         self.assertEqual(st["status"], "done")
-        self.assertIn("cover-page.png", st["files"])
-        self.assertGreaterEqual(self.fake.uploads, 7)
+        # Owner rule: cover.png and cover-page.png never go to Drive (PDF + thumb-1..4 + listing).
+        self.assertNotIn("cover.png", st["files"])
+        self.assertNotIn("cover-page.png", st["files"])
+        self.assertIn("thumb-4.png", st["files"])
+        self.assertIn("listing.txt", st["files"])
+        self.assertEqual(self.fake.uploads, 6)          # packet pdf + 4 thumbs + listing
         self.assertEqual(self.fake.shares, 1)
         up = self.fake.uploads
         server.drive_auto_deliver(self.user, "oid1", {"output_folder": "products/" + self.slug})

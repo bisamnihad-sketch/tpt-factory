@@ -479,11 +479,18 @@ def _build_client(brand: dict, api_key_value: str | None, backend: str):
             path, scopes=VERTEX_SCOPES
         )
         location = settings.get("location") or "global"
+        # A vertex call with no deadline can hang for many minutes, and art.py retries
+        # each asset: one stuck socket once cost 23 minutes of a single build. Give
+        # every request a hard ceiling so a hung call fails fast and retries cheaply.
+        from google.genai import types as _types
+
+        timeout_ms = int(os.environ.get("TPT_IMAGE_TIMEOUT_MS", "120000"))
         client = genai.Client(
             vertexai=True,
             credentials=credentials,
             project=project,
             location=location,
+            http_options=_types.HttpOptions(timeout=timeout_ms),
         )
         return client, settings["model"], "vertex"
 

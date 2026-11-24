@@ -190,12 +190,22 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
         tpl_, hand_ = scene_template(sc); sc = dict(sc, template=tpl_, hand=hand_)
         jobs.append((sc["name"], prompt(tpl_, mat={"mint": "mint green", "blue": "pale blue", "lavender": "soft lavender"}.get(sc.get("mat", "mint"), sc.get("mat")), props=sc.get("props", ""), hand_side=sc.get("hand_side", "bottom-right"), pose=sc.get("pose", "holding a yellow pencil in a natural tripod grip, pencil tip touching the paper as if writing")), "4:3" if sc.get("landscape") else "3:4", base / "scenes" / f"{sc['name']}.png", sc))
     if only: jobs = [j for j in jobs if j[0] in only]
+    # One name = one file. A plan can list the same asset twice (two subject
+    # wordings), and two threads then race to write raw/<name>.png: both miss the
+    # cache, both pay for a generation, and the slower one wins. Keep the first.
+    seen_jobs, unique_jobs = set(), []
+    for j in jobs:
+        if str(j[3]) in seen_jobs:
+            print(f"duplicate asset ignored: {j[0]} -> {j[3]}", flush=True)
+            continue
+        seen_jobs.add(str(j[3])); unique_jobs.append(j)
+    jobs = unique_jobs
     if dry:
         for n, pr, ar, out, it in jobs:
             tag = f" [template {it['template']}, hand={it['hand']}]" if "template" in it else ""
             print(f"--- {n} ({ar}) -> {out}{tag}\n{pr}\n")
         return
-    from lib.generate import generate_image, GenerationLog
+    from lib.generate import generate_image, GenerationLog, is_retryable
     log = GenerationLog(P["slug"], root=base)
     lock = threading.Lock()
     obj_total = sum(1 for j in jobs if j[3].parent == raw)
@@ -229,7 +239,15 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
         size = size_for(it, out)
         err = ""
         lane = _lane()                   # which model lane this job rides
+        started = time.time()
+        budget = float(os.environ.get("ART_ASSET_BUDGET", "300"))
         for attempt in range(ATTEMPTS):
+            # One asset never gets to hold the whole build hostage: a stuck call plus
+            # six paced retries once turned a 40 s image into 23 minutes of waiting.
+            spent = time.time() - started
+            if attempt and spent > budget:
+                err += f" (gave up after {spent:.0f}s, {attempt} attempt(s))"
+                break
             _pace(lane, MIN_INTERVAL)    # rate limit per model, not per thread
             try:
                 # max_retries=0: the pacer owns retiming. generate_image's own
@@ -242,6 +260,11 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
+                # A bad prompt or a missing model never becomes right by waiting;
+                # only capacity errors and deadlines deserve another attempt.
+                if not is_retryable(e):
+                    err += " (not retryable, stopped)"
+                    break
         if err: return ("fail", n, err)
         with lock:
             log.record(n, pr, model=lane, image_size=size, aspect_ratio=ar)

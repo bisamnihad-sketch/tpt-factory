@@ -103,9 +103,9 @@ def _vertex_available(settings: dict) -> bool:
 
 
 def resolve_backend(brand: dict, requested: str | None = None) -> str:
-    """Return 'xai', 'vertex', 'vertex_express', or 'gemini_api'."""
+    """Return 'xai', 'vertex', 'vertex_express', 'flow', or 'gemini_api'."""
     chosen = requested or _generation_config(brand).get("backend") or "auto"
-    if chosen in {"xai", "vertex", "vertex_express", "gemini_api"}:
+    if chosen in {"xai", "vertex", "vertex_express", "flow", "gemini_api"}:
         return chosen
     if _vertex_available(_vertex_settings(brand)):
         return "vertex"
@@ -704,6 +704,8 @@ def generate_image(
 
     brand = brand or load_brand()
     resolved = resolve_backend(brand, backend)
+    if resolved == "flow":
+        return _flow_generate(prompt, out_path, aspect_ratio, model, quiet)
     if resolved == "xai":
         client, model_id, backend_used = None, _xai_model(brand), "xai"
     else:
@@ -730,6 +732,18 @@ def generate_image(
             return target
 
         if not retryable or attempt >= max_retries:
+            # A lane that cannot serve this account at all (billing 403, dead credential)
+            # will keep failing identically. If Flow is signed in here, use it instead of
+            # failing the build: same model, owner's own Flow entitlement, no Vertex billing.
+            if _lane_blocked(last_error) and _flow_fallback_allowed():
+                if not quiet:
+                    print("vertex lane blocked for this account; falling back to Flow", flush=True)
+                try:
+                    return _flow_generate(prompt, out_path, aspect_ratio, model, quiet)
+                except Exception as flow_exc:  # noqa: BLE001
+                    raise GenerationError(
+                        f"{last_error}\nFlow fallback also failed: {flow_exc}"
+                    ) from flow_exc
             raise last_error
 
         wait = retry_delay(attempt)
@@ -742,6 +756,43 @@ def generate_image(
         time.sleep(wait)
 
     raise last_error or GenerationError("Generation failed with no recorded reason.")
+
+
+def _lane_blocked(exc: Exception | None) -> bool:
+    """True when retrying the same lane can never succeed for this account."""
+    text = str(exc or "")
+    markers = ("requires an eligible paid billing account", "PERMISSION_DENIED",
+               "has not been used in project", "Out of credits", "payment")
+    return any(m.lower() in text.lower() for m in markers)
+
+
+def _flow_fallback_allowed() -> bool:
+    if os.environ.get("ART_FLOW_FALLBACK", "1").strip() in ("0", "false", "no"):
+        return False
+    try:
+        from . import flow_image
+
+        return flow_image.available()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _flow_generate(prompt: str, out_path: Path | str, aspect_ratio: str = "1:1",
+                   model: str | None = None, quiet: bool = False) -> Path:
+    from . import flow_image
+
+    target = Path(out_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = flow_image.generate(prompt, target, aspect_ratio=aspect_ratio, model=model)
+    except flow_image.FlowUnavailable as exc:
+        raise GenerationError(f"Flow lane unavailable: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(f"Flow lane failed: {exc}") from exc
+    target.write_bytes(data)
+    if not quiet:
+        print(f"flow: wrote {target.name} ({len(data) // 1024} KB)", flush=True)
+    return target
 
 
 def _explain_api_error(exc: Exception, backend: str = "") -> str:

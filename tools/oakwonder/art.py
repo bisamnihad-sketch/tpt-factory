@@ -32,8 +32,8 @@ MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "22"))
 _XAI_MODELS = {"grok-imagine-image", "grok-imagine-image-2.0"}
 MODELS = [m for m in os.environ.get(
     "ART_MODELS",
-    "grok-imagine-image-2.0" if os.environ.get("ART_BACKEND", "xai") == "xai"
-    else "gemini-nano-banana-2.1,gemini-3.1-flash-image",
+    "grok-imagine-image-2.0" if os.environ.get("ART_BACKEND", "vertex") == "xai"
+    else "gemini-nano-banana-2.1",
 ).split(",") if m]
 
 _PACE_LOCK = threading.Lock()
@@ -185,10 +185,11 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     obj_total = sum(1 for j in jobs if j[3].parent == raw)
     max_cache = obj_total if obj_total < 6 else max(1, int(round(obj_total * float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE))))))
     cache_used = [0]
-    # line art lands in a 140-160 px box, so 1K is already ~600 dpi; only the desk scenes
-    # (composited into 1600 px marketing) need 2K. Halving the pixels halves the latency.
+    # House rule (owner, Nov 2026): 1K at 1:1 for EVERY asset, scenes included. 1K is
+    # already ~600 dpi for a 140-160 px line-art box and half the latency of 2K; scenes
+    # composited into 1600 px marketing are accepted at 1K rather than paying for 2K.
     def size_for(it, out):
-        return P.get("image_size") or ("2K" if out.parent != raw else "1K")
+        return "1K"
 
     def one(job):
         n, pr, ar, out, it = job
@@ -218,7 +219,7 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 # exponential backoff (base 20 s, doubling) is what made a 429
                 # cost minutes and collide with the next dispatch.
                 generate_image(pr, out, aspect_ratio=ar, image_size=size,
-                               model=lane, backend=os.environ.get("ART_BACKEND", "xai"),
+                               model=lane, backend=os.environ.get("ART_BACKEND", "vertex"),
                                max_retries=0)
                 err = ""
                 break
@@ -231,7 +232,7 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
             out.with_suffix(".meta.json").write_text(json.dumps({"template": it["template"], "hand": it["hand"]}), encoding="utf-8")
         if out.parent == raw:
             from PIL import Image
-            k = Image.open(out).width / 2048                      # 2K art: scenes +2 px, objects +4 px (as tuned); scale for 1K
+            k = Image.open(out).width / 2048                      # scale the thicken px from the 2K tuning to whatever 1K gives
             lineart.clean(out, clean / f"{n}.png", thicken=max(1, round((2 if it.get("kind") == "scene" else 4) * k)))
             _seed_shared(n, out, clean / f"{n}.png")              # future builds reuse it without Vertex
         return ("ok", n, "")

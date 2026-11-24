@@ -621,7 +621,7 @@ def generate_image(
     prompt: str,
     out_path: Path | str,
     aspect_ratio: str = "1:1",
-    image_size: str = "2K",
+    image_size: str = "1K",
     model: str | None = None,
     api_key: str | None = None,
     backend: str | None = None,
@@ -632,7 +632,8 @@ def generate_image(
     """Generate one image and write it to disk.
 
     image_size must be '1K', '2K', or '4K' with an uppercase K. Lowercase is rejected.
-    Prefer 2K or 4K for anything placed large on a page, because a 1K image stretched
+    Note 1K is the house default: 1024 px is ample for a 140-160 px line-art box, and it    
+    keeps latency and cost at half of 2K. A 1K image stretched
     across A4 falls below the 300 DPI floor.
 
     Rate limit responses are retried with exponential backoff. Generating a set of eleven
@@ -751,7 +752,7 @@ class GenerationLog:
         asset: str,
         prompt: str,
         model: str = DEFAULT_GEMINI_MODEL,
-        image_size: str = "2K",
+        image_size: str = "1K",
         aspect_ratio: str = "1:1",
         extra: dict | None = None,
     ) -> dict:
@@ -790,7 +791,7 @@ class GenerationLog:
             if str(entry.get("model", "")).startswith("grok-imagine"):
                 total += 0.04
             else:
-                total += table.get(entry.get("image_size", "2K"), 0.0)
+                total += table.get(entry.get("image_size", "1K"), 0.0)
         return round(total, 4)
 
 
@@ -800,7 +801,7 @@ def generate_pair(
     stem: str,
     style_prefix: str = "",
     aspect_ratio: str = "1:1",
-    image_size: str = "2K",
+    image_size: str = "1K",
     log: GenerationLog | None = None,
     api_key: str | None = None,
     backend: str | None = None,

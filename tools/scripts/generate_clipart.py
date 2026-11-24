@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     generation = brand.get("image_generation", {})
-    image_size = args.size or generation.get("default_image_size", "2K")
+    image_size = args.size or generation.get("default_image_size", "1K")
     prices = generation.get("_cost_usd_per_image", {})
     unit_cost = float(prices.get(image_size, 0.0))
 

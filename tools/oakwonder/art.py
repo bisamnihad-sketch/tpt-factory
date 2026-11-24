@@ -28,7 +28,9 @@ ATTEMPTS = 6         # every attempt goes through the pacer, so retries are chea
 # ~22 s apart. xAI Grok Imagine has no such window — measured 2026-11-11: 10
 # back-to-back calls and 8 concurrent calls all returned 200 — so its lane runs
 # unpaced and throughput is just generation latency (~7-14 s).
-MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "22"))
+# Owner rule (Nov 2026): leave 30 s between art generations. Every lane is paced, so
+# a second request to the same model inside the window is impossible by construction.
+MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "30"))
 # Marketing art (desk scenes composited into 1600 px covers/thumbnails) stays 2K;
 # every other illustration is 1K. ART_MARKETING_SIZE=1K downgrades scenes too.
 MARKETING_SIZE = os.environ.get("ART_MARKETING_SIZE", "2K")

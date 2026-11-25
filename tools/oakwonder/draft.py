@@ -14,8 +14,8 @@ errors. Then `tools/ow autobuild` runs the pipeline as before.
     tools/ow draft <order_id> [--force] [--dry-run]
 
 The model returns {"content": {...}, "art": [{"name", "subject"}]}. art_plan.json is
-assembled here, not by the model, so the desk-scene contract (coral hand templates, 4:3
-landscape, one scene per spread) cannot drift.
+assembled here, not by the model. Marketing uses the approved scene bank, so the draft
+never schedules unused desk-photo generations.
 """
 from __future__ import annotations
 
@@ -31,15 +31,6 @@ from . import content_check as CC
 
 ORDER_DIR = CM.ROOT / "orders"
 BUILD_DIR = CM.ROOT / "build"
-
-# Two desk scenes per packet: one hero (single sheet), one spread (two sheets). Both must
-# use the brand's hand-on coral templates - the art stage maps the rest automatically.
-SCENES = [
-    {"name": "desk1", "template": "desk_scene_coral_hand_single", "landscape": True,
-     "props": "a few crayons and one sharpened pencil", "hand_side": "bottom-right"},
-    {"name": "desk2", "template": "desk_scene_coral_hand_two", "landscape": True,
-     "props": "crayons, a glue stick and a pencil", "hand_side": "right"},
-]
 
 ART_PLAN_SCHEMA = """art_plan.json is written by the tool. You only supply subjects:
   "art": [{"name": "<short slug>", "subject": "<one sentence describing the object>"}]
@@ -131,8 +122,9 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
 
     grades = order.get("grades") or ["K"]
     n = int(order.get("activity_pages") or 10)
-    types = ", ".join(sorted(PK.TYPES))
-    gkey = (grades[0] or "").strip().lower()
+    from . import blueprints as BPL
+    gkey = GR._grade_key({"grades": grades})
+    types = ", ".join(sorted(BPL.allowed_types(gkey)))
     band = ""
     if gkey in ("prek", "pre-k", "preschool"):
         bad = ", ".join(sorted(GR.PREK_NOT_ON_GRADE))
@@ -141,6 +133,7 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
     elif gkey in ("k", "kindergarten"):
         band = (f"- This is Kindergarten: numbers stay within 1-{GR.K_MAX}, and every write task "
                 "needs a model or a word bank.")
+    band += "\n- Match the same grade expectations the cold reviewer uses:\n" + GR.ANCHORS[gkey]
     band += (f"\n- dot_to_dot pictures are limited to these outlines: {', '.join(sorted(AE._OUTLINES))}.")
     band += "\n" + _structure_rules(n, gkey)
     shape = ""
@@ -158,7 +151,7 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
                 "params_by_type": params,
             }, indent=1, ensure_ascii=False)[:4500]
         )
-    return f"""You are writing the content for one PreK/K printable packet. Return ONE JSON object and nothing else.
+    return f"""You are writing the content for one {grades[0]} printable packet. Return ONE JSON object and nothing else.
 
 TASK
 Produce {{"content": {{...}}, "art": [{{"name": "...", "subject": "..."}}]}}
@@ -169,8 +162,9 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 - activity_pages = {n}. One activity object per page, in the blueprint's order.
 - "type" MUST be one of these exact renderer names - anything else is rejected:
   {types}
-- A packet is ONE subject area. Do not mix math pages with ELA/literacy pages: pick the
-  subject the term implies and make every page that subject.
+- For a subject-specific math or ELA/literacy term, every activity stays in that subject.
+  For general/seasonal terms, preserve the approved blueprint's subject mix; a mixed
+  math/literacy blueprint is valid. Never replace approved pages just to change the mix.
 {band}
 - Every activity has: type, title, instr, skill, kind, standard, why_this_level, params.
   * standard: a real early-childhood standard code in the blueprint's subject.
@@ -224,15 +218,15 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
             continue
         seen.add(n)
         items.append({"name": n, "subject": str(a.get("subject") or n).strip(), "kind": "object"})
-    plan = {"slug": slug, "image_size": None,
-            "items": items,
-            "scenes": [dict(s, mat="mint", pose="holding a yellow pencil in a natural tripod grip, pencil tip touching the paper as if writing") for s in SCENES]}
+    # thumbs derives marketing from the approved scene bank, so generating desk1/desk2
+    # here spends credits on photos the full-packet runner never uses.
+    plan = {"slug": slug, "image_size": None, "items": items, "scenes": []}
     return content, plan
 
 
 def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None:
     """Ask for corrected versions of only the pages the validator named."""
-    nums = sorted({int(m) for e in errors for m in re.findall(r"\bp(\d+)\b", e)})
+    nums = sorted({int(m) for e in errors for m in re.findall(r"(?:\bp|activity #)(\d+)\b", e)})
     acts = content.get("activities") or []
     nums = [n for n in nums if 1 <= n <= len(acts)]
     if not nums:
@@ -245,6 +239,8 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
     prompt = (
         "A generated packet failed validation. Return ONLY the corrected pages as JSON:\n"
         '{"activities": {"<page number>": {<full activity object>}}}\n\n'
+        "Grade: " + str(content.get("grade") or content.get("grades") or "K") + "\n" +
+        "Use existing art names; do not invent assets or change unlisted activities.\n" +
         "Rules that failed:\n" + "\n".join(f"- {e}" for e in errors[:10]) +
         ("\n\nRules the whole packet must still satisfy:\n" + rules if rules else "") +
         "\n\nCurrent JSON for those pages:\n" + json.dumps(current, indent=1, ensure_ascii=False)[:6000] +
@@ -262,7 +258,7 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
             i = int(str(k).lstrip("p")) - 1
         except ValueError:
             continue
-        if 0 <= i < len(fixed.get("activities") or []) and isinstance(v, dict) and v.get("type"):
+        if i + 1 in nums and isinstance(v, dict) and v.get("type"):
             fixed["activities"][i] = v
             changed = True
     return fixed if changed else None

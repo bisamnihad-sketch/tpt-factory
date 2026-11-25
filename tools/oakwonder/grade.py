@@ -31,7 +31,12 @@ ANCHORS = {
     "1": "First grade: numbers to 20 with teen numbers and simple addition or subtraction within 10, "
          "digraphs and blends, CVCe words, two short sentences, directions that ask the child to read and write.",
     "2": "Second grade: numbers to 100 with place value, regrouping-free addition and subtraction, vowel teams "
-         "and two-syllable words, short paragraphs, directions that ask for a written response.",
+         "and two-syllable words, short paragraphs, directions that ask for a written response. "
+         "For 2.MD.C.7, clock_time must include time to the nearest five minutes, not just hours/half hours. "
+         "Do not claim 2.NBT.A.4 for compare_quantities: it compares small picture groups, not three-digit "
+         "numbers. Choose a different supported standard/mechanic rather than inflating picture counts. "
+         "For vocabulary standards, use words in meaningful sentences; a word_search alone does not "
+         "demonstrate vocabulary use. Digraph work must include grade-appropriate two-syllable words.",
 }
 
 PROMPT = """You are a US primary teacher reviewing one printable packet before it is listed.
@@ -241,6 +246,17 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
                                f"{', long words ' + str(long_) if long_ else ''}, grid {size}; K allows up to "
                                f"{K_WORD_SEARCH['words']} words of {K_WORD_SEARCH['letters']} letters or fewer "
                                f"in a grid of at most {K_WORD_SEARCH['size']}.")
+        elif key == "2":
+            standard = str(a.get("standard") or "").upper()
+            if t == "clock_time" and standard.endswith(("2.MD.C.7", "2.MD.7")):
+                minutes = [it.get("minute", 0) for it in (p.get("items") or []) if isinstance(it, dict)]
+                if minutes and all(m in (0, 30) for m in minutes):
+                    out.append(f"Second grade activity p{i} '{title}' claims 2.MD.C.7 but only reads hours/half hours; "
+                               "include five-minute times such as :05, :20 or :45.")
+            if t == "compare_quantities" and standard.endswith(("2.NBT.A.4", "2.NBT.4")):
+                out.append(f"Second grade activity p{i} '{title}' claims three-digit comparison (2.NBT.A.4) "
+                           "but compare_quantities renders small picture groups; choose an honest supported "
+                           "skill/standard or a different mechanic, never hundreds of tiny pictures.")
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
 
@@ -273,7 +289,7 @@ def check_reps(content: dict, meta: dict | None = None) -> list[str]:
         if t == "trace_numbers" and key == "prek":
             n = min(n, 5); need = min(need, 4)     # PreK traces 1-5: four fills two full rows
         if n < need:
-            out.append(f"p{i + 3} '{title}' plans {n} item(s) but a filled {t} page needs at least "
+            out.append(f"activity p{i} '{title}' plans {n} item(s) but a filled {t} page needs at least "
                        f"{need}: the rest of the sheet would print blank.")
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
@@ -371,7 +387,9 @@ def review(build: Path, model: str | None = None, dry_run: bool = False) -> dict
         try: raw = _cc_ask(prompt, model=model or _CC_MODEL)
         except Exception as e: raw = None; print(f"  reviewer attempt {attempt+1} failed: {e}")
         if raw and raw.strip(): break
-        import time; time.sleep(10 * (attempt + 1))
+        if attempt < 2:
+            import time
+            time.sleep(10 * (attempt + 1))
     if not raw or not raw.strip():
         raise SystemExit("the reviewer returned nothing after three tries - run it again, or write qa/grade.json with --file")
     (build / "qa").mkdir(exist_ok=True)

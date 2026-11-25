@@ -93,28 +93,20 @@ class StudioBrandFallback(unittest.TestCase):
     """
 
     def test_studio_root_without_oak_brand_reads_saved_signature(self):
-        kit = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        saved = os.path.join(kit, "control-center", "data", "brand.json")
-        self.assertTrue(os.path.isfile(saved), saved)
-        with open(saved, encoding="utf-8") as f:
-            on_disk = json.load(f)
-        old_b, old_r = os.environ.get("OAK_BRAND"), os.environ.get("OAK_ROOT")
-        try:
+        from pathlib import Path
+        from unittest.mock import patch
+        kit = Path(_support.tmpdir("studio-brand"))
+        saved = kit / "control-center/data/brand.json"
+        on_disk = BP.write(saved, {"store_name": "Fixture Studio", "signature_owner": True,
+                                  "signature": {"template": "split-side"}})
+        # Exercise the real studio-root resolver without relying on an untracked live save.
+        with patch.object(BP, "__file__", str(kit / "tools/oakwonder/brand_profile.py")), \
+             patch.dict(os.environ, {"OAK_ROOT": str(kit)}):
             os.environ.pop("OAK_BRAND", None)
-            os.environ["OAK_ROOT"] = kit
+            self.assertEqual(BP.studio_brand_path(), str(saved))
             got = BP.load()
-        finally:
-            if old_b is None:
-                os.environ.pop("OAK_BRAND", None)
-            else:
-                os.environ["OAK_BRAND"] = old_b
-            if old_r is None:
-                os.environ.pop("OAK_ROOT", None)
-            else:
-                os.environ["OAK_ROOT"] = old_r
-        self.assertEqual((got.get("signature") or {}).get("template"),
-                         (on_disk.get("signature") or {}).get("template"))
-        self.assertIs(got.get("signature_owner"), on_disk.get("signature_owner") is True)
+        self.assertEqual(got["signature"]["template"], on_disk["signature"]["template"])
+        self.assertIs(got["signature_owner"], True)
 
     def test_seller_root_does_not_take_studio_signature(self):
         old_b, old_r = os.environ.get("OAK_BRAND"), os.environ.get("OAK_ROOT")

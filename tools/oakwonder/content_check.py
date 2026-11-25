@@ -43,20 +43,20 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         t = a.get("type") or ""
         title = a.get("title") or f"Activity {i}"
         if t not in PK.TYPES:
-            errors.append(f"p{i+3} '{title}': unknown type '{t}' (must be in packet.TYPES)")
+            errors.append(f"activity p{i} '{title}': unknown type '{t}' (must be in packet.TYPES)")
         if t == "maze" and not (allow_maze or is_rebuild or legacy):
-            errors.append(f"p{i+3} '{title}': type 'maze' is retired for new packets; use a curriculum-grounded built-in type")
+            errors.append(f"activity p{i} '{title}': type 'maze' is retired for new packets; use a curriculum-grounded built-in type")
         if t in AX.TYPES:
             # the Nov 2026 types check their own params (a beginning-sound row with no matching picture,
             # a graph with a tie for "most", coins over a dollar) - catch it here, not mid-render
             try:
                 AX.TYPES[t](None, a.get("params") or {})
             except (ValueError, KeyError, TypeError) as e:
-                errors.append(f"p{i+3} '{title}': {e}")
+                errors.append(f"activity p{i} '{title}': {e}")
         if t == "custom_svg":
             custom_count += 1
             if not allow_custom_svg and not is_rebuild and not legacy:
-                errors.append(f"p{i+3} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
+                errors.append(f"activity p{i} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
 
     if custom_count > 0:
         warnings.append(f"{custom_count}/{len(acts)} activities use custom_svg (prefer built-in packet.TYPES to avoid layout/key drift)")

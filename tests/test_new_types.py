@@ -45,7 +45,7 @@ BAD = {
     "find_and_color": ({"target_art": "leaf", "others": ["acorn"], "count": 20}, "count must be"),
     "picture_graph": ({"categories": [{"art": "a", "count": 4}, {"art": "b", "count": 4}, {"art": "c", "count": 2}]}, "no tie"),
     "beginning_sound": ({"rows": [{"letter": "z", "items": [{"art": "sun", "word": "sun"}] * 3}]}, "must start with"),
-    "clock_time": ({"items": [{"hour": 3, "minute": 15}]}, "minute 0 or 30"),
+    "clock_time": ({"items": [{"hour": 3, "minute": 17}]}, "multiple of 5"),
     "tens_ones": ({"items": [{"number": 7}]}, "11..99"),
     "digraph_sort": ({"digraphs": ["sh", "ch"], "words": ["ship", "cat", "chin", "shop"]}, "exactly one of"),
     "count_money": ({"items": [{"coins": ["q"] * 5}]}, "100"),
@@ -77,6 +77,23 @@ class Render(unittest.TestCase):
                 with self.assertRaises(ValueError) as cm:
                     PK.TYPES[t](art, params)(True)
                 self.assertIn(msg, str(cm.exception))
+
+    def test_picture_graph_key_circles_the_unique_most_category(self):
+        art = _art()
+        cats = [{"art": "acorn", "count": 2}, {"art": "leaf", "count": 7}, {"art": "pie", "count": 3}]
+        base, overlay = AX.act_picture_graph(art, {"categories": cats})(True)
+        self.assertEqual(overlay.count("<ellipse"), 1)
+        # The middle category's picture is centred at x=408.
+        self.assertIn("cx='408", overlay)
+        self.assertNotIn("<ellipse", base)
+
+    def test_clock_supports_all_five_minute_values_for_grade_two(self):
+        art = _art()
+        for minute in range(0, 60, 5):
+            with self.subTest(minute=minute):
+                base, overlay = AX.act_clock_time(art, {"items": [{"hour": 3, "minute": minute}]})(True)
+                self.assertIn(">3</text>", overlay)
+                self.assertIn(f">{minute:02d}</text>", overlay)
 
     def test_answers_are_right(self):
         art = _art()
@@ -110,12 +127,12 @@ class Wiring(unittest.TestCase):
         import json
         d = Path(tempfile.mkdtemp(prefix="nt-cc-"))
         acts = [{"type": "clock_time", "title": f"Time {i}", "skill": "time", "standard": "1.MD.3",
-                 "why_this_level": "hour and half hour", "params": {"items": [{"hour": 3, "minute": 15}] * 4}}
+                 "why_this_level": "hour and half hour", "params": {"items": [{"hour": 3, "minute": 17}] * 4}}
                 for i in range(1)]
         (d / "content.json").write_text(json.dumps({"slug": "x", "title": "X", "grade": "1st", "grades": ["1st"],
                                                     "activity_pages": 1, "activities": acts}))
         res = CC.check_content(d / "content.json")
-        self.assertTrue(any("minute 0 or 30" in e for e in res["errors"]), res["errors"])
+        self.assertTrue(any("multiple of 5" in e for e in res["errors"]), res["errors"])
 
 
 if __name__ == "__main__":

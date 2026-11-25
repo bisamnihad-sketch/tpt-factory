@@ -316,6 +316,8 @@ def act_picture_graph(art, p):
                 if r < counts[ci]:
                     o += f"<rect x='{x + 5:.1f}' y='{y + 5:.1f}' width='82' height='{cell - 14}' rx='3' fill='{ANSWER}' fill-opacity='0.8'/>"
             b += art.img(x + 14, gy0 + 8 * cell + 4, 64, 64, cat["art"])
+            if ci == most:
+                o += AO(x + 46, gy0 + 8 * cell + 36, 42)
         return b, o
     rng_j = [(rng.randint(-4, 4), rng.randint(-6, 6)) for _ in pics]
     _need(len(pics) <= 27, "picture_graph: at most 27 pictures in the scene (3 rows of 9)")
@@ -451,15 +453,19 @@ def _clock(cx, cy, r, hour=None, minute=None, col="#000", hands_only=False):
 
 
 def act_clock_time(art, p):
-    """Tell time to the hour and half hour (two clocks per row).
-    params: items [{hour 1..12, minute 0|30}] (up to 6), mode "read" (write the time under the clock,
+    """Tell time to the hour, half hour or nearest five minutes (two clocks per row).
+    params: items [{hour 1..12, minute 0..55 in steps of 5}] (up to 6), mode "read" (write the time under the clock,
     default) or "draw" (the time is printed, draw the hands)."""
     items = (p.get("items") or [])[:6]
     _need(items, "clock_time: needs items")
     mode = str(p.get("mode") or "read").lower()
     for it in items:
-        _need(1 <= int(it.get("hour", 0)) <= 12 and int(it.get("minute", 0)) in (0, 30),
-              "clock_time: hour 1..12 and minute 0 or 30")
+        # minute is any multiple of five (0..59): _clock draws the hour hand offset by minute/60,
+        # so 3:05 and 3:50 are correct. The old 0|30 gate capped every clock_time page at grade 1
+        # while the standard most packets claim (2.MD.C.7) asks for the nearest five minutes.
+        _need(1 <= int(it.get("hour", 0)) <= 12 and 0 <= int(it.get("minute", 0)) <= 59
+              and int(it.get("minute", 0)) % 5 == 0,
+              "clock_time: hour 1..12 and minute a multiple of 5 (0..55)")
 
     def fn(k):
         b = o = ""

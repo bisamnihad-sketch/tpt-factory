@@ -43,7 +43,8 @@ GENERIC = ("activities", "activity", "packet", "set", "pack", "unit", "bundle", 
 def _theme(C: dict, meta: dict) -> str:
     """A short theme for the title: the order's term, filler words dropped, at most two words."""
     raw = (C.get("term") or C.get("theme") or "").split("/")[0].split(",")[0].strip()
-    words = [w for w in raw.split() if w.lower() not in ("and", "the", "a", "of", "no", "prep")]
+    words = [w for w in raw.split() if w.lower() not in
+             ("and", "the", "a", "of", "no", "prep", "preschool", "prek", "pre-k", "kindergarten")]
     while len(words) > 1 and words[-1].lower() in GENERIC: words.pop()
     return " ".join(words[:2]).upper() or meta["slug"].split("-")[0].upper()
 

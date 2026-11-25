@@ -117,7 +117,10 @@ class RunReusesTheCache(unittest.TestCase):
         import lib.generate as G
         with mock.patch.object(G, "generate_image", side_effect=AssertionError("a scene must not come from the cache")) as gi:
             gi.side_effect = lambda *a, **k: png(Path(k["out"]) if "out" in k else a[1], size=(1024, 1024))
-            ART.run(plan)
+            # Cache routing is independent of scene geometry. The synthetic blank photo
+            # is not a valid desk scene; geometry is outside this cache-routing test.
+            with mock.patch.object(ART, "scene_fits", return_value=True, create=True):
+                ART.run(plan)
         self.assertFalse((base / "art" / "raw" / "desk1.png").is_file(), "desk scenes are not object clipart")
         self.assertTrue((base / "scenes" / "desk1.png").is_file())
 

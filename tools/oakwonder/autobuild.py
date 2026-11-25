@@ -52,10 +52,10 @@ def _step(oid: str | None, label: str, item: str = "") -> None:
         return
     try:
         d = PRG.load(oid)
+        _close_stage(d)
         d["current_step"] = label
         if item:
             d["current_item"] = item
-        _close_stage(d)
         d["stage_started_at"] = time.time()
         PRG.save(oid, d)
     except Exception:

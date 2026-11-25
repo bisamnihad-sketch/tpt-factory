@@ -419,7 +419,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         # to the same page-level repair the drafter uses instead of ending the build and
         # waiting for an agent to rewrite the page by hand.
         from . import draft as DR
-        from lib.generate import _cc_ask, _CC_MODEL
+        from .planning import ask as _cc_ask, MODEL as _CC_MODEL
 
         errs = [f"p{o.get('i')} '{o.get('title')}': {o.get('why')}" for o in off]
         if not g.get("label_ok"):

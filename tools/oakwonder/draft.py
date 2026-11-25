@@ -265,7 +265,7 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
 
 
 def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
-    from lib.generate import _cc_ask, _CC_MODEL
+    from .planning import ask as _cc_ask, MODEL as _CC_MODEL
 
     order_path = ORDER_DIR / f"{order_id}.json"
     order = json.loads(order_path.read_text(encoding="utf-8"))

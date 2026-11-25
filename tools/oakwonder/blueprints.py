@@ -411,7 +411,7 @@ def _overlap(bps: list[dict]) -> list[str]:
 
 def _ask(prompt: str, ask=None) -> dict:
     if ask is None:
-        from lib.generate import _cc_ask as ask
+        from .planning import ask
     raw = ""
     for _ in range(2):
         raw = ask(prompt) or ""

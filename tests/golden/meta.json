@@ -1,6 +1,6 @@
 {
  "slug": "fixture-packet",
- "NP": 10,
+ "NP": 8,
  "activities": 3,
  "TOC": [
   [
@@ -23,9 +23,7 @@
   ]
  ],
  "KEYMAP": {
-  "4": 8,
-  "5": 9,
-  "6": 10
+  "6": 8
  },
  "DIV": 7
 }

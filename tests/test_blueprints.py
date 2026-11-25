@@ -111,6 +111,34 @@ class Server(unittest.TestCase):
         self.assertEqual(self.S._pages(5000), 30); self.assertEqual(self.S._pages(0), 20)
         self.assertEqual(self.S._pages(-4), 1)
 
+    def test_auto_build_uses_preferred_only_after_four_minutes(self):
+        import time
+        o = self._order(bp_auto=True, bp_preferred="B", bp_started=time.time() - 300)
+        g, _ = _gen()
+        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready"))
+        calls = []
+        orig = self.S.BU.enqueue
+        self.S.BU.enqueue = lambda user, order, **kw: calls.append(order.get("chosen_blueprint")) or (200, {"ok": True})
+        try:
+            early = self._order(bp_auto=True, bp_preferred="A", bp_started=time.time())
+            self.S.wj(self.S.bp_path(self.u, early["id"]), dict(g, state="ready"))
+            self.assertTrue(self.S.bp_autobuild(self.u, early["id"]).get("wait"))
+            self.assertEqual(calls, [])
+            off = self._order(bp_auto=False, bp_preferred="A", bp_started=time.time() - 300)
+            self.S.wj(self.S.bp_path(self.u, off["id"]), dict(g, state="ready"))
+            self.assertTrue(self.S.bp_autobuild(self.u, off["id"]).get("skipped"))
+            self.assertEqual(calls, [])
+            r = self.S.bp_autobuild(self.u, o["id"])
+        finally:
+            self.S.BU.enqueue = orig
+            self.S.bp_cancel(self.u, o["id"])
+        self.assertTrue(r.get("ok"))
+        self.assertEqual(calls, ["B"])
+        saved = next(x for x in self.S.orders_of(self.u) if x["id"] == o["id"])
+        self.assertEqual(saved["chosen_blueprint"], "B")
+        self.assertEqual(saved["status"], "Queued for build")
+        self.assertFalse(saved["bp_auto"])
+
 
 if __name__ == "__main__":
     unittest.main()

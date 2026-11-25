@@ -49,22 +49,36 @@
     </div>`;
   }
 
+  function controls(o, d) {
+    const auto = o.bp_auto !== false && (d.auto !== false);
+    const pref = o.bp_preferred || d.preferred || "A";
+    const building = /Building|Queued/.test(o.status || "");
+    if (building && o.chosen_blueprint) return "";
+    return `<div class="bp-auto">
+      <label class="small"><input type="checkbox" data-bp-auto="${esc(o.id)}"${auto ? " checked" : ""}> Auto-build preferred plan</label>
+      <label class="small">Preferred <select data-bp-pref="${esc(o.id)}">${["A", "B", "C"].map(k => `<option value="${k}"${k === pref ? " selected" : ""}>${k}</option>`).join("")}</select></label>
+      <span class="hint">${auto
+        ? "After 4 minutes, builds plan " + esc(pref) + " with Hermes. Turn this off to pick a plan, then click Build with Hermes."
+        : "Auto-build is off. Choose a plan, then click Build with Hermes."}</span>
+    </div>`;
+  }
+
   function html(o) {
     if (exempt(o)) return "";
     const d = cache[o.id] || { state: o.blueprints_state || "none" };
     const busy = /Building|Queued/.test(o.status || "");
     if (d.state === "running") {
-      return `<div class="bp-box"><p class="small"><span class="spin"></span> Reading the top TpT products for “${esc(o.term)}” and planning three packets… this takes a few minutes.</p></div>`;
+      return `<div class="bp-box">${controls(o, d)}<p class="small"><span class="spin"></span> Reading the top TpT products for “${esc(o.term)}” and planning three packets…</p></div>`;
     }
     if (d.state === "ready") {
       const chosen = o.chosen_blueprint || d.chosen;
-      return `<div class="bp-box">${marketHtml(d.market)}
+      return `<div class="bp-box">${controls(o, d)}${marketHtml(d.market)}
         <div class="bp-grid">${(d.blueprints || []).map(b => planHtml(o, b, chosen)).join("")}</div>
         ${busy ? "" : `<button type="button" class="btn btn-sm btn-ghost" data-bp-plan="${esc(o.id)}">Plan again</button>`}</div>`;
     }
     const failed = d.state === "failed" ? `<p class="hint warn">Planning failed: ${esc(d.error || "")}</p>` : "";
     if (busy) return failed ? `<div class="bp-box">${failed}</div>` : "";
-    return `<div class="bp-box">${failed}
+    return `<div class="bp-box">${controls(o, d)}${failed}
       <button type="button" class="btn btn-sm btn-primary" data-bp-plan="${esc(o.id)}">Plan 3 blueprints</button>
       <span class="hint">${required(o) ? "Required before this order builds." : "Optional for this order."} Scans what competitors sell for this term, then offers three packets with different skill focuses. Does not use a daily build.</span></div>`;
   }
@@ -83,17 +97,40 @@
     });
     clearTimeout(timer);
     const running = (list || []).filter(o => (cache[o.id] || {}).state === "running" || o.blueprints_state === "running");
-    if (running.length) {
+    const waiting = (list || []).filter(o => {
+      const d = cache[o.id] || {};
+      return d.state === "ready" && o.bp_auto !== false && !o.chosen_blueprint && !/Building|Queued/.test(o.status || "");
+    });
+    if (running.length || waiting.length) {
       timer = setTimeout(async () => {
-        await Promise.all(running.map(load));
+        await Promise.all(running.concat(waiting).map(load));
         if (OW.orders && OW.orders.load) OW.orders.load().catch(() => {});
       }, 6000);
     }
   }
 
-  async function plan(id) {
+  async function prefs(id) {
+    const box = document.querySelector(`[data-bp="${CSS.escape(id)}"]`);
+    if (!box) return;
+    const autoEl = box.querySelector("[data-bp-auto]");
+    const prefEl = box.querySelector("[data-bp-pref]");
     try {
-      cache[id] = await api("/api/orders/" + id + "/blueprints", "POST", {});
+      await api("/api/orders/" + id, "PUT", {
+        bp_auto: Boolean(autoEl && autoEl.checked),
+        bp_preferred: prefEl ? prefEl.value : "A",
+      });
+    } catch (e) { toast(e.message, "error"); }
+  }
+
+  async function plan(id) {
+    const box = document.querySelector(`[data-bp="${CSS.escape(id)}"]`);
+    const autoEl = box && box.querySelector("[data-bp-auto]");
+    const prefEl = box && box.querySelector("[data-bp-pref]");
+    try {
+      cache[id] = await api("/api/orders/" + id + "/blueprints", "POST", {
+        auto: autoEl ? autoEl.checked : true,
+        preferred: prefEl ? prefEl.value : "A",
+      });
       toast("Planning three blueprints…", "info");
       if (OW.orders && OW.orders.load) await OW.orders.load();
     } catch (e) { toast(e.message, "error"); }
@@ -113,6 +150,13 @@
     if (p) { delete cache[p.dataset.bpPlan]; return plan(p.dataset.bpPlan); }
     const c = e.target.closest("[data-bp-choose]");
     if (c) return choose(c.dataset.bpChoose, c.dataset.key);
+  });
+
+  document.addEventListener("change", e => {
+    const a = e.target.closest("[data-bp-auto]");
+    if (a) return prefs(a.dataset.bpAuto);
+    const p = e.target.closest("[data-bp-pref]");
+    if (p) return prefs(p.dataset.bpPref);
   });
 
   OW.blueprints = { fill, required, html };

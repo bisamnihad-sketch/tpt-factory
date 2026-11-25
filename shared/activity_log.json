@@ -1382,6 +1382,2583 @@
      "type": "activity"
     }
    ]
+  },
+  {
+   "slug": "november-writing-activities-k",
+   "theme": "november / fall writing",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-11",
+   "activities": [
+    {
+     "title": "November Word Practice",
+     "skill": "trace and copy November words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace and Read",
+     "skill": "trace and read November words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Label the Feast",
+     "skill": "write labels for a feast picture",
+     "type": "label_picture"
+    },
+    {
+     "title": "First Sound Writes",
+     "skill": "write the first sound letter",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Last Sound Writes",
+     "skill": "write the last sound letter",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Fall Sentences to Trace",
+     "skill": "trace short fall sentences",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "I Am Thankful For",
+     "skill": "opinion sentence starter",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Make a Fall List",
+     "skill": "write a list of November words",
+     "type": "list_writing"
+    },
+    {
+     "title": "Fall Fill-In",
+     "skill": "finish the sentence with a fall word",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "How Many Syllables?",
+     "skill": "clap and count syllables",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Match the Sentence",
+     "skill": "match the sentence to the picture",
+     "type": "read_and_match"
+    },
+    {
+     "title": "The Little Scarecrow",
+     "skill": "answer questions about a story",
+     "type": "reading_comprehension"
+    }
+   ]
+  },
+  {
+   "slug": "november-math-centers-k",
+   "theme": "november / fall (leaves, acorns, turkeys, pumpkins, corn)",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-12",
+   "activities": [
+    {
+     "title": "Trace 1 to 10",
+     "skill": "numeral writing with count dots",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Circle the Number",
+     "skill": "counting sets and circling totals",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Write How Many",
+     "skill": "counting sets and writing numerals",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Ten Frame Fill",
+     "skill": "ten frames numbers 5 to 10",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Picture Addition",
+     "skill": "joining groups with pictures",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Cross It Out",
+     "skill": "take-away by crossing out",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Number Line Hops",
+     "skill": "number line hops within 10",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Part Part Whole",
+     "skill": "part-part-whole bonds to 10",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Compare the Groups",
+     "skill": "comparing groups more less equal",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Missing Numbers",
+     "skill": "counting on to fill gaps",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Fall Patterns",
+     "skill": "what comes next in a pattern",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Color the Numbers",
+     "skill": "numerals to color words",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-writing-activity-k",
+   "theme": "thanksgiving / fall writing",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-12",
+   "activities": [
+    {
+     "title": "Feast Word Practice",
+     "skill": "trace and copy feast words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace the Feast Words",
+     "skill": "trace new feast words",
+     "type": "trace_words"
+    },
+    {
+     "title": "First Sounds to Write",
+     "skill": "beginning sounds of feast words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Last Sounds to Write",
+     "skill": "ending sounds of feast words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Thanksgiving Sentences",
+     "skill": "trace short Thanksgiving sentences",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Label the Table",
+     "skill": "write labels for a Thanksgiving table",
+     "type": "label_picture"
+    },
+    {
+     "title": "What I Like to Eat",
+     "skill": "opinion sentence about favorite food",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Foods for Our Feast",
+     "skill": "write a list of Thanksgiving foods",
+     "type": "list_writing"
+    },
+    {
+     "title": "Feast Fill-In",
+     "skill": "finish sentences with feast words",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Thanksgiving Word Find",
+     "skill": "find Thanksgiving words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "The Hiding Turkey",
+     "skill": "story questions about details",
+     "type": "reading_comprehension"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-writing-activity-k-v2",
+   "theme": "thanksgiving / fall writing",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-12",
+   "activities": [
+    {
+     "title": "Feast Word Practice",
+     "skill": "trace and copy feast words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace the Feast Words",
+     "skill": "trace new feast words",
+     "type": "trace_words"
+    },
+    {
+     "title": "First Sounds to Write",
+     "skill": "beginning sounds of feast words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Last Sounds to Write",
+     "skill": "ending sounds of feast words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Thanksgiving Sentences",
+     "skill": "trace short Thanksgiving sentences",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Label the Table",
+     "skill": "write labels for a Thanksgiving table",
+     "type": "label_picture"
+    },
+    {
+     "title": "What I Like to Eat",
+     "skill": "opinion sentence about favorite food",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "My Feast List",
+     "skill": "write a list of Thanksgiving foods",
+     "type": "list_writing"
+    },
+    {
+     "title": "Feast Fill-In",
+     "skill": "finish sentences with feast words",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Thanksgiving Word Find",
+     "skill": "find Thanksgiving words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "The Hiding Turkey",
+     "skill": "story questions about details",
+     "type": "reading_comprehension"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-math-k",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-13",
+   "activities": [
+    {
+     "title": "Turkey Trace to 10",
+     "skill": "tracing numerals 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Count the Feast",
+     "skill": "counting sets of 4, 7, 9",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Count the Pies",
+     "skill": "counting 3, 5, 6 pies",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Ten Frame Feast",
+     "skill": "subitizing dots to 9",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Feast Picture Sums",
+     "skill": "picture sums within 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Feast Take-Away",
+     "skill": "crossing out to subtract",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Feast Number Line",
+     "skill": "number line +/- within 10",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Thanksgiving Number Bonds",
+     "skill": "part-part-whole to 10",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Count and Compare",
+     "skill": "more, less or equal",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "What Number Is Next?",
+     "skill": "counting on from 3, 6, 8",
+     "type": "missing_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-prek-activities",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-14",
+   "activities": [
+    {
+     "title": "Trace and Count 1-5",
+     "skill": "tracing numerals 1-5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "How Many Acorns?",
+     "skill": "counting sets to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Count the Feast",
+     "skill": "counting sets to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Color the Turkey",
+     "skill": "matching numerals 1-5 to a colour key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Fall Patterns",
+     "skill": "simple AB picture patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Finish the Pattern",
+     "skill": "continuing an AB pattern",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Trace the Word",
+     "skill": "tracing one three-letter word",
+     "type": "trace_words"
+    },
+    {
+     "title": "Match the Pairs",
+     "skill": "matching identical pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Find the Twins",
+     "skill": "matching identical pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Count the Feathers",
+     "skill": "counting sets of two to five",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Round or Not Round?",
+     "skill": "sorting by one visible attribute",
+     "type": "category_sort"
+    },
+    {
+     "title": "Count the Leaves",
+     "skill": "counting sets of two to five",
+     "type": "count_and_circle"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-word-search-k",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-14",
+   "activities": [
+    {
+     "title": "Write the Feast Words",
+     "skill": "handwriting feast words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Turkey First Sounds",
+     "skill": "first letter sounds",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Thanksgiving Words",
+     "skill": "finding words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Word to Picture",
+     "skill": "matching words to pictures",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Feast Foods",
+     "skill": "finding food words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Food or Not Food",
+     "skill": "sorting objects into two groups",
+     "type": "category_sort"
+    },
+    {
+     "title": "Turkey Parts",
+     "skill": "finding bird words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Fall Days",
+     "skill": "finding fall words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Turkey Syllables",
+     "skill": "clapping syllables in theme words",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Being Thankful",
+     "skill": "finding kindness words in a grid",
+     "type": "word_search"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-prek",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-14",
+   "activities": [
+    {
+     "title": "Number Trace to 5",
+     "skill": "numeral tracing 1 to 5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Count the Pies",
+     "skill": "counting sets of 3 to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Patterns",
+     "skill": "AB patterns with fall pictures",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Count and Circle",
+     "skill": "counting sets of 2, 4 and 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Color Key",
+     "skill": "match numerals to real turkey colors",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Turkey Pairs",
+     "skill": "identical picture pairs",
+     "type": "match_same"
+    },
+    {
+     "title": "Big Letter Tracing",
+     "skill": "tracing big capital letters",
+     "type": "trace_words"
+    },
+    {
+     "title": "Feast Pairs",
+     "skill": "spotting the same feast picture",
+     "type": "match_same"
+    },
+    {
+     "title": "Feast Sort",
+     "skill": "sorting by shape",
+     "type": "category_sort"
+    },
+    {
+     "title": "Pumpkin Color Key",
+     "skill": "match numerals to real pumpkin colors",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-prek-v2",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-14",
+   "activities": [
+    {
+     "title": "Count the Feast Table",
+     "skill": "counting sets to 5, writing numerals",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Count the Pies",
+     "skill": "counting sets of 3 to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Patterns",
+     "skill": "AB patterns with fall pictures",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Count and Circle",
+     "skill": "counting sets of 2, 4 and 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Color Key",
+     "skill": "match numerals to real turkey colors",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Turkey Pairs",
+     "skill": "identical picture pairs",
+     "type": "match_same"
+    },
+    {
+     "title": "Big Letter Tracing",
+     "skill": "tracing big capital letters",
+     "type": "trace_words"
+    },
+    {
+     "title": "Feast Pairs",
+     "skill": "spotting the same feast picture",
+     "type": "match_same"
+    },
+    {
+     "title": "Feast Sort",
+     "skill": "sorting by shape",
+     "type": "category_sort"
+    },
+    {
+     "title": "Pumpkin Color Key",
+     "skill": "match numerals to real pumpkin colors",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-math-prek",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-14",
+   "activities": [
+    {
+     "title": "Trace 1 to 5",
+     "skill": "tracing numerals 1 to 5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Circle the Count",
+     "skill": "counting sets of 1 to 3",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "How Many Now?",
+     "skill": "counting sets of 2 to 4",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Feast Patterns",
+     "skill": "ab patterns with feast foods",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Count the Big Sets",
+     "skill": "counting sets of 4 and 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Pattern Time",
+     "skill": "continuing ab patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Count the Feast Things",
+     "skill": "counting mixed sets to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Find the Pair",
+     "skill": "matching picture pairs",
+     "type": "match_same"
+    },
+    {
+     "title": "Thanksgiving Pairs",
+     "skill": "finding matching pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Turkey Number Colors",
+     "skill": "numeral color key on a turkey",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Pumpkin Number Colors",
+     "skill": "numeral color key on a pumpkin",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "veterans-day-activities-k",
+   "theme": "veterans day",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-15",
+   "activities": [
+    {
+     "title": "Add Them Up",
+     "skill": "joining groups within 5",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Cross Out to Subtract",
+     "skill": "taking away within 5",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Part-Part-Whole",
+     "skill": "part-part-whole bonds within 5",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Count On",
+     "skill": "counting on to 10 with one gap per row",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Patriotic Patterns",
+     "skill": "extending AB and ABB picture patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Ten Frames",
+     "skill": "counting sets to 5 on ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "First Sound",
+     "skill": "first letter of theme words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "A Hero to Thank",
+     "skill": "questions about a short passage",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Which Picture?",
+     "skill": "sentence and picture matching",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Pick a Word",
+     "skill": "sentence completion with a bank",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Trace and Copy",
+     "skill": "handwriting Veterans Day words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Thank a Hero",
+     "skill": "complete an opinion sentence with support",
+     "type": "sentence_starter"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-k",
+   "theme": "thanksgiving / fall feast",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-15",
+   "activities": [
+    {
+     "title": "Feast Counting",
+     "skill": "counting sets 6 to 8",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Frames to Ten",
+     "skill": "ten frames 6 to 10",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Feast Sums",
+     "skill": "picture sums to 7",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Pie Take-Away",
+     "skill": "cross out within 8",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Turkey Bonds",
+     "skill": "number bonds 6 to 8",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Count Two Groups",
+     "skill": "compare with >, <, =",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Trace, Then Copy",
+     "skill": "handwriting food words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Write First Sounds",
+     "skill": "first sound of food words",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Feast Foods List",
+     "skill": "food list with a bank",
+     "type": "list_writing"
+    },
+    {
+     "title": "Choose the Word",
+     "skill": "opinion sentences",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Sentence to Picture",
+     "skill": "read and match color words",
+     "type": "read_and_match"
+    },
+    {
+     "title": "A Feast Day",
+     "skill": "decodable story questions",
+     "type": "reading_comprehension"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-feast-activities-k",
+   "theme": "thanksgiving / fall feast",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-15",
+   "activities": [
+    {
+     "title": "Count the Harvest",
+     "skill": "counting sets of 7 to 10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Tracing 2 to 10",
+     "skill": "tracing numerals 2 to 10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Fill the Gaps",
+     "skill": "counting on with missing numbers",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "What Is Left?",
+     "skill": "crossing out to take away",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Missing Parts",
+     "skill": "finding the missing part",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Sums to 8",
+     "skill": "adding two small groups with pictures",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "The Big Pie",
+     "skill": "answering questions about a story",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Trace, Then Write",
+     "skill": "handwriting fall words with a model",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace Color Words",
+     "skill": "tracing color words with objects",
+     "type": "trace_words"
+    },
+    {
+     "title": "Describing Words",
+     "skill": "choosing a describing word",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Match the Picture",
+     "skill": "reading short sentences to match pictures",
+     "type": "read_and_match"
+    },
+    {
+     "title": "My Thankful List",
+     "skill": "writing a thankful list",
+     "type": "list_writing"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-math-color-by-number-prek",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-15",
+   "activities": [
+    {
+     "title": "Color by Number: Turkey",
+     "skill": "numeral to turkey color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Pumpkin",
+     "skill": "numeral to pumpkin color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Sunflower",
+     "skill": "numeral to flower color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Apple",
+     "skill": "numeral to apple color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Leaves",
+     "skill": "numeral to leaf color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Squirrel",
+     "skill": "numeral to animal color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Color by Number: Pie Slice",
+     "skill": "numeral to pie color key",
+     "type": "color_by_code"
+    },
+    {
+     "title": "How Many at Dinner?",
+     "skill": "counting 1, 2 and 3 pictures",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Yard Counting",
+     "skill": "counting 4 and 5 fall things",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Thanksgiving Patterns",
+     "skill": "ab picture patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Keep the Pattern Going",
+     "skill": "what comes next in a pattern",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Trace the Feast Numbers",
+     "skill": "trace numerals 1 to 5 with dots",
+     "type": "trace_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-2nd",
+   "theme": "giant parade balloons floating over a city street",
+   "grades": [
+    "2nd"
+   ],
+   "date": "2026-11-16",
+   "activities": [
+    {
+     "title": "Make 20",
+     "skill": "make-20 number bonds",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Number Line Parade",
+     "skill": "add and subtract on a number line",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Skip Counting",
+     "skill": "skip count by 2s, 5s and 10s",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Parade Addition",
+     "skill": "add within 20 with pictures",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Count the Ten Frames",
+     "skill": "numbers to 20 on double ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Balloon Take-Away",
+     "skill": "subtract within 20 with cross-out",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "The Night Before the Parade",
+     "skill": "literal and inference questions",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Parade Words in Sentences",
+     "skill": "vocabulary in sentence context",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Parade Story Order",
+     "skill": "order story events using picture details",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Parade Word Search",
+     "skill": "theme vocabulary word search",
+     "type": "word_search"
+    },
+    {
+     "title": "My Parade Words",
+     "skill": "write a list of theme words",
+     "type": "list_writing"
+    },
+    {
+     "title": "At the Parade",
+     "skill": "write sentences about the parade",
+     "type": "sentence_starter"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-1st",
+   "theme": "giant parade balloons and a city street parade",
+   "grades": [
+    "1st"
+   ],
+   "date": "2026-11-16",
+   "activities": [
+    {
+     "title": "Parade Words",
+     "skill": "trace and copy words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Balloons in the Sky",
+     "skill": "counting to 20",
+     "type": "count_and_write"
+    },
+    {
+     "title": "The Giant Balloon",
+     "skill": "reading comprehension",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Ten Frame Balloons",
+     "skill": "teen numbers on ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Parade Sentences",
+     "skill": "sentence completion",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Number Line Parade",
+     "skill": "add and subtract to 20",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Parade Sort",
+     "skill": "sorting into groups",
+     "type": "category_sort"
+    },
+    {
+     "title": "Cross Out Balloons",
+     "skill": "subtraction within 20",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Read and Match",
+     "skill": "read and match sentences",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Missing Balloon Numbers",
+     "skill": "counting to 100",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "My Dream Balloon",
+     "skill": "opinion sentence writing",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Parade Word Search",
+     "skill": "theme vocabulary",
+     "type": "word_search"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-1st",
+   "theme": "a cozy Thanksgiving feast with a roast turkey, a pumpkin pie, pumpkins and fall leaves",
+   "grades": [
+    "1st"
+   ],
+   "date": "2026-11-16",
+   "activities": [
+    {
+     "title": "Turkey Word Search",
+     "skill": "theme vocabulary word search",
+     "type": "word_search"
+    },
+    {
+     "title": "Feast Add-Up",
+     "skill": "picture addition within 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Sentence Feast",
+     "skill": "complete sentences with a word bank",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Dinner Take-Away",
+     "skill": "cross out subtraction within 10",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Grandma's Feast",
+     "skill": "read a passage and answer questions",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Frames to 20",
+     "skill": "teen numbers as ten and some ones",
+     "type": "ten_frames"
+    },
+    {
+     "title": "My Thanksgiving Plate",
+     "skill": "opinion writing about feast foods",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Fill in the Bonds",
+     "skill": "decompose numbers with one missing part",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Trace and Copy the Feast",
+     "skill": "trace and copy Thanksgiving words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Count On to 113",
+     "skill": "count on to 113 with missing numbers",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Sentence Match-Up",
+     "skill": "match sentences to Thanksgiving pictures",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Color the Turkey",
+     "skill": "solve addition facts to color the turkey",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-math-games-kindergarten",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-16",
+   "activities": [
+    {
+     "title": "Count the Pies",
+     "skill": "counting sets of 2-6",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Ten Frames",
+     "skill": "ten frames with 3, 5, 8, 10",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Count the Big Feast",
+     "skill": "counting sets of 7-10",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Count the Harvest",
+     "skill": "counting and writing 4-9",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Turkey Number Train",
+     "skill": "counting order to 10",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Add the Feast",
+     "skill": "picture sums within 5",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Subtract the Feast",
+     "skill": "take away within 5",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Hop the Number Line",
+     "skill": "hops on a number line within 5",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Turkey Number Bonds",
+     "skill": "part-part-whole bonds to 5",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Thanksgiving Patterns",
+     "skill": "AB, AAB and ABB patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Trace 1 to 10",
+     "skill": "tracing numerals 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Color the Turkey",
+     "skill": "number recognition 1-5",
+     "type": "color_by_code"
+    }
+   ]
+  },
+  {
+   "slug": "turkey-trouble-prek",
+   "theme": "a silly turkey hiding before Thanksgiving",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-16",
+   "activities": [
+    {
+     "title": "Count the Turkeys",
+     "skill": "counting to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Patterns",
+     "skill": "repeating patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Trace 1 to 5",
+     "skill": "numbers 1-5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Color by Number",
+     "skill": "numbers 1-3",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Count the Pies",
+     "skill": "counting sets to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "More Patterns",
+     "skill": "growing pattern variety",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Find the Match",
+     "skill": "visual matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Find the Twin",
+     "skill": "same-picture matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Color the Pie",
+     "skill": "numbers 1-2",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Food or Not?",
+     "skill": "sorting into groups",
+     "type": "category_sort"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-activities-2nd",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "2nd"
+   ],
+   "date": "2026-11-17",
+   "activities": [
+    {
+     "title": "Harvest Arrays",
+     "skill": "arrays and repeated addition",
+     "type": "arrays"
+    },
+    {
+     "title": "Farm Stand Coins",
+     "skill": "counting mixed coins",
+     "type": "count_money"
+    },
+    {
+     "title": "Feast Food Votes",
+     "skill": "reading a bar graph",
+     "type": "read_bar_graph"
+    },
+    {
+     "title": "Ten and Hundred Less",
+     "skill": "subtract ten or one hundred",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Harvest Word Problems",
+     "skill": "one- and two-step problems",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Ten and Hundred Steps",
+     "skill": "add ten or one hundred",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Thanksgiving Compound Words",
+     "skill": "building compound words",
+     "type": "compound_words"
+    },
+    {
+     "title": "Prefix Power",
+     "skill": "prefixes un- and re-",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "My Thanksgiving Menu",
+     "skill": "writing a menu list",
+     "type": "list_writing"
+    },
+    {
+     "title": "Sam's Thanksgiving Day",
+     "skill": "reading with text evidence",
+     "type": "custom_svg"
+    },
+    {
+     "title": "My Favorite Food",
+     "skill": "opinion writing with a reason",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Feast Day Words",
+     "skill": "vocabulary in sentences",
+     "type": "fill_in_the_blank"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-reading-comprehension-2nd",
+   "theme": "thanksgiving / fall",
+   "grades": [
+    "2nd"
+   ],
+   "date": "2026-11-17",
+   "activities": [
+    {
+     "title": "The Runaway Turkey",
+     "skill": "ask and answer key details",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Thanksgiving Parade Passage",
+     "skill": "ask and answer key details",
+     "type": "reading_comprehension"
+    },
+    {
+     "title": "Feast Table Fill-in-the-Blank",
+     "skill": "complete sentences with word bank",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Turkey Day Events 1-2-3",
+     "skill": "sequence three events",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Gratitude Word Hunt",
+     "skill": "find theme words in a grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Label the Feast Pictures",
+     "skill": "label pictures with words",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Build a Compound Word",
+     "skill": "combine two words",
+     "type": "compound_words"
+    },
+    {
+     "title": "Sort the Feast Digraphs",
+     "skill": "sort sh, ch, th words",
+     "type": "digraph_sort"
+    },
+    {
+     "title": "Finish the Thankful Sentence",
+     "skill": "finish a written sentence",
+     "type": "custom_svg"
+    },
+    {
+     "title": "My Thankful List",
+     "skill": "write a short list",
+     "type": "list_writing"
+    },
+    {
+     "title": "Parade Cloze Sentences",
+     "skill": "use context to complete sentences",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Pie Baking Sequence",
+     "skill": "order three steps",
+     "type": "sequence_123"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-count-write-centers-k",
+   "theme": "thanksgiving",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-17",
+   "activities": [
+    {
+     "title": "Thanksgiving Turkey Count and Circle",
+     "skill": "counting to 10",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Thanksgiving Pie Count and Write",
+     "skill": "one-to-one counting",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Thanksgiving Corn Ten-Frame Count",
+     "skill": "ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Thanksgiving Leaf Picture Addition",
+     "skill": "picture addition to 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Thanksgiving Pumpkin Cross-Out",
+     "skill": "picture subtraction",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Thanksgiving Feather Number Bonds",
+     "skill": "number bonds to 10",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Thanksgiving Acorn Missing Numbers",
+     "skill": "number order",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Thanksgiving Hat Compare Quantities",
+     "skill": "comparing groups",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Thanksgiving Turkey AB Patterns",
+     "skill": "AB patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Thanksgiving Acorn Color by Number",
+     "skill": "numeral recognition",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Thanksgiving Feast Picture Graph",
+     "skill": "data graphing",
+     "type": "picture_graph"
+    },
+    {
+     "title": "Thanksgiving Leaf Trace Numbers",
+     "skill": "numeral formation",
+     "type": "trace_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "christmas-activities-k",
+   "theme": "christmas",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-17",
+   "activities": [
+    {
+     "title": "Trace Christmas Words",
+     "skill": "letter formation",
+     "type": "trace_words"
+    },
+    {
+     "title": "Copy Christmas Words",
+     "skill": "word writing",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace Christmas Sentences",
+     "skill": "sentence writing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Write Christmas Words",
+     "skill": "word writing",
+     "type": "list_writing"
+    },
+    {
+     "title": "Christmas Word Search",
+     "skill": "letter recognition",
+     "type": "word_search"
+    },
+    {
+     "title": "Reindeer First Letters",
+     "skill": "first sounds",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Circle Beginning Sounds",
+     "skill": "letter sounds",
+     "type": "beginning_sound"
+    },
+    {
+     "title": "Clap Christmas Syllables",
+     "skill": "syllables",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Match Christmas Sentences",
+     "skill": "sentence reading",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Sort Christmas Items",
+     "skill": "vocabulary",
+     "type": "category_sort"
+    },
+    {
+     "title": "Order Christmas Steps",
+     "skill": "sequencing",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Circle Position Words",
+     "skill": "position words",
+     "type": "position_words"
+    }
+   ]
+  },
+  {
+   "slug": "turkey-math-activities",
+   "theme": "turkey",
+   "grades": [
+    "K",
+    "1st",
+    "2nd"
+   ],
+   "date": "2026-11-17",
+   "activities": [
+    {
+     "title": "Turkey Take Away Practice",
+     "skill": "subtract within 10",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Feather Number Bonds",
+     "skill": "part-whole bonds to 10",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Compare Turkey Amounts",
+     "skill": "compare with >, <, =",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Turkey Number Dots",
+     "skill": "number order 1-10",
+     "type": "dot_to_dot"
+    },
+    {
+     "title": "Turkey Position Pictures",
+     "skill": "spatial words: above, below, beside",
+     "type": "position_words"
+    },
+    {
+     "title": "Sort Turkey Items",
+     "skill": "sort by category",
+     "type": "category_sort"
+    },
+    {
+     "title": "Turkey Sequence Pictures",
+     "skill": "story order",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Bigger or Smaller Turkey",
+     "skill": "compare sizes",
+     "type": "bigger_smaller"
+    },
+    {
+     "title": "Count Turkey Groups",
+     "skill": "count and write",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Turkey Ten-Frame Count",
+     "skill": "ten-frame counting",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Add Turkey Pictures",
+     "skill": "add within 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Turkey Number Line",
+     "skill": "missing numbers 1 to 10",
+     "type": "missing_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-activities-k",
+   "theme": "thanksgiving parade",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-20",
+   "activities": [
+    {
+     "title": "Parade Sentences to Trace",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Parade Words Trace and Copy",
+     "skill": "word writing",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Copy the Parade Words",
+     "skill": "copy word bank",
+     "type": "list_writing"
+    },
+    {
+     "title": "Trace Parade Words",
+     "skill": "letter formation",
+     "type": "trace_words"
+    },
+    {
+     "title": "Float Sentences to Trace",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Copy the Balloon Words",
+     "skill": "copy word bank",
+     "type": "list_writing"
+    },
+    {
+     "title": "Thanksgiving Parade Copy Words",
+     "skill": "word writing",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Parade Word Search",
+     "skill": "word recognition",
+     "type": "word_search"
+    },
+    {
+     "title": "Clap the Balloon Words",
+     "skill": "clap syllables",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Read and Match Parade Sentences",
+     "skill": "sentence matching",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Circle Parade Beginning Sounds",
+     "skill": "initial sounds",
+     "type": "beginning_sound"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-math-prek",
+   "theme": "a Thanksgiving parade of giant balloons and floats",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-20",
+   "activities": [
+    {
+     "title": "Balloon Color by Number",
+     "skill": "number recognition",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Float Color by Number",
+     "skill": "number recognition",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Trace Parade Shapes",
+     "skill": "shape recognition",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Trace Balloon Shapes",
+     "skill": "shape recognition",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Bigger or Smaller Balloon",
+     "skill": "size comparison",
+     "type": "bigger_smaller"
+    },
+    {
+     "title": "Match Parade Pairs",
+     "skill": "visual matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Count the Balloons",
+     "skill": "counting to 5",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Balloon AB Patterns",
+     "skill": "pattern completion",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Find the Balloons",
+     "skill": "visual discrimination",
+     "type": "find_and_color"
+    },
+    {
+     "title": "Order the Floats",
+     "skill": "size ordering",
+     "type": "order_by_size"
+    },
+    {
+     "title": "Trace Parade Numbers",
+     "skill": "numeral formation",
+     "type": "trace_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-writing-center-k",
+   "theme": "Thanksgiving",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-21",
+   "activities": [
+    {
+     "title": "Thankful Turkey Sentences",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Label the Thanksgiving Table",
+     "skill": "labeling",
+     "type": "list_writing"
+    },
+    {
+     "title": "Feast Word Trace and Copy",
+     "skill": "word copying",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace Pie Words",
+     "skill": "word tracing",
+     "type": "trace_words"
+    },
+    {
+     "title": "Thanksgiving Word Hunt",
+     "skill": "word finding",
+     "type": "word_search"
+    },
+    {
+     "title": "Fall First Sounds",
+     "skill": "letter sounds",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Label the Fall Hat",
+     "skill": "labeling",
+     "type": "list_writing"
+    },
+    {
+     "title": "Pumpkin Word Trace and Copy",
+     "skill": "word copying",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Trace the Feast Words Practice",
+     "skill": "word tracing",
+     "type": "trace_words"
+    },
+    {
+     "title": "Thankful Turkey Sounds",
+     "skill": "letter sounds",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Leaf Sentences",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Pie Word Search",
+     "skill": "word finding",
+     "type": "word_search"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-math-worksheets-k",
+   "theme": "thanksgiving math",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-21",
+   "activities": [
+    {
+     "title": "Thanksgiving Feast Count and Write",
+     "skill": "counting to 10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Feather Picture Addition",
+     "skill": "picture addition to 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Pie Subtraction Cross-Out",
+     "skill": "picture subtraction to 10",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Pumpkin Ten-Frame Count",
+     "skill": "ten frames to 10",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Turkey Number Bonds Practice",
+     "skill": "missing part or whole",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Compare the Thanksgiving Groups",
+     "skill": "comparing quantities",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Missing Feast Numbers",
+     "skill": "number order to 10",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Thanksgiving AB Patterns",
+     "skill": "AB patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Leaf Color by Number",
+     "skill": "number recognition 1-5",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Trace the Thanksgiving Numbers",
+     "skill": "numeral formation 1-10",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Thanksgiving Picture Graph",
+     "skill": "data with pictures",
+     "type": "picture_graph"
+    },
+    {
+     "title": "Thanksgiving Dot to Dot",
+     "skill": "number order 1-10",
+     "type": "dot_to_dot"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-count-trace-prek",
+   "theme": "Thanksgiving",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-21",
+   "activities": [
+    {
+     "title": "Thanksgiving Count Circle",
+     "skill": "counting",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Turkey Number Trace",
+     "skill": "number tracing",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Feast AB Pattern",
+     "skill": "patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Color the Pumpkin by Number",
+     "skill": "color by number",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Find the Feathers",
+     "skill": "visual discrimination",
+     "type": "find_and_color"
+    },
+    {
+     "title": "Big Turkey or Small",
+     "skill": "size comparison",
+     "type": "bigger_smaller"
+    },
+    {
+     "title": "Turkey Dot Connect",
+     "skill": "number order",
+     "type": "dot_to_dot"
+    },
+    {
+     "title": "Pie Size Order",
+     "skill": "measurement",
+     "type": "order_by_size"
+    },
+    {
+     "title": "Thanksgiving Match Line",
+     "skill": "matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Feast or Leaf Circle",
+     "skill": "sorting",
+     "type": "category_sort"
+    },
+    {
+     "title": "Corn AB Pattern",
+     "skill": "patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Fall Shape Trace",
+     "skill": "shape tracing",
+     "type": "trace_shapes"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-math-no-prep-k",
+   "theme": "thanksgiving math worksheets",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-21",
+   "activities": [
+    {
+     "title": "Thanksgiving Count and Write",
+     "skill": "counting to 10",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Feast Picture Addition",
+     "skill": "picture addition",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Count the Turkey Frames",
+     "skill": "ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Turkey Take-Away Cross Out",
+     "skill": "picture subtraction",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Pumpkin Number Bonds",
+     "skill": "number bonds",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Pie Missing Numbers",
+     "skill": "number order",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Hat Compare Groups",
+     "skill": "comparing",
+     "type": "compare_quantities"
+    },
+    {
+     "title": "Drum AB Patterns",
+     "skill": "patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Thanksgiving Color by Number",
+     "skill": "number recognition",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Pie Picture Graph",
+     "skill": "graphing",
+     "type": "picture_graph"
+    },
+    {
+     "title": "Drum Count and Circle",
+     "skill": "counting to 10",
+     "type": "count_and_circle"
+    },
+    {
+     "title": "Pumpkin Trace Numbers",
+     "skill": "numeral writing",
+     "type": "trace_numbers"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-word-worksheets-k",
+   "theme": "Thanksgiving",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-22",
+   "activities": [
+    {
+     "title": "Thanksgiving Table Words",
+     "skill": "vocabulary labeling",
+     "type": "list_writing"
+    },
+    {
+     "title": "Feast Food Groups",
+     "skill": "category classification",
+     "type": "category_sort"
+    },
+    {
+     "title": "Thanksgiving Sentence Match",
+     "skill": "sentence to picture",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Pumpkin Word Search",
+     "skill": "find words in a letter grid",
+     "type": "word_search"
+    },
+    {
+     "title": "Trace the Feather Words",
+     "skill": "trace theme words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Clap the Leaf Words",
+     "skill": "clap syllables",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Circle Thanksgiving Sounds",
+     "skill": "initial sounds",
+     "type": "beginning_sound"
+    },
+    {
+     "title": "Thanksgiving Steps Order",
+     "skill": "sequencing",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Match Thanksgiving Pairs",
+     "skill": "visual matching",
+     "type": "match_same"
+    },
+    {
+     "title": "Copy Thanksgiving Words",
+     "skill": "word writing",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Label the Harvest",
+     "skill": "vocabulary labeling",
+     "type": "list_writing"
+    },
+    {
+     "title": "Round or Not",
+     "skill": "category classification",
+     "type": "category_sort"
+    }
+   ]
+  },
+  {
+   "slug": "thankful-turkey-feathers-prek",
+   "theme": "Thankful turkey feathers",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-24",
+   "activities": [
+    {
+     "title": "Trace Thankful Feather Words",
+     "skill": "Trace short words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Trace Turkey Thank-You Words",
+     "skill": "Trace short words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Trace Big Hat Shapes",
+     "skill": "Trace big shapes",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Trace Big Corn Shapes",
+     "skill": "Trace big shapes",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Pumpkin Pie Dot-to-Dot to Five",
+     "skill": "Number order to five",
+     "type": "dot_to_dot"
+    },
+    {
+     "title": "Trace Pie Numbers 1 to 5",
+     "skill": "Trace numbers",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Match Same Thankful Turkeys",
+     "skill": "Match same pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Circle the Bigger Acorn",
+     "skill": "Compare two sizes",
+     "type": "bigger_smaller"
+    },
+    {
+     "title": "Small to Big Leaves",
+     "skill": "Order three sizes",
+     "type": "order_by_size"
+    },
+    {
+     "title": "Count and Circle Thankful Pictures",
+     "skill": "Count and circle to five",
+     "type": "count_and_circle"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-writing-warmups-k",
+   "theme": "Thanksgiving",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-24",
+   "activities": [
+    {
+     "title": "Thanksgiving Feast Word Trace",
+     "skill": "Trace food words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Thanksgiving Corn Sentence Trace",
+     "skill": "Trace a short sentence",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Thanksgiving Pie Trace and Copy",
+     "skill": "Trace and copy words",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Place Setting Sentence Trace",
+     "skill": "Trace a short sentence",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Thanksgiving Feather Sentence Match",
+     "skill": "Match sentence to picture",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Thanksgiving Hat First Letter Write",
+     "skill": "Write the first letter",
+     "type": "letter_sound_write"
+    },
+    {
+     "title": "Thanksgiving T Sound Circle",
+     "skill": "Circle beginning sounds",
+     "type": "beginning_sound"
+    },
+    {
+     "title": "Thanksgiving Short Word Search",
+     "skill": "Find theme words",
+     "type": "word_search"
+    },
+    {
+     "title": "Clap the Pumpkin Words",
+     "skill": "Clap syllables",
+     "type": "syllable_clap"
+    },
+    {
+     "title": "Thanksgiving Plate Sequence 1-2-3",
+     "skill": "Order 1-2-3",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Thanksgiving Feather Word Trace",
+     "skill": "Trace fall words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Thanksgiving Basket Trace and Copy",
+     "skill": "Trace and copy words",
+     "type": "trace_and_copy_words"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-writing-1st",
+   "theme": "giant parade balloons, floats and a city street parade",
+   "grades": [
+    "1st"
+   ],
+   "date": "2026-11-25",
+   "activities": [
+    {
+     "title": "Trace the Big Balloon Sentence",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Trace and Copy Parade Words",
+     "skill": "word copying",
+     "type": "trace_and_copy_words"
+    },
+    {
+     "title": "Finish the Parade Wish",
+     "skill": "sentence completion",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "List What You See in the Parade",
+     "skill": "list writing",
+     "type": "list_writing"
+    },
+    {
+     "title": "Label the Parade Pictures",
+     "skill": "picture labeling",
+     "type": "label_picture"
+    },
+    {
+     "title": "Fill the Balloon Parade Blank",
+     "skill": "word-bank sentences",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Match the Balloon Float Sentence",
+     "skill": "sentence-picture match",
+     "type": "read_and_match"
+    },
+    {
+     "title": "Put the Parade Prep Steps in Order",
+     "skill": "event order",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Circle the Parade Word Categories",
+     "skill": "word categories",
+     "type": "category_sort"
+    },
+    {
+     "title": "Trace the Float Sentence",
+     "skill": "sentence tracing",
+     "type": "trace_sentences"
+    },
+    {
+     "title": "Write About the Parade",
+     "skill": "descriptive writing",
+     "type": "sentence_starter"
+    },
+    {
+     "title": "Write a Parade Packing List",
+     "skill": "list writing",
+     "type": "list_writing"
+    }
+   ]
+  },
+  {
+   "slug": "balloons-over-broadway-math-1st",
+   "theme": "parade math practice",
+   "grades": [
+    "1st"
+   ],
+   "date": "2026-11-25",
+   "activities": [
+    {
+     "title": "Count the Balloon Groups",
+     "skill": "counting groups to 20",
+     "type": "count_and_write"
+    },
+    {
+     "title": "Ten-Frame Star Count",
+     "skill": "teen numbers in ten frames",
+     "type": "ten_frames"
+    },
+    {
+     "title": "Add the Float Balloons",
+     "skill": "picture addition within 10",
+     "type": "addition_pictures"
+    },
+    {
+     "title": "Cross Out Parade Tickets",
+     "skill": "subtraction within 8 by crossing out",
+     "type": "subtraction_crossout"
+    },
+    {
+     "title": "Hop the Flag Number Line",
+     "skill": "number line sums and differences within 20",
+     "type": "number_line_jumps"
+    },
+    {
+     "title": "Balloon Bond Missing Parts",
+     "skill": "missing part number bonds",
+     "type": "number_bonds"
+    },
+    {
+     "title": "Fill the Float Number Row",
+     "skill": "counting sequence to 20",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Compare the Confetti Numbers",
+     "skill": "comparing two-digit numbers to 20",
+     "type": "custom_svg"
+    },
+    {
+     "title": "Read the Parade Drum Graph",
+     "skill": "reading a bar graph",
+     "type": "read_bar_graph"
+    },
+    {
+     "title": "Measure the Parade Ribbon",
+     "skill": "measuring length with nonstandard units",
+     "type": "measure_length"
+    },
+    {
+     "title": "Hunt for Parade Hat Shapes",
+     "skill": "identifying shapes by attributes",
+     "type": "shape_hunt"
+    },
+    {
+     "title": "Tens and Ones Ticket Packs",
+     "skill": "tens and ones place value",
+     "type": "tens_ones"
+    }
+   ]
+  },
+  {
+   "slug": "thanksgiving-graph-time-word-work-2nd",
+   "theme": "thanksgiving / fall harvest",
+   "grades": [
+    "2nd"
+   ],
+   "date": "2026-11-25",
+   "activities": [
+    {
+     "title": "Thanksgiving Feast Favorites Graph",
+     "skill": "reading a scaled bar graph",
+     "type": "read_bar_graph"
+    },
+    {
+     "title": "Turkey Dinner Clock Time",
+     "skill": "telling time to the hour and half hour",
+     "type": "clock_time"
+    },
+    {
+     "title": "Thanksgiving Corn Array Rows",
+     "skill": "arrays and repeated addition",
+     "type": "arrays"
+    },
+    {
+     "title": "Digraph Feast Word Sort",
+     "skill": "sorting words by digraph",
+     "type": "digraph_sort"
+    },
+    {
+     "title": "Make Thanksgiving Compound Words",
+     "skill": "building compound words",
+     "type": "compound_words"
+    },
+    {
+     "title": "Thanksgiving Words in Sentences",
+     "skill": "using theme vocabulary in sentences",
+     "type": "fill_in_the_blank"
+    },
+    {
+     "title": "Thanksgiving Parade Bar Graph",
+     "skill": "comparing categories on a bar graph",
+     "type": "read_bar_graph"
+    },
+    {
+     "title": "Pie Stand Clock Time",
+     "skill": "writing times shown on a clock",
+     "type": "clock_time"
+    },
+    {
+     "title": "Acorn Array Addition",
+     "skill": "repeated addition with arrays",
+     "type": "arrays"
+    },
+    {
+     "title": "Sort the Thanksgiving Digraphs",
+     "skill": "reading and sorting digraph words",
+     "type": "digraph_sort"
+    },
+    {
+     "title": "Thanksgiving Number Row Fill",
+     "skill": "skip counting within 100",
+     "type": "missing_numbers"
+    },
+    {
+     "title": "Pie Stand Coin Count",
+     "skill": "counting mixed coins",
+     "type": "count_money"
+    }
+   ]
+  },
+  {
+   "slug": "gratitude-activities-preschool-prek",
+   "theme": "Gratitude",
+   "grades": [
+    "PreK"
+   ],
+   "date": "2026-11-25",
+   "activities": [
+    {
+     "title": "Trace the Grateful Heart Words",
+     "skill": "trace short words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Trace Big Gratitude Hands",
+     "skill": "trace shapes",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Trace Thank-You Numbers 1-5",
+     "skill": "trace numerals 1-5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Connect the Thankful Home Dots",
+     "skill": "number order to 5",
+     "type": "dot_to_dot"
+    },
+    {
+     "title": "Match the Grateful Pictures",
+     "skill": "match same pictures",
+     "type": "match_same"
+    },
+    {
+     "title": "Find and Color the Hearts",
+     "skill": "visual discrimination",
+     "type": "find_and_color"
+    },
+    {
+     "title": "Color the Gratitude Flower by Code",
+     "skill": "color by number code",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Circle the Round Pictures",
+     "skill": "sort pictures into two groups by shape",
+     "type": "category_sort"
+    },
+    {
+     "title": "Trace the Sharing Words",
+     "skill": "trace short words",
+     "type": "trace_words"
+    },
+    {
+     "title": "Trace the Gift Box Shapes",
+     "skill": "trace shapes",
+     "type": "trace_shapes"
+    },
+    {
+     "title": "Trace Cookie Counts to Five",
+     "skill": "trace numerals 1-5",
+     "type": "trace_numbers"
+    },
+    {
+     "title": "Match the Gratitude Pairs",
+     "skill": "match same pictures",
+     "type": "match_same"
+    }
+   ]
+  },
+  {
+   "slug": "gratitude-activities-k",
+   "theme": "Gratitude Look and Notice",
+   "grades": [
+    "K"
+   ],
+   "date": "2026-11-25",
+   "activities": [
+    {
+     "title": "Gratitude Flowers: Find the Same",
+     "skill": "Discriminate visual details",
+     "type": "match_same"
+    },
+    {
+     "title": "Gratitude Books: Circle the Category",
+     "skill": "Classify pictured objects",
+     "type": "category_sort"
+    },
+    {
+     "title": "Gratitude Ball Care: Number the Steps",
+     "skill": "Sequence three events",
+     "type": "sequence_123"
+    },
+    {
+     "title": "Gratitude Trees: What Comes Next",
+     "skill": "Extend visual patterns",
+     "type": "pattern_ab"
+    },
+    {
+     "title": "Gratitude Sock: Color With Numbers",
+     "skill": "Follow numeral codes",
+     "type": "color_by_code"
+    },
+    {
+     "title": "Gratitude Kite: Find Every Triangle",
+     "skill": "Recognize triangles",
+     "type": "shape_hunt"
+    },
+    {
+     "title": "Gratitude Kite: Join Numbers 1–10",
+     "skill": "Follow number order",
+     "type": "dot_to_dot"
+    },
+    {
+     "title": "Small to Big Books",
+     "skill": "Match pictures to three sizes",
+     "type": "order_by_size"
+    },
+    {
+     "title": "Gratitude Balls: Circle the Bigger One",
+     "skill": "Compare object sizes",
+     "type": "bigger_smaller"
+    },
+    {
+     "title": "Gratitude Tree: Find Every Circle",
+     "skill": "Recognize circles",
+     "type": "shape_hunt"
+    },
+    {
+     "title": "Small to Big Socks",
+     "skill": "Match pictures to three sizes",
+     "type": "order_by_size"
+    },
+    {
+     "title": "Gratitude Kites: Circle the Smaller",
+     "skill": "Compare object sizes",
+     "type": "bigger_smaller"
+    }
+   ]
   }
  ]
 }

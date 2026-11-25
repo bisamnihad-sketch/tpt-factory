@@ -364,7 +364,12 @@ def act_label_picture(art, p):
     items = p["items"][:6]                   # [{art, word}] - label each picture with a bank word
     def fn(k):
         b = box(60, 182, 696, 68) + T(74, 222, "Word Bank", 22, "start", True)
-        b += T(448, 222, "   \u2022   ".join(it["word"] for it in items), 24)   # words in the given order
+        # words in the given order; the bank is one centred line, so a six-word bank would
+        # otherwise run back over the "Word Bank" label. Shrink only long banks (<=40 chars
+        # keeps today's pages byte-identical).
+        bank_s = "   \u2022   ".join(it["word"] for it in items)
+        bank_size = 24 if len(bank_s) <= 40 else max(15, int(24 * 40 / len(bank_s)))
+        b += T(448, 222, bank_s, bank_size)
         o = ""
         rows = fill_rows(-(-len(items) // 2), 220, top=266)
         for i, it in enumerate(items):
@@ -928,6 +933,11 @@ TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_c
 from . import activities_extra as _AX     # noqa: E402
 if hasattr(_AX, "TYPES"): TYPES.update(_AX.TYPES)   # else activities_extra registers itself
 
+def needs_answer_key(activity_type: str) -> bool:
+    # ponytail: trace_* already prints the model. A red key reprints it. Prefix so a new trace type inherits this.
+    return not str(activity_type or "").startswith("trace_")
+
+
 # ---------------------------------------------------------------- build
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:
     """Lays out every page, renders a DRAFT, runs the page check (oakwonder.pagecheck) and only
@@ -942,23 +952,37 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         fn = maker(art, a.get("params", {}), out) if a["type"] == "color_by_code" else maker(art, a.get("params", {}))
         n = len(pages) + 1; b, _ = fn(False)
         pages.append(svg(hdr(a["title"], a["instr"]) + b, n)); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
-    LAST = len(pages); DIV = LAST + 1; NPG = DIV + len(acts); KEYMAP = {p: DIV + i + 1 for i, (p, *_) in enumerate(TOC)}
-    d = ("<rect x='98' y='330' width='620' height='270' rx='28' fill='none' stroke='#000' stroke-width='4'/>" + T(408, 435, "Answer Keys", 64, bold=True)
-         + T(408, 495, f"Page-by-page keys for pages 4–{LAST}", 24) + T(408, 535, "Each key is a copy of the activity page", 20) + T(408, 563, "with the answers filled in.", 20))
-    for nm, (x, y, s) in zip(C.get("decor_art", [])[:3], [(150, 690, 150), (333, 690, 150), (516, 690, 150)]): d += art.img(x, y, s, s, nm)
-    pages.append(svg(d, DIV))
-    for a, fn in ACTS:
-        b, ov = fn(True); pages.append(svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, len(pages) + 1))
+    LAST = len(pages)
+    keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if needs_answer_key(a["type"])]
+    div_page = None
+    if keyed:
+        div_page = LAST + 1
+        DIV = div_page
+        KEYMAP = {p: DIV + i + 1 for i, (_, _, p) in enumerate(keyed)}
+        NPG = DIV + len(keyed)
+        sub = (f"Page-by-page keys for pages 4–{LAST}", 24, "Each key is a copy of the activity page", "with the answers filled in.") if len(keyed) == len(acts) else ("Keys for activities that are not tracing.", 22, "Tracing pages have no key.", "Other pages are filled in.")
+        d = ("<rect x='98' y='330' width='620' height='270' rx='28' fill='none' stroke='#000' stroke-width='4'/>" + T(408, 435, "Answer Keys", 64, bold=True)
+             + T(408, 495, sub[0], sub[1]) + T(408, 535, sub[2], 20) + T(408, 563, sub[3], 20))
+        for nm, (x, y, s) in zip(C.get("decor_art", [])[:3], [(150, 690, 150), (333, 690, 150), (516, 690, 150)]): d += art.img(x, y, s, s, nm)
+        pages.append(svg(d, DIV))
+        for a, fn, _p in keyed:
+            b, ov = fn(True); pages.append(svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, len(pages) + 1))
+    else:
+        DIV = None; KEYMAP = {}; NPG = LAST
     assert len(pages) == NPG
     # What's Included
     b = T(408, 92, "What's Included", 36, bold=True) + T(408, 126, f"{C['title']} • {NPG} pages", 19)
     b += T(70, 166, "Page", 17, "start", True) + T(124, 166, "Activity", 17, "start", True) + T(430, 166, "Skill", 17, "start", True) + T(746, 166, "Key", 17, "end", True)
     y = 170; rh = 27 if len(TOC) <= 20 else 22
     for (p_, a_, s_, _) in TOC:
-        y += rh; b += T(70, y, str(p_), 17, "start") + T(124, y, a_, 17, "start") + T(430, y, s_, 15, "start") + T(746, y, str(KEYMAP[p_]), 17, "end") + f"<line x1='70' y1='{y+9}' x2='746' y2='{y+9}' stroke='#bbb' stroke-width='1'/>"
+        y += rh; key_cell = str(KEYMAP[p_]) if p_ in KEYMAP else "—"
+        b += T(70, y, str(p_), 17, "start") + T(124, y, a_, 17, "start") + T(430, y, s_, 15, "start") + T(746, y, key_cell, 17, "end") + f"<line x1='70' y1='{y+9}' x2='746' y2='{y+9}' stroke='#bbb' stroke-width='1'/>"
     y += 30
-    for a_, b_ in [("1", "Cover"), ("2", "What's Included (this page)"), ("3", "Thank You & Terms of Use"), (f"4–{LAST}", "Activity pages"),
-                   (str(DIV), "Answer Keys divider"), (f"{DIV+1}–{NPG}", "Page-by-page answer keys (coloring keys shown in color)")]:
+    summary = [("1", "Cover"), ("2", "What's Included (this page)"), ("3", "Thank You & Terms of Use"), (f"4–{LAST}", "Activity pages")]
+    if div_page is not None:
+        key_label = "Page-by-page answer keys (coloring keys shown in color)" if len(keyed) == len(acts) else "Answer keys (tracing pages have none)"
+        summary += [(str(div_page), "Answer Keys divider"), (f"{div_page + 1}–{NPG}", key_label)]
+    for a_, b_ in summary:
         b += T(70, y, a_, 17, "start") + T(150, y, b_, 17, "start"); y += 24
     b += box(70, y + 6, 676, 70, 14, sw=2) + T(408, y + 34, "Print and go! Pencil and crayons are all you need.", 17) + T(408, y + 60, "No cutting, no gluing. Great for centers, morning work and home practice.", 16)
     pages[1] = svg(b, 2)

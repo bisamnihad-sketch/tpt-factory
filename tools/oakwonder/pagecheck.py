@@ -111,8 +111,10 @@ def broken_images(svg: str):
 def page_kind(n, meta):
     if n == 1: return "cover"
     if n in (2, 3): return "front"
-    if n == meta["DIV"]: return "divider"
-    if n > meta["DIV"]: return "key"
+    div = meta.get("DIV")
+    if not isinstance(div, int): return "activity"   # no keys: nothing after the activities is a key
+    if n == div: return "divider"
+    if n > div: return "key"
     return "activity"
 
 def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png):
@@ -266,7 +268,10 @@ def make_sheets(build_dir: Path, meta: dict, pngs: list[Path]) -> list[Path]:
     pairs: list[int] = []
     km = {int(k): int(v) for k, v in (meta.get("KEYMAP") or {}).items()}
     for p, *_ in meta.get("TOC", []):
-        k = km[int(p)]
+        k = km.get(int(p))
+        if k is None:
+            if int(p) in awaiting: pairs.append(int(p))
+            continue
         if p in awaiting or k in awaiting: pairs += [int(p), k]
     for i in range(0, len(pairs), 4): made.append(sheet(f"pair-{i // 4 + 1:02d}.png", pairs[i:i + 4]))
     return made

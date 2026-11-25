@@ -29,7 +29,10 @@ def run(d: Path) -> int:
             NAMES |= {STUDIO, COPY}
         except Exception: pass
     NAMES |= {n.upper() for n in NAMES} | {n.lower() for n in NAMES}
-    ok(len(rd.pages) == 3 + 2 * N + 1, f"page count {len(rd.pages)} = 3 front + {N} activities + divider + {N} keys")
+    _km = {int(k): int(v) for k, v in (meta.get("KEYMAP") or {}).items()}
+    n_keys = len(_km)
+    expect = 3 + N + (1 + n_keys if n_keys else 0)
+    ok(len(rd.pages) == expect == int(meta["NP"]), f"page count {len(rd.pages)} = 3 front + {N} activities + {n_keys} keys" + (" + divider" if n_keys else " (no keys)"))
     sizes = {(round(float(p.mediabox.width)), round(float(p.mediabox.height))) for p in rd.pages}
     ok(sizes == {(612, 792)}, f"US Letter on every page {sizes}")
     texts = [p.extract_text() or "" for p in rd.pages]
@@ -38,10 +41,10 @@ def run(d: Path) -> int:
     nomiss = [i + 1 for i, t in enumerate(texts) if not re.search(rf"(^|\s){i+1}(\s|$)", t)]
     ok(not nomiss, "page number on every page" + (f" (missing: {nomiss})" if nomiss else ""))
     keys = [i + 1 for i, t in enumerate(texts) if "ANSWER KEY" in t]
-    ok(len(keys) == N, f"{len(keys)} answer-key pages for {N} activities")
-    _km = {int(k): int(v) for k, v in meta["KEYMAP"].items()}
-    ok(len(_km) == N and len(set(_km.values())) == N, "every activity mapped to its own key page")
+    ok(len(keys) == n_keys, f"{len(keys)} answer-key pages for {n_keys} keyed activities")
+    ok(len(set(_km.values())) == n_keys, "each keyed activity mapped to its own key page")
     for p, title, *_ in meta["TOC"]:
+        if int(p) not in _km: continue
         k = _km[int(p)]; ok(title.split()[0] in texts[k - 1], f"key p{k} repeats activity p{p} '{title}'")
     allt = " ".join(texts)
     listing = (d / "listing.md").read_text(encoding="utf-8") if (d / "listing.md").exists() else ""

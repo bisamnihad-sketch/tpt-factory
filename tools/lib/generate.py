@@ -39,6 +39,13 @@ from pathlib import Path
 DEFAULT_GEMINI_MODEL = "gemini-nano-banana-2.1"
 DEFAULT_VERTEX_MODEL = "gemini-3.1-flash-image"
 DEFAULT_XAI_MODEL = "grok-imagine-image-2.0"
+DEFAULT_KIE_MODEL = "z-image"
+
+KIE_BASE = os.environ.get("KIE_BASE_URL", "https://api.kie.ai").rstrip("/")
+KIE_POLL_SECONDS = 3.0
+KIE_TIMEOUT_SECONDS = float(os.environ.get("KIE_TIMEOUT_SECONDS", "300"))
+# z-image only accepts these five ratios.
+KIE_RATIOS = ("1:1", "4:3", "3:4", "16:9", "9:16")
 
 VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
@@ -103,9 +110,9 @@ def _vertex_available(settings: dict) -> bool:
 
 
 def resolve_backend(brand: dict, requested: str | None = None) -> str:
-    """Return 'xai', 'vertex', 'vertex_express', 'flow', or 'gemini_api'."""
+    """Return 'kie', 'xai', 'vertex', 'vertex_express', 'flow', or 'gemini_api'."""
     chosen = requested or _generation_config(brand).get("backend") or "auto"
-    if chosen in {"xai", "vertex", "vertex_express", "flow", "gemini_api"}:
+    if chosen in {"kie", "xai", "vertex", "vertex_express", "flow", "gemini_api"}:
         return chosen
     if _vertex_available(_vertex_settings(brand)):
         return "vertex"
@@ -155,6 +162,133 @@ def read_service_account(settings: dict) -> tuple[str, str, dict]:
 def _xai_model(brand: dict) -> str:
     gen = _generation_config(brand)
     return (gen.get("models", {}) or {}).get("xai") or DEFAULT_XAI_MODEL
+
+
+def _kie_model(brand: dict) -> str:
+    gen = _generation_config(brand)
+    return (gen.get("models", {}) or {}).get("kie") or DEFAULT_KIE_MODEL
+
+
+def kie_api_key() -> str:
+    """Kie.ai bearer key. Environment first, then the env files builds already read."""
+    name = "KIE_API_KEY"
+    key = os.environ.get(name, "").strip()
+    if key:
+        return key
+    for path in _CC_ENV_FILES + ("/opt/tpt/TPT/.env",):
+        try:
+            for line in open(path, encoding="utf-8"):
+                if line.startswith(name + "="):
+                    value = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    if value:
+                        return value
+        except OSError:
+            continue
+    raise GenerationError(
+        "KIE_API_KEY is not set. Put KIE_API_KEY=<key> in ~/.hermes/.env "
+        "(or export it) to use the Kie.ai image backend."
+    )
+
+
+def _kie_ratio(aspect_ratio: str) -> str:
+    text = (aspect_ratio or "1:1").strip()
+    if text in KIE_RATIOS:
+        return text
+    w, _, h = text.partition(":")
+    try:
+        wf, hf = float(w), float(h)
+    except ValueError:
+        return "1:1"
+    if not wf or not hf:
+        return "1:1"
+    # Nearest supported ratio by log-distance, so 3:2 and 2:3 land on 4:3 and 3:4.
+    import math
+
+    target = math.log(wf / hf)
+    return min(KIE_RATIOS, key=lambda r: abs(math.log(
+        float(r.split(":")[0]) / float(r.split(":")[1])) - target))
+
+
+def _kie_request(path: str, payload: dict | None = None, timeout: int = 60) -> dict:
+    import urllib.error
+    import urllib.request
+
+    url = KIE_BASE + path
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(
+        url, data=data,
+        headers={"Authorization": "Bearer " + kie_api_key(),
+                 "Content-Type": "application/json", "Accept": "application/json"},
+        method="POST" if payload is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = json.loads(resp.read().decode())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode()[:400]
+        raise GenerationError(f"Kie.ai {path} failed: HTTP {exc.code}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise GenerationError(f"Kie.ai {path} failed: {exc}") from exc
+
+    # Kie returns HTTP 200 with a code field that carries the real status.
+    code = body.get("code")
+    if code not in (200, "200", None):
+        msg = body.get("msg") or "no message"
+        raise GenerationError(f"Kie.ai {path} returned code {code}: {msg}")
+    return body
+
+
+def _kie_generate(prompt: str, model: str, aspect_ratio: str, image_size: str) -> bytes:
+    """One image from Kie.ai's async jobs API, returned as raw bytes.
+
+    z-image is a queued task: createTask returns a taskId and the result has to be
+    polled (or delivered by callback). No callBackUrl is sent, so this process polls
+    recordInfo until the task reports success, then downloads the PNG. The model has
+    no resolution parameter — output is 1K — so image_size is accepted but unused.
+    """
+    import urllib.request
+
+    ratio = _kie_ratio(aspect_ratio)
+    create = _kie_request("/api/v1/jobs/createTask", {
+        "model": model,
+        "input": {
+            "prompt": prompt[:1000],
+            "aspect_ratio": ratio,
+            "nsfw_checker": False,
+        },
+    })
+    task_id = ((create.get("data") or {}).get("taskId") or "").strip()
+    if not task_id:
+        raise GenerationError(f"Kie.ai createTask returned no taskId: {create}")
+
+    deadline = time.time() + KIE_TIMEOUT_SECONDS
+    state = ""
+    while time.time() < deadline:
+        time.sleep(KIE_POLL_SECONDS)
+        info = _kie_request(f"/api/v1/jobs/recordInfo?taskId={task_id}")
+        data = info.get("data") or {}
+        state = str(data.get("state") or "").lower()
+        if state == "success":
+            raw = data.get("resultJson") or "{}"
+            try:
+                urls = json.loads(raw).get("resultUrls") or []
+            except json.JSONDecodeError:
+                urls = []
+            if not urls:
+                raise GenerationError(f"Kie.ai task {task_id} succeeded with no result URL")
+            req = urllib.request.Request(urls[0], headers={"User-Agent": "hermes-agent"})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    return resp.read()
+            except Exception as exc:  # noqa: BLE001
+                raise GenerationError(f"Kie.ai result download failed: {exc}") from exc
+        if state in ("fail", "failed", "error"):
+            raise GenerationError(
+                f"Kie.ai task {task_id} failed ({data.get('failCode')}): {data.get('failMsg')}")
+    raise GenerationError(
+        f"Kie.ai task {task_id} still '{state or 'unknown'}' after "
+        f"{KIE_TIMEOUT_SECONDS:.0f}s")
+
 
 
 # ---------------------------------------------------------------------------
@@ -646,6 +780,9 @@ def _generate_bytes(
     """
     if backend == "xai":
         return _xai_generate(prompt, model, aspect_ratio, image_size), "xai.images.generations"
+    if backend == "kie":
+        return (_kie_generate(prompt, model, aspect_ratio, image_size),
+                "kie.jobs.createTask")
 
     problems: list[str] = []
     order = ("models",) if backend in ("vertex", "vertex_express") else ("interactions", "models")
@@ -708,6 +845,8 @@ def generate_image(
         return _flow_generate(prompt, out_path, aspect_ratio, model, quiet)
     if resolved == "xai":
         client, model_id, backend_used = None, _xai_model(brand), "xai"
+    elif resolved == "kie":
+        client, model_id, backend_used = None, _kie_model(brand), "kie"
     else:
         client, model_id, backend_used = _build_client(brand, api_key, resolved)
     model_in_use = model or model_id
@@ -898,6 +1037,8 @@ class GenerationLog:
         for entry in self.entries():
             if str(entry.get("model", "")).startswith("grok-imagine"):
                 total += 0.04
+            elif str(entry.get("model", "")) == "z-image":
+                total += 0.004                      # Kie.ai z-image, flat per image
             else:
                 total += table.get(entry.get("image_size", "1K"), 0.0)
         return round(total, 4)

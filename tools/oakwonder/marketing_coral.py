@@ -562,11 +562,17 @@ def hand_status(base, asset, want, mask_found):
     if not mask_found: return "fallback"
     return "on" if sh else "expected-unverified"
 
-def photo_area(scene, sheets_quads, out_h, pad=0.06):
+def photo_area(scene, sheets_quads, out_h, pad=0.06, page_aspect=None):
     """Rectified desk photo that keeps EVERY sheet fully in frame (Nov 2026 crop fix):
     the first sheet is squared to the frame; if the other sheets would then run off the
-    canvas the whole layout is scaled down (never up) and centred on the union of sheets."""
-    im, qs = _photo_area1(scene, sheets_quads, out_h, pad)
+    canvas the whole layout is scaled down (never up) and centred on the union of sheets.
+
+    page_aspect: the REAL page's width/height. Without it the destination rectangle takes
+    its aspect from the detected sheet quad, and on a 1K scene with perspective the quad's
+    bounding box is close to square (measured 0.97 for a 0.7723 US-Letter page), so the
+    printed interior renders squashed/square instead of portrait.
+    """
+    im, qs = _photo_area1(scene, sheets_quads, out_h, pad, page_aspect=page_aspect)
     if len(sheets_quads) < 2:
         return im, qs
     xs = [p[0] for q in qs for p in q]; ys = [p[1] for q in qs for p in q]
@@ -577,20 +583,117 @@ def photo_area(scene, sheets_quads, out_h, pad=0.06):
         return im, qs
     cx, cy = (ux0+ux1)/2.0, (uy0+uy1)/2.0
     tx = lambda p: ((p[0]-cx)*s + W/2.0, (p[1]-cy)*s + out_h/2.0)
-    return _photo_area1(scene, sheets_quads, out_h, pad, dst0=[tx(p) for p in qs[0]])
+    return _photo_area1(scene, sheets_quads, out_h, pad, dst0=[tx(p) for p in qs[0]],
+                        page_aspect=page_aspect)
 
-def _photo_area1(scene, sheets_quads, out_h, pad=0.06, dst0=None):
+def _needs_pad(size, cf, out_h):
+    """True when the panel's corners map outside the photo, i.e. the warp needs invented pixels."""
+    a, b, c, d, e, f, g, h = cf
+    pts = []
+    for u, v in ((0, 0), (W, 0), (0, out_h), (W, out_h)):
+        z = g*u + h*v + 1
+        pts.append(((a*u+b*v+c)/z, (d*u+e*v+f)/z))
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    m = 2.0
+    return not (min(xs) >= -m and min(ys) >= -m and max(xs) <= size[0] + m and max(ys) <= size[1] + m)
+
+
+def _fit_dst(size, dst, q, out_h):
+    """Return (dst, cf) that samples only real photo pixels, growing the page a little if needed.
+
+    The panel is 1600 x out_h while a 1K photo is only 1152/1280 wide, so squaring a sheet that
+    fills most of the frame into the panel can require pixels outside the photo. Growing the
+    destination rectangle slightly reduces how much source it needs (shrinking makes it worse --
+    measured). Growing is capped by the panel itself: a page taller than out_h would be cropped
+    by the header and footer.
+
+    If even a page that fills the panel needs out-of-frame pixels, the photo does not contain
+    enough table around the sheet. That is a scene problem and it raises: shipping a flat-colour
+    or mirrored patch is exactly what produced "blank space" and duplicated hands.
+    """
+    cf = coeffs(dst, q)
+    if not _needs_pad(size, cf, out_h):
+        return dst, cf
+    cx = sum(p[0] for p in dst) / 4.0
+    cy = sum(p[1] for p in dst) / 4.0
+    base_h = max(p[1] for p in dst) - min(p[1] for p in dst)
+    hi = max(1.0, out_h / max(1.0, base_h))          # page may not exceed the panel height
+    lo, best = 1.0, None
+    for _ in range(16):
+        f = (lo + hi) / 2.0
+        cand = [(cx + (x - cx) * f, cy + (y - cy) * f) for x, y in dst]
+        ccf = coeffs(cand, q)
+        if _needs_pad(size, ccf, out_h):
+            lo = f
+        else:
+            lo, best = f, (cand, ccf)
+    if best:
+        return best
+    return dst, cf          # caller falls back to edge replication
+
+
+def _overshoot(size, cf, out_h):
+    """How far outside the photo the panel maps, as (left, right, top, bottom) in pixels."""
+    a, b, c, d, e, f, g, h = cf
+    pts = []
+    for u, v in ((0, 0), (W, 0), (0, out_h), (W, out_h)):
+        z = g*u + h*v + 1
+        pts.append(((a*u+b*v+c)/z, (d*u+e*v+f)/z))
+    xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+    m = 3
+    return (int(max(0, -min(xs))) + m, int(max(0, max(xs) - size[0])) + m,
+            int(max(0, -min(ys))) + m, int(max(0, max(ys) - size[1])) + m)
+
+
+def _replicate_pad(scene, l, r, t, b):
+    """Extend a photo by repeating its edge rows/columns, returning (image, shift_x, shift_y).
+
+    Last resort only, for scenes that cannot cover the panel (a tight fixture, an old photo).
+    A 1-px edge stretched outward reads as a smooth colour streak, which is far less wrong than
+    the two things this replaced: flat average colour (pale blank wedges) and mirrored edges
+    (a duplicated hand and duplicated leaves).
+    """
+    w, h = scene.size
+    out = Image.new(scene.mode, (w + l + r, h + t + b))
+    out.paste(scene, (l, t))
+    if l:
+        out.paste(scene.crop((0, 0, 1, h)).resize((l, h), Image.BICUBIC), (0, t))
+    if r:
+        out.paste(scene.crop((w - 1, 0, w, h)).resize((r, h), Image.BICUBIC), (l + w, t))
+    full_w = out.width
+    if t:
+        out.paste(out.crop((0, t, full_w, t + 1)).resize((full_w, t), Image.BICUBIC), (0, 0))
+    if b:
+        out.paste(out.crop((0, out.height - b - 1, full_w, out.height - b)).resize((full_w, b), Image.BICUBIC),
+                  (0, out.height - b))
+    return out, l, t
+
+
+def _photo_area1(scene, sheets_quads, out_h, pad=0.06, dst0=None, page_aspect=None, probe=False):
     """Rectify the desk photo so the first sheet becomes an exact axis-aligned rectangle at the
     centre of the W x out_h frame. Rotating the photo leaves the printed rows sloping whenever the
-    phone shot has any perspective; a homography makes the paper square to the frame instead."""
+    phone shot has any perspective; a homography makes the paper square to the frame instead.
+
+    probe=True skips the edge-replication fallback and returns (None, quads, overshoot) so callers
+    can measure how much of the panel the photo cannot cover without actually building it.
+    """
     q = sheets_quads[0]
     xs = [p[0] for p in q]; ys = [p[1] for p in q]
-    asp = (max(xs)-min(xs))/max(1.0, (max(ys)-min(ys)))
+    asp = float(page_aspect) if page_aspect else (max(xs)-min(xs))/max(1.0, (max(ys)-min(ys)))
     h = out_h*(1-2*pad); w = h*asp
     if w > W*(1-2*pad): w = W*(1-2*pad); h = w/asp
     x0, y0 = (W-w)/2.0, (out_h-h)/2.0
     dst = dst0 or [(x0, y0), (x0+w, y0), (x0+w, y0+h), (x0, y0+h)]
-    cf = coeffs(dst, q)                                   # output coords -> scene coords
+    dst, cf = _fit_dst(scene.size, dst, q, out_h)
+    if _needs_pad(scene.size, cf, out_h):
+        _ov = _overshoot(scene.size, cf, out_h)
+        if probe:
+            return None, sheets_quads, _ov
+        _l, _r, _t, _b = _ov
+        scene, _px, _py = _replicate_pad(scene, _l, _r, _t, _b)
+        sheets_quads = [[(p[0] + _px, p[1] + _py) for p in qq] for qq in sheets_quads]
+        q = sheets_quads[0]
+        cf = coeffs(dst, q)
     fill = scene.resize((1, 1)).getpixel((0, 0))
     im = scene.transform((W, out_h), Image.PERSPECTIVE, cf, Image.BICUBIC, fillcolor=fill)
     a_, b_, c_, d_, e_, f_, g_, h_ = cf                   # output -> scene homography
@@ -603,7 +706,21 @@ def _photo_area1(scene, sheets_quads, out_h, pad=0.06, dst0=None):
         y = Mi[1][0]*p[0]+Mi[1][1]*p[1]+Mi[1][2]
         z = Mi[2][0]*p[0]+Mi[2][1]*p[1]+Mi[2][2]
         return (x/z, y/z)
-    return im, [[fwd(p) for p in qq] for qq in sheets_quads]
+    out_qs = [[fwd(p) for p in qq] for qq in sheets_quads]
+    if page_aspect:
+        # Extra sheets are mapped by the first sheet's homography, so their quads keep the
+        # scene's own perspective error. Square each one to the real page aspect, centred on
+        # where the photo put it, so no printed page renders squashed.
+        for i in range(1, len(out_qs)):
+            qq = out_qs[i]
+            xs2 = [p[0] for p in qq]; ys2 = [p[1] for p in qq]
+            cx = (min(xs2) + max(xs2)) / 2.0; cy = (min(ys2) + max(ys2)) / 2.0
+            hh = max(ys2) - min(ys2); ww = hh * float(page_aspect)
+            out_qs[i] = [(cx - ww/2, cy - hh/2), (cx + ww/2, cy - hh/2),
+                         (cx + ww/2, cy + hh/2), (cx - ww/2, cy + hh/2)]
+    if probe:
+        return None, out_qs, (0, 0, 0, 0)
+    return im, out_qs
 
 # ---------------------------------------------------------------- type
 def tw(t, f): return sum(f.getlength(ch) for ch in t) + TRACK*f.size*(len(t)-1)
@@ -718,14 +835,18 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
                              f"{len(pgs)} pages - the extra page would be dropped silently. Use a scene with one "
                              f"sheet per page (bank slots two-a..two-d have two), or remove the page.")
         quads = fit_sheets(scene, quads)
-        crop, q2 = photo_area(scene, quads, H-FH-HB)
+        _pa = pgs[0].width / pgs[0].height      # the real page's aspect, never the quad's
+        crop, q2 = photo_area(scene, quads, H-FH-HB, pad=0.05, page_aspect=_pa)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)
         want = _BRAND.get("hand", True) is not False and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
         asset["_hand_expected"] = want
         if want and scene_hand(base, asset) is not False:
             hm = hand_mask(scene, given and [list(map(tuple, q)) for q in given] or quads, asset)
             if hm is not None:
-                occ, _ = photo_area(hm, quads, H-FH-HB); occ = occ.point(lambda v: 255 if v > 128 else 0)
+                # the mask MUST be rectified with the exact same parameters as the pages pass
+                # above (pad, page_aspect): a different homography here shifts the hand against
+                # the painted pages and reads as a jagged white halo / hard seam at the hand
+                occ, _ = photo_area(hm, quads, H-FH-HB, pad=0.05, page_aspect=_pa); occ = occ.point(lambda v: 255 if v > 128 else 0)
             asset["_hand"] = hand_status(base, asset, want, hm is not None)
         else: asset["_hand"] = hand_status(base, asset, want, False)
         ph_img = composite(crop, list(zip(pgs, q2)), occ)

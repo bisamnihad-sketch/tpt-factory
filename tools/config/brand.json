@@ -120,19 +120,22 @@
     "always_ship_line_art": true
   },
   "image_generation": {
-    "backend": "vertex",
+    "backend": "kie",
     "_backend_values": [
       "auto",
       "gemini_api",
       "vertex",
+      "kie",
       "xai"
     ],
-    "_backend_note": "vertex uses the service account against gemini-nano-banana-2.1: 1K 1:1 for illustrations, 2K for marketing desk scenes. Set ART_BACKEND=xai only to opt back into Grok Imagine.",
+    "_backend_note": "kie uses Kie.ai's z-image (1K output, ~$0.004/image) for illustrations and marketing desk scenes. vertex keeps the old gemini-nano-banana-2.1 lane available; set image_generation.backend back to 'vertex' (or run with ART_BACKEND=vertex) to return to it.",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
       "vertex": "gemini-nano-banana-2.1",
+      "kie": "z-image",
       "xai": "grok-imagine-image-2.0"
     },
+    "_kie_note": "z-image on Kie.ai is an async jobs API (createTask + recordInfo polling), accepts only 1:1, 4:3, 3:4, 16:9, 9:16, has no resolution parameter (fixed ~1K), and caps the prompt at 1000 characters. Key lives in KIE_API_KEY (~/.hermes/.env).",
     "_vertex_model_note": "Confirmed reachable on Vertex AI in this project on the day it was configured: publishers/google/models/gemini-nano-banana-2.1. gemini-3.1-flash-image and gemini-3-pro-image are also available if this one is ever retired. Run tools/py tools/scripts/check_api.py to re-list what the project can reach.",
     "vertex": {
       "credentials_path": "/root/.hermes/vertex-service-account.json",
@@ -225,10 +228,10 @@
       }
     },
     "default_activity_pages": 20,
-    "image_model": "gemini-nano-banana-2.1",
+    "image_model": "z-image",
     "text_model": "grok-4.3",
     "qa_model": "deepseek-v4.1-flash",
-    "_text_model_note": "Illustrations use Vertex gemini-nano-banana-2.1. Grok is only the optional listing/content draft. Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
+    "_text_model_note": "Illustrations use Kie.ai z-image (1K). Grok is only the optional listing/content draft. Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
     "rules": [
       "every activity page has its own answer-key page (same page, answers filled in); coloring keys colored",
       "black and white, US Letter, Andika, © + page number on every page",

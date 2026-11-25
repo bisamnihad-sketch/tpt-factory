@@ -180,6 +180,7 @@ def compile_listing(target_dir: Path) -> dict:
                 page_count = 24
     page_count = int(page_count or 24)
     n_acts = int(meta.get("activities") or len(content.get("activities") or []) or max(1, (page_count - 4) // 2))
+    n_keys = n_acts if meta.get("KEYMAP") is None else len(meta.get("KEYMAP") or {})
 
     title = (existing.get("title") or parsed.get("title") or content.get("title") or slug.replace("-", " ").title()).strip()
     title = BANNED_AI.sub("", title).strip()
@@ -218,14 +219,20 @@ def compile_listing(target_dir: Path) -> dict:
             f"Just print and go — students only need a pencil and crayons (zero cutting, zero gluing, no prep required).\n\n"
             f"WHAT'S INCLUDED ({page_count} Total Pages):\n"
             f"- {n_acts} Student Activity Pages\n"
-            f"- {n_acts} Matching Full-Page Answer Keys (every activity has its own red filled-in key)\n"
-            f"- Table of Contents & Terms of Use\n\n"
+            + (f"- {n_keys} Matching Full-Page Answer Keys (every activity has its own red filled-in key)\n" if n_keys == n_acts else
+               (f"- {n_keys} Full-Page Answer {'Key' if n_keys == 1 else 'Keys'} (tracing pages have no key)\n" if n_keys else ""))
+            + f"- Table of Contents & Terms of Use\n\n"
             f"ACTIVITIES INSIDE:\n{act_lines}\n\n"
             f"PERFECT FOR:\n- Morning work & bell ringers\n- Literacy & math centers\n- Early finishers\n- Sub tubs & homework packets"
         ).strip()
     desc = BANNED_AI.sub("created", desc)
     if str(page_count) not in desc:
-        desc = f"This {page_count}-page resource includes {n_acts} no-prep student pages and {n_acts} matching answer keys.\n\n" + desc
+        if n_keys == n_acts:
+            desc = f"This {page_count}-page resource includes {n_acts} no-prep student pages and {n_acts} matching answer keys.\n\n" + desc
+        elif n_keys:
+            desc = f"This {page_count}-page resource includes {n_acts} no-prep student pages and {n_keys} answer {'key' if n_keys == 1 else 'keys'}. Tracing pages have no key.\n\n" + desc
+        else:
+            desc = f"This {page_count}-page resource includes {n_acts} no-prep student pages. No answer keys.\n\n" + desc
 
     keywords = parsed.get("keywords") or existing.get("keywords") or []
     if len(keywords) < 5:
@@ -271,7 +278,7 @@ def compile_listing(target_dir: Path) -> dict:
         "keywords": keywords[:20],
         "standards_ccss": standards[:15],
         "page_count": page_count,
-        "answer_key": "Included",
+        "answer_key": "Included" if n_keys else "Not Included",
         "price": price,
         "price_approved": True,
         "files": {

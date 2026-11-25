@@ -68,8 +68,12 @@ class RenderBaseline(unittest.TestCase):
         out = _support.tmpdir("packet")
         with mock.patch.object(packet, "html_to_pdf", _stub_pdf):
             meta = packet.build(Path(CONTENT), Path(out), gate=False)
-        self.assertEqual(meta["NP"], 10)
+        self.assertEqual(meta["NP"], 8)
         self.assertEqual(meta["activities"], 3)
+        self.assertEqual(meta["KEYMAP"], {6: 8})
+        self.assertEqual(meta["DIV"], 7)
+        raw = _read(os.path.join(out, "packet.html"))
+        self.assertEqual(raw.count("ANSWER KEY"), 1)
 
         html = _normalise(_read(os.path.join(out, "packet.html")), out)
         html = _mask_draft_cover(html)

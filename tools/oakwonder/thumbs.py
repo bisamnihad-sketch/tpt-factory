@@ -46,7 +46,7 @@ def _theme(C: dict, meta: dict) -> str:
     words = [w for w in raw.split() if w.lower() not in
              ("and", "the", "a", "of", "no", "prep", "preschool", "prek", "pre-k", "kindergarten")]
     while len(words) > 1 and words[-1].lower() in GENERIC: words.pop()
-    return " ".join(words[:2]).upper() or meta["slug"].split("-")[0].upper()
+    return " ".join(words[:3]).upper() or meta["slug"].split("-")[0].upper()
 
 
 def _phrase(theme: str) -> str:
@@ -139,9 +139,21 @@ def derive(build: Path, pack: str | None = None) -> dict:
     # (test_scenebank caught the drift). Allocating it first also keeps that numeral key off
     # every other asset, which matters because it runs across both sheets.
     t4_colour = pick([colour[0]]) if colour else []
-    # answer keys pairs an activity with ITS OWN key, so it is allocated before the free picks
-    act3 = rest[-1] if rest else cover_p
-    t3 = pick([act3, keymap.get(act3, 0)], 2)
+    n_keys = len(keymap)
+    key_bit = " + ANSWER KEYS" if n_keys else ""
+    keyed_acts = [p for p in toc if p in keymap]
+    if n_keys == n_act:
+        act3 = rest[-1] if rest else cover_p
+        t3 = pick([act3, keymap.get(act3, 0)], 2)
+        t3_title, t3_sub = "ANSWER KEYS", "A KEY FOR EVERY ACTIVITY"
+    elif n_keys:
+        act3 = keyed_acts[-1]
+        t3 = pick([act3, keymap[act3]], 2)
+        t3_title, t3_sub = "ANSWER KEYS", f"{n_keys} KEYS FOR {n_act} PAGES"
+    else:
+        act3 = rest[-1] if rest else cover_p
+        t3 = pick([act3], 2)
+        t3_title, t3_sub = "PRACTICE PAGES", "TRACING PAGES HAVE NO KEY"
     t1 = pick([2, rest[-2] if len(rest) > 1 else (rest[0] if rest else cover_p)], 2)
     mid = rest[max(0, len(rest) // 2 - 1):] + rest
     t2 = pick(mid, 2)
@@ -151,11 +163,11 @@ def derive(build: Path, pack: str | None = None) -> dict:
         {"name": "cover", "title": _cover_title(theme),
          "sub": f"NO PREP {grade} PACKET",
          "scene": f"@bank/{SLOT_FOR['cover']}", "pages": [files[cover_p]]},
-        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {_phrase(theme)} + ANSWER KEYS",
+        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {_phrase(theme)}{key_bit}",
          "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
-        {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES + ANSWER KEYS",
+        {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES{key_bit}",
          "scene": f"@bank/{SLOT_FOR['thumb-2']}", "pages": t2},
-        {"name": "thumb-3", "title": "ANSWER KEYS", "sub": "A KEY FOR EVERY ACTIVITY",
+        {"name": "thumb-3", "title": t3_title, "sub": t3_sub,
          "scene": f"@bank/{SLOT_FOR['thumb-3']}", "pages": t3},
         {"name": "thumb-4", "title": "SKILLS INSIDE", "sub": _skills(acts),
          "scene": f"@bank/{SLOT_FOR['thumb-4']}", "pages": t4},

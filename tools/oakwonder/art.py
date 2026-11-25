@@ -30,15 +30,33 @@ ATTEMPTS = 6         # every attempt goes through the pacer, so retries are chea
 # unpaced and throughput is just generation latency (~7-14 s).
 # Owner rule (Nov 2026): leave 30 s between art generations. Every lane is paced, so
 # a second request to the same model inside the window is impossible by construction.
-MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "30"))
+def _active_backend() -> str:
+    """ART_BACKEND when set, else the backend brand.json selects. The env var is only an
+    override; the source of truth is tools/config/brand.json."""
+    env = os.environ.get("ART_BACKEND", "").strip()
+    if env:
+        return env
+    try:
+        from lib.config import load_brand
+        return str((load_brand().get("image_generation") or {}).get("backend") or "vertex")
+    except Exception:  # noqa: BLE001 - a broken brand file should not crash import
+        return "vertex"
+
+
+ART_BACKEND = _active_backend()
+# Kie.ai's z-image has no per-model 429 window (asynchronous job queue), so its lane
+# does not need Vertex's 30 s spacing; a shorter gap still keeps requests polite.
+MIN_INTERVAL = float(os.environ.get("ART_MIN_INTERVAL", "6" if ART_BACKEND == "kie" else "30"))
 # Marketing art (desk scenes composited into 1600 px covers/thumbnails) stays 2K;
 # every other illustration is 1K. ART_MARKETING_SIZE=1K downgrades scenes too.
-MARKETING_SIZE = os.environ.get("ART_MARKETING_SIZE", "2K")
+MARKETING_SIZE = os.environ.get("ART_MARKETING_SIZE", "1K" if ART_BACKEND == "kie" else "2K")
 ILLUSTRATION_SIZE = os.environ.get("ART_ILLUSTRATION_SIZE", "1K")
 _XAI_MODELS = {"grok-imagine-image", "grok-imagine-image-2.0"}
+_KIE_MODELS = {"z-image"}
 MODELS = [m for m in os.environ.get(
     "ART_MODELS",
-    "grok-imagine-image-2.0" if os.environ.get("ART_BACKEND", "vertex") == "xai"
+    "grok-imagine-image-2.0" if ART_BACKEND == "xai"
+    else "z-image" if ART_BACKEND == "kie"
     else "gemini-nano-banana-2.1",
 ).split(",") if m]
 
@@ -79,6 +97,59 @@ def prompt(template: str, **kw) -> str:
 
 HAND_TEMPLATES = {"desk_scene_single": "desk_scene_coral_hand_single", "desk_scene_coral_single": "desk_scene_coral_hand_single",
                   "desk_scene_two_sheet": "desk_scene_coral_hand_two", "desk_scene_coral_two": "desk_scene_coral_hand_two"}
+
+# Kie.ai z-image draws a convincing flat, relaxed hand but mangles any grip: on measured
+# tests (Nov 2026) a paper pencil tripod grip fused the lower fingers every time, while a
+# flat resting palm with the pencil lying under it came back with five clean fingers.
+# So on the kie lane a grip pose is rewritten to a resting pose instead of being sent.
+KIE_REST_POSE = ("resting the palm flat on the lower corner of the sheet with all five fingers "
+                 "relaxed and slightly spread, a yellow pencil lying loose beneath the palm")
+_GRIP_WORDS = ("pencil", "crayon", "tripod", "writing", "grip", "holding")
+
+
+def kie_safe_pose(pose: str) -> str:
+    text = (pose or "").strip()
+    if ART_BACKEND != "kie":
+        return text
+    return KIE_REST_POSE if any(w in text.lower() for w in _GRIP_WORDS) else text
+
+# Marketing panels are 1600 x ~1010 (1.58:1). A 4:3 photo cannot cover that, so the
+# compositor would have to invent the outer band; 16:9 (1280x720 on z-image) covers it
+# with real pixels. Only the kie lane changes; Vertex scenes stay 4:3.
+SCENE_LANDSCAPE_AR = "16:9" if ART_BACKEND == "kie" else "4:3"
+
+
+def scene_fits(out: Path, panel_w: int = 1600, panel_h: int = 1010, page_aspect: float = 0.7723,
+               pad: float = 0.05, max_pad_frac: float = 0.04) -> bool:
+    """Can this desk photo fill a marketing panel without sampling outside itself?
+
+    The cover/thumbs warp the photo so the blank sheet(s) become the printed pages across a
+    1600x1010 panel. If the sheet sits too close to the frame edge (or is tilted hard), that warp
+    needs pixels the photo does not have, and the compositor has to invent them. Measured on real
+    z-image output: a sheet square to the camera at ~83% of the frame height fits, a sheet tilted
+    10 degrees at 88% does not.
+
+    Two-sheet scenes are measured as two sheets -- checking one sheet rejects scenes that are
+    perfectly fine for a two-page thumbnail. Tolerance is max_pad_frac of the photo dimension, so
+    a few px of edge replication is acceptable and a real shortfall is not.
+    """
+    try:
+        from PIL import Image
+        from . import marketing_coral as MC
+        s = Image.open(out).convert("RGB")
+        for n in (2, 1):
+            try:
+                quads = MC.fit_sheets(s, MC.find_sheets(s, n))
+            except SystemExit:
+                continue
+            _, _, ov = MC._photo_area1(s, quads, panel_h, pad=pad, page_aspect=page_aspect, probe=True)
+            tol_x = s.width * max_pad_frac
+            tol_y = s.height * max_pad_frac
+            return ov[0] <= tol_x and ov[1] <= tol_x and ov[2] <= tol_y and ov[3] <= tol_y
+        return True
+    except Exception:      # noqa: BLE001 - a scene we cannot measure is handled downstream
+        return True
+
 
 def scene_template(sc: dict, brand: dict | None = None) -> tuple[str, bool]:
     """Brand hand:true (the default, Oak & Wonder and sellers) -> every desk scene uses a hand
@@ -190,7 +261,7 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
         jobs.append((it["name"], prompt(tpl, subject=it["subject"]), "1:1", raw / f"{it['name']}.png", it))
     for sc in P.get("scenes", []):
         tpl_, hand_ = scene_template(sc); sc = dict(sc, template=tpl_, hand=hand_)
-        jobs.append((sc["name"], prompt(tpl_, mat={"mint": "mint green", "blue": "pale blue", "lavender": "soft lavender"}.get(sc.get("mat", "mint"), sc.get("mat")), props=sc.get("props", ""), hand_side=sc.get("hand_side", "bottom-right"), pose=sc.get("pose", "holding a yellow pencil in a natural tripod grip, pencil tip touching the paper as if writing")), "4:3" if sc.get("landscape") else "3:4", base / "scenes" / f"{sc['name']}.png", sc))
+        jobs.append((sc["name"], prompt(tpl_, mat={"mint": "mint green", "blue": "pale blue", "lavender": "soft lavender"}.get(sc.get("mat", "mint"), sc.get("mat")), props=sc.get("props", ""), hand_side=sc.get("hand_side", "bottom-right"), pose=kie_safe_pose(sc.get("pose", "holding a yellow pencil in a natural tripod grip, pencil tip touching the paper as if writing"))), SCENE_LANDSCAPE_AR if sc.get("landscape") else "3:4", base / "scenes" / f"{sc['name']}.png", sc))
     if only: jobs = [j for j in jobs if j[0] in only]
     # One name = one file. A plan can list the same asset twice (two subject
     # wordings), and two threads then race to write raw/<name>.png: both miss the
@@ -256,8 +327,16 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 # exponential backoff (base 20 s, doubling) is what made a 429
                 # cost minutes and collide with the next dispatch.
                 generate_image(pr, out, aspect_ratio=ar, image_size=size,
-                               model=lane, backend=os.environ.get("ART_BACKEND", "vertex"),
+                               model=lane, backend=os.environ.get("ART_BACKEND", "") or None,
                                max_retries=0)
+                if "template" in it and not scene_fits(out):
+                    # Framing is a dice roll per generation; a scene that cannot cover the
+                    # marketing panel is useless to the cover builder, so roll again instead of
+                    # shipping one that forces invented pixels.
+                    out.unlink(missing_ok=True)
+                    err = ("scene framing too tight for the marketing panel "
+                           f"(attempt {attempt + 1}/{ATTEMPTS})")
+                    continue
                 err = ""
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop

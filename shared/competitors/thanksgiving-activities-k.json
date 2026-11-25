@@ -1,0 +1,239 @@
+{
+ "term": "thanksgiving activities",
+ "grade": "K",
+ "query": "thanksgiving activities",
+ "total": 999,
+ "fetched_at": "2026-11-17T01:07:51+00:00",
+ "products": [
+  {
+   "title": "Turkey Craft for Kindergarten",
+   "price": 2.0,
+   "reviews": 70,
+   "url": "https://www.teacherspayteachers.com/Product/P-0",
+   "snippet": "Trace the numbers to 10, color, cut and glue the turkey.",
+   "tags": [
+    "kindergarten"
+   ],
+   "skills": [
+    "number tracing"
+   ],
+   "formats": [
+    "craft",
+    "cut and paste"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Writing Prompts",
+   "price": 4.5,
+   "reviews": 700,
+   "url": "https://www.teacherspayteachers.com/Product/P-1",
+   "snippet": "No prep writing prompts and sentence starters. 20 pages.",
+   "tags": [
+    "kindergarten"
+   ],
+   "skills": [
+    "writing"
+   ],
+   "formats": [
+    "no prep"
+   ],
+   "pages": 20
+  },
+  {
+   "title": "Thanksgiving Math Centers",
+   "price": 6.0,
+   "reviews": 300,
+   "url": "https://www.teacherspayteachers.com/Product/P-2",
+   "snippet": "Ten frames, counting and addition task cards for centers.",
+   "tags": [
+    "kindergarten"
+   ],
+   "skills": [
+    "counting",
+    "ten frames",
+    "addition"
+   ],
+   "formats": [
+    "centers"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Bingo",
+   "price": 3.0,
+   "reviews": 290,
+   "url": "https://www.teacherspayteachers.com/Product/P-3",
+   "snippet": "Bingo game with Google Slides.",
+   "tags": [
+    "kindergarten"
+   ],
+   "skills": [],
+   "formats": [
+    "game",
+    "digital"
+   ],
+   "pages": null
+  }
+ ],
+ "summary": {
+  "skills": {
+   "number tracing": 1,
+   "writing": 1,
+   "counting": 1,
+   "ten frames": 1,
+   "addition": 1
+  },
+  "formats": {
+   "craft": 1,
+   "cut and paste": 1,
+   "no prep": 1,
+   "centers": 1,
+   "game": 1,
+   "digital": 1
+  },
+  "median_price": 3.75,
+  "median_pages": 20,
+  "median_reviews": 295,
+  "crowded": [
+   "number tracing",
+   "writing",
+   "counting",
+   "ten frames",
+   "addition"
+  ],
+  "gaps": [
+   "subtraction",
+   "number bonds",
+   "number order",
+   "comparing",
+   "patterns",
+   "shapes",
+   "graphing",
+   "measurement",
+   "color by number",
+   "letters",
+   "beginning sounds",
+   "cvc words",
+   "sight words",
+   "rhyming",
+   "syllables",
+   "reading",
+   "vocabulary",
+   "position words",
+   "fine motor",
+   "sorting",
+   "sequencing",
+   "visual discrimination",
+   "dot to dot"
+  ],
+  "not_no_prep": 3,
+  "sample": 4,
+  "page_types": {
+   "number bonds": [
+    "number_bonds"
+   ],
+   "counting": [
+    "count_and_circle",
+    "count_and_write"
+   ],
+   "number order": [
+    "missing_numbers",
+    "number_line_jumps"
+   ],
+   "reading": [
+    "reading_comprehension",
+    "read_and_match"
+   ],
+   "syllables": [
+    "syllable_clap"
+   ],
+   "subtraction": [
+    "subtraction_crossout"
+   ],
+   "rhyming": [
+    "match_same"
+   ],
+   "number tracing": [
+    "trace_numbers"
+   ],
+   "graphing": [
+    "picture_graph",
+    "read_bar_graph"
+   ],
+   "addition": [
+    "addition_pictures",
+    "number_line_jumps"
+   ],
+   "beginning sounds": [
+    "beginning_sound",
+    "letter_sound_write"
+   ],
+   "visual discrimination": [
+    "find_and_color",
+    "match_same"
+   ],
+   "vocabulary": [
+    "label_picture",
+    "trace_and_copy_words"
+   ],
+   "fine motor": [
+    "trace_shapes",
+    "dot_to_dot"
+   ],
+   "patterns": [
+    "pattern_ab"
+   ],
+   "measurement": [
+    "measure_length",
+    "order_by_size"
+   ],
+   "sight words": [
+    "trace_words",
+    "fill_in_the_blank"
+   ],
+   "comparing": [
+    "compare_quantities",
+    "bigger_smaller"
+   ],
+   "writing": [
+    "sentence_starter",
+    "list_writing",
+    "trace_sentences"
+   ],
+   "cvc words": [
+    "letter_sound_write",
+    "read_and_match"
+   ],
+   "sequencing": [
+    "sequence_123",
+    "order_by_size"
+   ],
+   "position words": [
+    "position_words"
+   ],
+   "sorting": [
+    "category_sort",
+    "digraph_sort"
+   ],
+   "letters": [
+    "trace_words",
+    "letter_sound_write"
+   ],
+   "shapes": [
+    "trace_shapes",
+    "shape_hunt"
+   ],
+   "ten frames": [
+    "ten_frames"
+   ],
+   "color by number": [
+    "color_by_code"
+   ],
+   "dot to dot": [
+    "dot_to_dot"
+   ]
+  }
+ },
+ "cached": false
+}

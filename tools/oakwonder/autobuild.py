@@ -635,8 +635,40 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repair", action="store_true",
                     help="let the grade reviewer's objections be repaired in place by the drafter "
                          "instead of stopping the build for a human/agent")
+    ap.add_argument("--allow-dirty", action="store_true",
+                    help="run even when tools/ shared/ tests/ carry uncommitted changes (discouraged)")
     a = ap.parse_args(argv)
+    _refuse_dirty_toolkit(allow=a.allow_dirty)
     return run_autobuild(Path(a.build), order_id=a.order, pack=a.pack, repair=a.repair)
+
+
+def _refuse_dirty_toolkit(allow: bool = False) -> None:
+    """Fail fast when the shared toolkit has uncommitted changes.
+
+    A build renders against whatever code is in the working tree; uncommitted WIP in
+    tools/ or shared/ once shifted the hand-mask homography and burned a full order on
+    a 07b QA failure (order f0c87eaf). The gate makes that state explicit BEFORE any
+    paid call instead of after a 30-minute failure. Commit or stash first, or pass
+    --allow-dirty when the drift is understood and wanted.
+    """
+    import os
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    try:
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--", "tools", "shared", "tests"],
+            cwd=root, capture_output=True, text=True, timeout=10,
+        ).stdout.strip()
+    except Exception:
+        return  # no git / timeout: never block a build on the checker itself
+    if dirty and not (allow or os.environ.get("OW_ALLOW_DIRTY")):
+        n = len(dirty.splitlines())
+        raise SystemExit(
+            f"refusing to build: the shared toolkit has {n} uncommitted change(s) "
+            f"(tools/ shared/ tests/). A build renders against this exact code, so "
+            f"commit or stash first — this is what let order f0c87eaf fail at 07b on "
+            f"uncommitted WIP. Override once with --allow-dirty if you really mean it."
+        )
 
 
 if __name__ == "__main__":

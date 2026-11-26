@@ -411,6 +411,36 @@ def fit_sheets(scene, quads, target=GHOST_TARGET):
     return best[1]
 
 
+def equal_sheets(quads, gutter=None):
+    """Two pages on one desk must read the same size.
+
+    The desk photos put their sheets at slightly different depths, so a fitted pair came out as
+    697x903 beside 759x982 - 9% apart, which reads as one big page and one small one (owner report).
+    Every quad is resized to the pair's mean size and the row is re-spaced on its own centre with a
+    constant gutter, so the pages are identical and cannot overlap however close the photo's sheets
+    were. A single page is returned untouched.
+    """
+    if len(quads) < 2: return quads
+    geo = []
+    for q in quads:
+        e = [((q[i][0]-q[(i+1) % 4][0])**2 + (q[i][1]-q[(i+1) % 4][1])**2) ** 0.5 for i in range(4)]
+        geo.append({"w": (e[0]+e[2])/2, "h": (e[1]+e[3])/2,
+                    "cx": sum(p[0] for p in q)/4, "cy": sum(p[1] for p in q)/4})
+    W = sum(g["w"] for g in geo)/len(geo); H = sum(g["h"] for g in geo)/len(geo)
+    # level the row: a pair that sits a few pixels out of line also reads as "one big, one small"
+    cy = sum(g["cy"] for g in geo)/len(geo)
+    gap = gutter if gutter else max(10.0, W*0.02)
+    geo.sort(key=lambda g: g["cx"])
+    total = W*len(geo) + gap*(len(geo)-1)
+    mid = (geo[0]["cx"] + geo[-1]["cx"])/2
+    x = mid - total/2
+    out = []
+    for g in geo:
+        out.append([(x, cy-H/2), (x+W, cy-H/2), (x+W, cy+H/2), (x, cy+H/2)])
+        x += W + gap
+    return out
+
+
 def composite(scene, sheets, occ=None):
     """sheets: [(page_img, quad)] -> photo with the real pages lying on the desk.
 
@@ -501,9 +531,18 @@ def composite(scene, sheets, occ=None):
         ghosts.append(round(g / max(1, mb.histogram()[255]), 4))
     out = Image.fromarray(np.clip(out, 0, 255).astype("uint8"))
     if occ is not None:   # hand/pencil on top of the page + its soft shadow on the page
-        sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.008)))
-        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(5, sw/140))), pages_m).point(lambda v: 255-int(v*0.09))
+        # a hand cut on a 1 px edge over a 9% wash reads as a sticker floating above the sheet
+        # (owner: "you still fail at the child hand"). Shadow it like a body resting on paper: a
+        # wider, stronger contact shadow, then a feathered paste so the sleeve blends into the print.
+        sh_ = Image.new("L", (sw, sh), 0); sh_.paste(occ, (int(sw*0.006), int(sw*0.009)))
+        sh_ = ImageChops.multiply(sh_.filter(ImageFilter.GaussianBlur(max(6, sw/110))), pages_m).point(lambda v: 255-int(v*0.20))
         out = ImageChops.multiply(out, Image.merge("RGB", (sh_, sh_, sh_)))
+        # contact shadow: the last few pixels of paper around the skin go dark. It has to be a RING
+        # outside the mask - anything painted under the hand is covered again when the hand is pasted,
+        # which is why the first attempt left the hand looking airbrushed onto the page.
+        ring = ImageChops.subtract(occ.filter(ImageFilter.GaussianBlur(max(2, sw/700))), occ)
+        ring = ImageChops.multiply(ring, pages_m).point(lambda v: 255-int(v*0.38))
+        out = ImageChops.multiply(out, Image.merge("RGB", (ring, ring, ring)))
         # a hard mask: a semi-transparent edge painted the desk photo over the print as a grey haze
         hand = scene
         try:   # a vertical band in the source photo would reappear across the wrist: flatten it here only
@@ -517,7 +556,10 @@ def composite(scene, sheets, occ=None):
                 hand = Image.fromarray(_np.clip(arr, 0, 255).astype("uint8"))
         except Exception:
             hand = scene
-        out.paste(hand, (0, 0), occ.point(lambda v: 255 if v > 96 else 0).filter(ImageFilter.GaussianBlur(1.2)))
+        # feathered alpha, not a binary cut: the old >96 threshold left a hard digital edge around
+        # the wrist and fingers that read as a collage cut-out
+        al = occ.point(lambda v: 0 if v <= 20 else (255 if v >= 110 else int(255 * (v - 20) / 90)))
+        out.paste(hand, (0, 0), al.filter(ImageFilter.GaussianBlur(max(1.8, sw/900))))
     # deterministic grain: effect_noise() is unreachable from random.seed(), so identical builds
     # produced different pixels. common.noise_l is seeded and gives the same grain every run.
     noise = _C.noise_l(sw, sh, 10).convert("RGB")
@@ -840,7 +882,7 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
             raise SystemExit(f"{asset.get('name')}: the scene shows {len(quads)} sheet(s) but the asset lists "
                              f"{len(pgs)} pages - the extra page would be dropped silently. Use a scene with one "
                              f"sheet per page (bank slots two-a..two-d have two), or remove the page.")
-        quads = fit_sheets(scene, quads)
+        quads = equal_sheets(fit_sheets(scene, quads))
         _pa = pgs[0].width / pgs[0].height      # the real page's aspect, never the quad's
         crop, q2 = photo_area(scene, quads, H-FH-HB, pad=0.05, page_aspect=_pa)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)

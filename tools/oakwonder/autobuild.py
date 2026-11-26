@@ -643,20 +643,29 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _refuse_dirty_toolkit(allow: bool = False) -> None:
-    """Fail fast when the shared toolkit has uncommitted changes.
+    """Fail fast when the shared *code* has uncommitted changes.
 
     A build renders against whatever code is in the working tree; uncommitted WIP in
-    tools/ or shared/ once shifted the hand-mask homography and burned a full order on
+    tools/ or tests/ once shifted the hand-mask homography and burned a full order on
     a 07b QA failure (order f0c87eaf). The gate makes that state explicit BEFORE any
-    paid call instead of after a 30-minute failure. Commit or stash first, or pass
-    --allow-dirty when the drift is understood and wanted.
+    paid call instead of after a 30-minute failure.
+
+    Build OUTPUT is not drift. Every build appends to shared/activity_log.json and seeds
+    shared/clipart/, so watching all of shared/ made the first successful build block
+    every later one (the tree could never be clean again without a commit per build).
+    Those two runtime stores are excluded; authored shared data (scenes, competitors,
+    config) is still checked.
     """
     import os
     import subprocess
     root = Path(__file__).resolve().parents[2]
     try:
         dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--", "tools", "shared", "tests"],
+            ["git", "status", "--porcelain", "--",
+             "tools", "tests", "shared",
+             ":(exclude)shared/activity_log.json",
+             ":(exclude)shared/clipart",
+             ":(exclude)shared/clipart/**"],
             cwd=root, capture_output=True, text=True, timeout=10,
         ).stdout.strip()
     except Exception:
@@ -664,8 +673,8 @@ def _refuse_dirty_toolkit(allow: bool = False) -> None:
     if dirty and not (allow or os.environ.get("OW_ALLOW_DIRTY")):
         n = len(dirty.splitlines())
         raise SystemExit(
-            f"refusing to build: the shared toolkit has {n} uncommitted change(s) "
-            f"(tools/ shared/ tests/). A build renders against this exact code, so "
+            f"refusing to build: the shared toolkit has {n} uncommitted code change(s) "
+            f"(tools/ tests/ authored shared data). A build renders against this exact code, so "
             f"commit or stash first — this is what let order f0c87eaf fail at 07b on "
             f"uncommitted WIP. Override once with --allow-dirty if you really mean it."
         )

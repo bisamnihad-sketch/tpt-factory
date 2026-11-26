@@ -631,6 +631,29 @@ def _drive_fingerprint(files):
     return h.hexdigest()[:16]
 
 
+def _delivery_gate(d, order_id):
+    """Why this product must not go to Drive, or "" when it may.
+
+    A failed build used to leave its copied assets in products/<slug>/ and the folder still
+    reached Drive (order f0c87eaf: 07b marketing QA failed at 21:43, delivered 22:41), so a
+    set the operator had already rejected was what he downloaded. Two facts settle it: the
+    packet QA record must be a pass, and the order's build row must not be failed/stopped.
+    """
+    rep = rj(os.path.join(d, "qa", "pages.json"), {}) or {}
+    st = str(rep.get("status") or "").lower()
+    if st and st != "pass":
+        return "page QA is %s on this product - finish or rebuild it before delivery" % st
+    if order_id:
+        try:
+            b = BU.get(order_id) or {}
+        except Exception:
+            b = {}
+        bs = str(b.get("status") or "")
+        if bs in ("failed", "stopped"):
+            return "order %s ended %s - only a finished build can be delivered" % (order_id, bs)
+    return ""
+
+
 def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, auto=False):
     """Upload a product to iTpt Workspace/<store>/<slug>. Idempotent: a product already
     delivered with the same files is not uploaded again (force=True makes a new -vN copy);
@@ -642,6 +665,11 @@ def drive_deliver_product(user, slug, actor_id, ip, force=False, order_id=None, 
     if not files:
         return 400, {"error": "this product has no finished files yet"}
     d = PR.folder(ctx, slug); sp = os.path.join(d, "drive.json")
+    if not force:
+        block = _delivery_gate(d, order_id)
+        if block:
+            SA.audit("drive_deliver_blocked", actor_id, slug, ("auto: " if auto else "") + block, ip)
+            return 409, {"error": block, "blocked": True}
     with DRIVE_LOCK:
         st = rj(sp, {}) or {}
         fp = _drive_fingerprint(files)

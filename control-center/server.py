@@ -643,6 +643,10 @@ def _delivery_gate(d, order_id):
     st = str(rep.get("status") or "").lower()
     if st and st != "pass":
         return "page QA is %s on this product - finish or rebuild it before delivery" % st
+    if not order_id:
+        # the manual route passes no order id; the product's own record names the order
+        meta = rj(os.path.join(d, "meta.json"), {}) or {}
+        order_id = str(meta.get("order_id") or "") or None
     if order_id:
         try:
             b = BU.get(order_id) or {}

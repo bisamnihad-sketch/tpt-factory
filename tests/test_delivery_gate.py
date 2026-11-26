@@ -43,6 +43,12 @@ class DeliveryGate(unittest.TestCase):
         self._status("awaiting_vision")
         self.assertIn("page QA is awaiting_vision", server._delivery_gate(self.d, self.oid))
 
+    def test_manual_route_reads_the_order_from_meta(self):
+        """POST /api/products/<slug>/drive passes no order id; meta.json names the order."""
+        with open(os.path.join(self.d, "meta.json"), "w") as f:
+            json.dump({"order_id": self.oid}, f)
+        self.assertIn("ended failed", server._delivery_gate(self.d, None))
+
     def test_missing_qa_record_is_not_a_block(self):
         """Older products predate qa/pages.json; they must not become undeliverable."""
         os.unlink(os.path.join(self.d, "qa", "pages.json"))

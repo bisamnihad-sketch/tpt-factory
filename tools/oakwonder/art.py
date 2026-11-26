@@ -90,6 +90,27 @@ def _pace(model: str, interval: float) -> None:
         last[0] = time.time()
 
 
+def _vertex_model() -> str:
+    """The Vertex lane's model, from brand.json (data, not a constant)."""
+    try:
+        from lib.config import load_brand
+        return str(((load_brand().get("image_generation") or {}).get("models") or {}).get("vertex")
+                   or "gemini-nano-banana-2.1")
+    except Exception:  # noqa: BLE001
+        return "gemini-nano-banana-2.1"
+
+
+# An empty account must not kill a build. Kie.ai answers HTTP 402 "Credits insufficient"; that is
+# a billing state, not a prompt problem, so the job is worth one attempt on the Vertex lane.
+_CREDIT_MARKERS = ("402", "insufficient credit", "credits insufficient", "insufficient credit",
+                   "billing", "payment required", "quota exceeded", "no credit")
+
+
+def _is_credit_error(exc) -> bool:
+    t = str(exc).lower()
+    return any(m in t for m in _CREDIT_MARKERS)
+
+
 def prompt(template: str, **kw) -> str:
     t = (PROMPTS / f"{template}.txt").read_text(encoding="utf-8")
     t = "\n".join(l for l in t.splitlines() if not l.startswith("#")).strip()
@@ -341,6 +362,23 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
+                if _is_credit_error(e) and ART_BACKEND != "vertex":
+                    # The primary lane is out of money: finish the job on Vertex rather than
+                    # leave the build half-illustrated. Same prompt, same size, own 30 s lane.
+                    try:
+                        vm = _vertex_model()
+                        _pace(vm, 30.0)
+                        generate_image(pr, out, aspect_ratio=ar, image_size=size,
+                                       model=vm, backend="vertex", max_retries=0)
+                        if "template" in it and not scene_fits(out):
+                            out.unlink(missing_ok=True)
+                            err += " | vertex fallback: scene framing too tight for the marketing panel"
+                            break
+                        lane = f"vertex:{vm} (fallback)"; err = ""
+                        break
+                    except Exception as e2:                # noqa: BLE001
+                        err += f" | vertex fallback failed: {str(e2)[:160]}"
+                        break
                 # A bad prompt or a missing model never becomes right by waiting;
                 # only capacity errors and deadlines deserve another attempt.
                 if not is_retryable(e):

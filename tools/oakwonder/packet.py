@@ -107,9 +107,42 @@ class Art:
         return f"<image x='{x+(w-dw)/2:.1f}' y='{y+(h-dh)/2:.1f}' width='{dw:.1f}' height='{dh:.1f}' href='{data_uri(p)}'/>"
 
 def footer(n): return T(408, 1022, f"© {STUDIO}", 15) + T(756, 1022, str(n), 15, "end")
+def _fit_lines(text, max_w, start, min_size, max_lines=2):
+    """Single line if it fits, otherwise shrink, otherwise wrap up to `max_lines`.
+
+    The header used to draw title and instruction at a fixed size: a 43-char title and a
+    70-char direction both ran off the page inside 0.25 in of the edge and failed QA
+    (build bf1f5fa3). Andika ~0.55 em per char is close enough to choose breaks.
+    """
+    text = " ".join((text or "").split())
+    if not text:
+        return [""], start
+    for size in range(start, min_size - 1, -1):
+        budget = max(1, int(max_w / (size * 0.55)))
+        if len(text) <= budget:
+            return [text], size
+        if max_lines > 1:
+            lines, cur = [], ""
+            for word in text.split():
+                trial = word if not cur else cur + " " + word
+                if len(trial) <= budget or not cur:
+                    cur = trial
+                else:
+                    lines.append(cur); cur = word
+            if cur:
+                lines.append(cur)
+            if len(lines) <= max_lines and max(len(l) for l in lines) <= budget:
+                return lines, size
+    return [text], min_size
+
+
 def hdr(title, instr):
+    tl, tsize = _fit_lines(title, 700, 38, 22, max_lines=1)
+    il, isize = _fit_lines(instr, 700, 24, 14, max_lines=2)
+    ys = [150, 172] if len(il) > 1 else [156]
+    body = "".join(T(408, y, line, isize, bold=True) for y, line in zip(ys, il))
     return (T(60, 62, "Name:", 20, "start") + ln(124, 64, 376, 1.5) + T(520, 62, "Date:", 20, "start") + ln(574, 64, 182, 1.5)
-            + T(408, 116, title, 38, bold=True) + T(408, 156, instr, 24, bold=True))
+            + T(408, 116, tl[0], tsize, bold=True) + body)
 def svg(inner, n): return f"<svg xmlns='http://www.w3.org/2000/svg' width='{W}' height='{H}' viewBox='0 0 {W} {H}'>{inner}{footer(n)}</svg>"
 
 MIN_PIC = 44          # smallest picture allowed on a counting page (px of 816); smaller fails the build
@@ -338,7 +371,11 @@ def act_trace_and_copy_words(art, p):
     return fn
 
 def act_trace_sentences(art, p):
-    items = (p.get("sentences") or p.get("items") or [])[:4]   # [{sentence, art?}]
+    # sentences/items are authored either as [{sentence, art?}] or as a flat list of strings with
+    # one activity-level "art". Both are legitimate content shapes; a flat list used to reach
+    # it.get() as a str and kill the whole packet render (build bf1f5fa3).
+    raw = (p.get("sentences") or p.get("items") or [])[:4]
+    items = [{"sentence": x, "art": p.get("art")} if isinstance(x, str) else dict(x) for x in raw]
     copy = bool(p.get("copy", False))            # True: trace AND copy on two lines (1st grade); False: one big trace row (K)
     def fn(k):
         b = o = ""
@@ -346,22 +383,26 @@ def act_trace_sentences(art, p):
         for i, it in enumerate(items):
             y, h = slots[i]; b += box(60, y, 696, h)
             isz = min(120 if copy else 130, h * 0.65)
+            txt = str(it.get("sentence") or "")
             if it.get("art"): b += art.img(76, y + (h - isz) / 2, isz, isz, it["art"])
             fs = int(min(36, h * 0.2))
             if copy:
                 t1, t2 = y + h * 0.42, y + h * 0.82
-                b += TR(430, t1, it["sentence"], fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
+                b += TR(430, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
                 b += ln(230, t2 + 6, 500, 2) + _MID(230, t2 - 26, 730)
-                o += AT(430, t1, it["sentence"], fs)
+                o += AT(430, t1, txt, fs)
             else:
                 t1 = y + h * 0.65
-                b += TR(460, t1, it["sentence"], fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
-                o += AT(460, t1, it["sentence"], fs)
+                b += TR(460, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
+                o += AT(460, t1, txt, fs)
         return b, o
     return fn
 
 def act_label_picture(art, p):
-    items = p["items"][:6]                   # [{art, word}] - label each picture with a bank word
+    # items are [{art, word}] or the writer's [{art, answer}]: both name the same thing, and a
+    # missing "word" used to raise KeyError and kill the packet (build bf1f5fa3).
+    items = [dict(it, word=it.get("word") or it.get("answer") or "") if isinstance(it, dict) else
+             {"art": "", "word": str(it)} for it in (p["items"] or [])][:6]
     def fn(k):
         b = box(60, 182, 696, 68) + T(74, 222, "Word Bank", 22, "start", True)
         # words in the given order; the bank is one centred line, so a six-word bank would
@@ -464,7 +505,11 @@ def act_reading_comprehension(art, p):
 
 def act_read_and_match(art, p):
     """Read up to 4 sentences on the left and draw a line to the matching picture on the right."""
-    items = (p.get("items") or p.get("sentences") or [])[:4]   # [{sentence, art}]
+    # authored as [{sentence, art}], [{text, art}] or flat strings; an unrecognised key used to
+    # render a silently blank answer-key page (build bf1f5fa3, "key has answers: 0 new red px")
+    raw = (p.get("items") or p.get("sentences") or p.get("pairs") or [])[:4]
+    items = [({"sentence": it, "art": p.get("art")} if isinstance(it, str) else
+              {"sentence": it.get("sentence") or it.get("text") or "", "art": it.get("art")}) for it in raw]
     n = len(items)
     order = p.get("order")
     if not order or sorted(order) != list(range(n)):
@@ -550,7 +595,7 @@ def act_syllable_clap(art, p):
         rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
             x = 60 + (i % 2) * 360; y, h = rows[i // 2]
-            syl = it.get("syllables", it.get("count", it.get("claps")))
+            syl = it.get("syllables", it.get("count", it.get("claps", it.get("answer"))))
             b += box(x, y, 336, h)
             isz = min(150, h * 0.58)
             b += art.img(x + 20, y + h * 0.08, isz, isz, it["art"])
@@ -973,10 +1018,16 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     # What's Included
     b = T(408, 92, "What's Included", 36, bold=True) + T(408, 126, f"{C['title']} • {NPG} pages", 19)
     b += T(70, 166, "Page", 17, "start", True) + T(124, 166, "Activity", 17, "start", True) + T(430, 166, "Skill", 17, "start", True) + T(746, 166, "Key", 17, "end", True)
+    def _clip(text, px, size):
+        """Keep a table cell inside its column: a long skill used to run into the Key column
+        and fail QA as a text collision (build bf1f5fa3)."""
+        n = max(4, int(px / (size * 0.55)))
+        t = " ".join(str(text or "").split())
+        return t if len(t) <= n else t[:n - 1].rstrip() + "\u2026"
     y = 170; rh = 27 if len(TOC) <= 20 else 22
     for (p_, a_, s_, _) in TOC:
         y += rh; key_cell = str(KEYMAP[p_]) if p_ in KEYMAP else "—"
-        b += T(70, y, str(p_), 17, "start") + T(124, y, a_, 17, "start") + T(430, y, s_, 15, "start") + T(746, y, key_cell, 17, "end") + f"<line x1='70' y1='{y+9}' x2='746' y2='{y+9}' stroke='#bbb' stroke-width='1'/>"
+        b += T(70, y, str(p_), 17, "start") + T(124, y, _clip(a_, 296, 17), 17, "start") + T(430, y, _clip(s_, 268, 15), 15, "start") + T(746, y, key_cell, 17, "end") + f"<line x1='70' y1='{y+9}' x2='746' y2='{y+9}' stroke='#bbb' stroke-width='1'/>"
     y += 30
     summary = [("1", "Cover"), ("2", "What's Included (this page)"), ("3", "Thank You & Terms of Use"), (f"4–{LAST}", "Activity pages")]
     if div_page is not None:

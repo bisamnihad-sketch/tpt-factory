@@ -409,7 +409,14 @@ def act_position_words(art, p):
             b += box(60, y, 696, h)
             b += T(140, y + h / 2 - 6, pos, int(min(30, h * 0.17)), bold=True)
             if it.get("word"):
-                b += T(140, y + h / 2 + 26, str(it["word"])[:22], 15)
+                # the sentence used to be cut at 22 chars ("The gumdrop is above t"): wrap it inside
+                # the left column instead, shrinking only when it still will not fit
+                from .packet import _fit_lines
+                lines, lsize = _fit_lines(str(it["word"]), 190, 15, 11, max_lines=2)
+                if len(lines) > 1:
+                    b += T(140, y + h / 2 + 14, lines[0], lsize) + T(140, y + h / 2 + 30, lines[1], lsize)
+                else:
+                    b += T(140, y + h / 2 + 26, lines[0], lsize)
             order = [POS[(i + j) % 3] for j in range(3)]
             for j, q in enumerate(order):
                 px = 250 + j * 168; pw, ph = 156, h - 20

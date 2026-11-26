@@ -465,7 +465,13 @@ def composite(scene, sheets, occ=None):
         rel = np.clip(lum / max(refl, 1), 0.0, 1.08)
         med = float(np.median(rel[cm])) or 1.0
         rel = np.clip(rel / med, 0.0, 1.04)                        # open paper = clean white, not grey
-        rel = 0.6 * rel + 0.4                                     # keep the shading, drop blotches
+        # A pasted page is white paper, not a window onto the desk's shadow. The light map is
+        # sampled from the sheet in the photo, and that sheet's own edges are already shadowed by
+        # the neighbouring sheet, so an unclamped rel painted a broad grey band straight over the
+        # print of the page underneath (owner: "black shadow in the interiors"). Floor it: the
+        # photo may only tint the page, never darken it by more than ~7%.
+        rel = np.clip(rel, 0.90, 1.02)
+        rel = 0.45 * rel + 0.55
         # curl/lift: the far edge from the light catches a touch more shade
         yy, xx = np.mgrid[0:sh, 0:sw].astype(np.float32)
         x0, x1 = min(p[0] for p in quad), max(p[0] for p in quad)

@@ -111,6 +111,24 @@ def _is_credit_error(exc) -> bool:
     return any(m in t for m in _CREDIT_MARKERS)
 
 
+def _fallback_backend() -> str:
+    """The other money lane. vertex primary -> kie fallback, any other primary (kie,
+    xai, ...) -> vertex, so a drained account never leaves a build half-illustrated."""
+    return "kie" if ART_BACKEND == "vertex" else "vertex"
+
+
+def _fallback_model(backend: str) -> str:
+    """A fallback lane's model, from brand.json (data, not a constant)."""
+    if backend == "vertex":
+        return _vertex_model()
+    try:
+        from lib.config import load_brand
+        from lib.generate import _kie_model
+        return _kie_model(load_brand())
+    except Exception:  # noqa: BLE001
+        return "z-image"
+
+
 def prompt(template: str, **kw) -> str:
     t = (PROMPTS / f"{template}.txt").read_text(encoding="utf-8")
     t = "\n".join(l for l in t.splitlines() if not l.startswith("#")).strip()
@@ -362,22 +380,24 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
-                if _is_credit_error(e) and ART_BACKEND != "vertex":
-                    # The primary lane is out of money: finish the job on Vertex rather than
-                    # leave the build half-illustrated. Same prompt, same size, own 30 s lane.
+                fb = _fallback_backend()
+                if _is_credit_error(e) and ART_BACKEND != fb:
+                    # The primary lane is out of money: finish the job on the fallback
+                    # lane rather than leave the build half-illustrated. Same prompt,
+                    # same size, its own pacing window.
                     try:
-                        vm = _vertex_model()
-                        _pace(vm, 30.0)
+                        fm = _fallback_model(fb)
+                        _pace(fm, 6.0 if fb == "kie" else 30.0)
                         generate_image(pr, out, aspect_ratio=ar, image_size=size,
-                                       model=vm, backend="vertex", max_retries=0)
+                                       model=fm, backend=fb, max_retries=0)
                         if "template" in it and not scene_fits(out):
                             out.unlink(missing_ok=True)
-                            err += " | vertex fallback: scene framing too tight for the marketing panel"
+                            err += f" | {fb} fallback: scene framing too tight for the marketing panel"
                             break
-                        lane = f"vertex:{vm} (fallback)"; err = ""
+                        lane = f"{fb}:{fm} (fallback)"; err = ""
                         break
                     except Exception as e2:                # noqa: BLE001
-                        err += f" | vertex fallback failed: {str(e2)[:160]}"
+                        err += f" | {fb} fallback failed: {str(e2)[:160]}"
                         break
                 # A bad prompt or a missing model never becomes right by waiting;
                 # only capacity errors and deadlines deserve another attempt.

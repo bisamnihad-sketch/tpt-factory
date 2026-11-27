@@ -120,7 +120,7 @@
     "always_ship_line_art": true
   },
   "image_generation": {
-    "backend": "kie",
+    "backend": "vertex",
     "_backend_values": [
       "auto",
       "gemini_api",
@@ -128,7 +128,7 @@
       "kie",
       "xai"
     ],
-    "_backend_note": "kie uses Kie.ai's z-image (1K output, ~$0.004/image) for illustrations and marketing desk scenes. vertex keeps the old gemini-nano-banana-2.1 lane available; set image_generation.backend back to 'vertex' (or run with ART_BACKEND=vertex) to return to it.",
+    "_backend_note": "vertex is PRIMARY (gemini-nano-banana-2.1, set 2026-11-27). kie (z-image, 1K, ~$0.004/image) is the credit-fallback lane: art.py retries an asset on the fallback lane when the primary lane returns a credit/billing error (HTTP 402, quota, billing).",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
       "vertex": "gemini-nano-banana-2.1",

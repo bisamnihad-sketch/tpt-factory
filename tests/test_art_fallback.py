@@ -95,5 +95,52 @@ class FallbackTest(unittest.TestCase):
         self.assertFalse((self.base / "art/raw/hen.png").exists())
 
 
+class VertexPrimaryTest(unittest.TestCase):
+    """Since 2026-11-27 vertex is primary and kie is the credit-fallback lane."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        (self.base / "plan.json").write_text(json.dumps({
+            "slug": "fallback-test",
+            "items": [{"name": "hen", "subject": "a hen", "kind": "object"}],
+            "scenes": [],
+        }), encoding="utf-8")
+        self.calls = []
+        self._real = G.generate_image
+        self._pace = A._pace
+        self._backend = A.ART_BACKEND
+        self._cache = A._find_cached_clipart
+        A.ART_BACKEND = "vertex"
+        A._pace = lambda *a, **k: None
+        A._find_cached_clipart = lambda *a, **k: None
+
+    def tearDown(self):
+        G.generate_image = self._real
+        A._pace = self._pace
+        A.ART_BACKEND = self._backend
+        A._find_cached_clipart = self._cache
+
+    def test_billing_error_finishes_the_job_on_kie(self):
+        def call(prompt, out, aspect_ratio=None, image_size=None, model=None,
+                 backend=None, max_retries=0):
+            self.calls.append(backend or "vertex")
+            if (backend or "vertex") == "vertex":
+                raise RuntimeError("Vertex AI backend returned HTTP 429 'quota exceeded'")
+            Path(out).parent.mkdir(parents=True, exist_ok=True)
+            from PIL import ImageDraw
+            im = Image.new("RGB", (128, 128), "white")
+            ImageDraw.Draw(im).ellipse([20, 20, 108, 108], outline="black", width=4)
+            im.save(out)
+        G.generate_image = call
+        A.run(self.base / "plan.json", False, None, 1)
+        self.assertEqual(self.calls, ["vertex", "kie"])
+        self.assertTrue((self.base / "art/raw/hen.png").exists())
+        log = [json.loads(l) for l in (self.base / "generation-log.jsonl").read_text().splitlines() if l.strip()]
+        self.assertIn("fallback", log[-1]["model"])
+        self.assertTrue(log[-1]["model"].startswith("kie:"))
+
+
 if __name__ == "__main__":
     unittest.main()

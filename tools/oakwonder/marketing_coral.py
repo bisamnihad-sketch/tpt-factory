@@ -882,7 +882,12 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
             raise SystemExit(f"{asset.get('name')}: the scene shows {len(quads)} sheet(s) but the asset lists "
                              f"{len(pgs)} pages - the extra page would be dropped silently. Use a scene with one "
                              f"sheet per page (bank slots two-a..two-d have two), or remove the page.")
-        quads = equal_sheets(fit_sheets(scene, quads))
+        # equal_sheets normalises the pair to its mean size, which SHRINKS the larger sheet's
+        # coverage and puts a blank-paper sliver back outside the page (neutral two-b/two-d
+        # measured 2.6% ghost vs the 2.5% cap on winter-k). Grow again after equalising so the
+        # pages cover their sheets; fit_sheets scales all quads by the same factor, so the
+        # equalised sizes survive.
+        quads = fit_sheets(scene, equal_sheets(fit_sheets(scene, quads)))
         _pa = pgs[0].width / pgs[0].height      # the real page's aspect, never the quad's
         crop, q2 = photo_area(scene, quads, H-FH-HB, pad=0.05, page_aspect=_pa)
         occ = None; asset["_frame"] = frame_check(q2, W, H-FH-HB)

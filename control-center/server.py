@@ -1818,6 +1818,26 @@ def _count(d, pat):
 def progress_inferred(o, user=None):
     """Estimate from files when Hermes has no progress.json (builds started with the old prompt)."""
     proj = WS.project_root(user) if user else project_dir(); A = int(o.get("pages") or 20); K = A; slug = _slug_from_log(o)
+    if not slug:
+        # The slug only reaches the log when autobuild starts; before that the agent
+        # writes content.json/art_plan.json itself into build/<slug>/, so the phase
+        # clock sat at 1% "Starting / planning" through the whole content+grade stage
+        # (order d8b6bd3b, Nov 2026). Find the build dir that changed after this
+        # build began. With several candidates (two concurrent builds) only a dir
+        # whose name echoes the order's term is unambiguous enough to claim.
+        try: started = datetime.fromisoformat(o["hermes_started"]).timestamp()
+        except Exception: started = None
+        if started:
+            bd = os.path.join(proj, "build")
+            fresh = []
+            for name in (os.listdir(bd) if os.path.isdir(bd) else []):
+                p2 = os.path.join(bd, name)
+                if not os.path.isdir(p2) or name.startswith("_"): continue
+                if _newest_mtime(p2, cap=400) >= started: fresh.append(name)
+            words = re.sub(r"[^a-z0-9 ]", "", str(o.get("term", "")).lower()).split()
+            hit = [n for n in fresh if all(w in re.sub(r"[^a-z0-9]+", "-", n) for w in words)]
+            if len(hit) == 1: slug = hit[0]
+            elif len(fresh) == 1: slug = fresh[0]
     b = os.path.join(proj, "build", slug) if slug else None; pr = os.path.join(proj, "products", slug) if slug else None
     total = 3 * A + K + 15; r = {"mode": "estimated", "total_pages": total, "slug": slug, "pages": None}
     if not b or not os.path.isdir(b):

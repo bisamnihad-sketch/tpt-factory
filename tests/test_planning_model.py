@@ -25,9 +25,9 @@ class PlanningModel(unittest.TestCase):
         with patch.object(P.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'Session: test\n{"ok":true}\nsession_id: test\n', '')) as run:
             self.assertEqual(json.loads(P.ask('Reply with JSON')), {"ok": True})
         args = run.call_args.args[0]
-        self.assertEqual(args[args.index('-m') + 1], 'gpt-6.1-sol')
-        self.assertEqual(args[args.index('--reasoning') + 1], 'low')
-        self.assertEqual(args[args.index('--provider') + 1], 'openai-codex')
+        self.assertEqual(args[args.index('-m') + 1], 'glm-5.3-flash')
+        self.assertEqual(args[args.index('--reasoning') + 1], 'medium')
+        self.assertEqual(args[args.index('--provider') + 1], 'opencode-go')
         self.assertEqual(args[args.index('-t') + 1], '')
         self.assertIn('--ignore-rules', args)
         self.assertIn('--ignore-user-config', args)

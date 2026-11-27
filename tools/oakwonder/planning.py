@@ -7,9 +7,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-MODEL = "gpt-6.1-sol"
-PROVIDER = "openai-codex"
-REASONING = "low"
+MODEL = "glm-5.3-flash"
+PROVIDER = "opencode-go"
+REASONING = "medium"
 
 
 def ask(prompt: str, model: str | None = None) -> str:

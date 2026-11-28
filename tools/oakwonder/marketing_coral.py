@@ -386,6 +386,40 @@ def sheet_ghost(scene, quad, lum=185, sat=40):
 def _nudge(q, dx, dy):
     return [(p[0] + dx, p[1] + dy) for p in q]
 
+def _deoverlap(quads, gutter=None):
+    """Re-space equal-height side-by-side quads so they never overlap.
+
+    fit_sheets grows each quad about its OWN centre, so after an equal_sheets pass (gutter
+    ~2% of the page width) the two inner edges can collide — the pair then composites with a
+    doubled edge and a white sliver down the middle (thumb-1 of math-winter-activities-k,
+    Nov 2026). Keep each quad's size and cy, lay them left-to-right on the pair's midpoint
+    with the same gutter equal_sheets used, and accept the few-px inner sliver: it is far
+    under the GHOST_MAX cap, while a 20px page-on-page overlap is a visible seam.
+    """
+    if len(quads) < 2: return quads
+    order = sorted(range(len(quads)), key=lambda i: sum(p[0] for p in quads[i]) / 4)
+    geo = []
+    for i in order:
+        q = quads[i]
+        geo.append({"w": max(p[0] for p in q) - min(p[0] for p in q),
+                    "cy": sum(p[1] for p in q) / 4})
+    gap = gutter if gutter else max(10.0, geo[0]["w"] * 0.02)
+    total = sum(g["w"] for g in geo) + gap * (len(geo) - 1)
+    mid = (min(min(p[0] for p in quads[i]) for i in order) +
+           max(max(p[0] for p in quads[i]) for i in order)) / 2
+    x = mid - total / 2
+    out = [list(map(tuple, q)) for q in quads]
+    for g, i in zip(geo, order):
+        w, cy = g["w"], g["cy"]
+        q = quads[i]; h = max(p[1] for p in q) - min(p[1] for p in q)
+        out[i] = [(x, cy - h / 2), (x + w, cy - h / 2), (x + w, cy + h / 2), (x, cy + h / 2)]
+        x += w + gap
+    # only rewrite when it actually removes an overlap; a clean pair is returned untouched
+    xs1 = sorted(p[0] for p in quads[order[0]]); xs2 = sorted(p[0] for p in quads[order[1]])
+    if xs1[2] <= xs2[1] + 0.5: return quads
+    return out
+
+
 def fit_sheets(scene, quads, target=GHOST_TARGET):
     """Grow (and, if growth stalls, shift) the page quads until the page covers its sheet.
 
@@ -395,7 +429,7 @@ def fit_sheets(scene, quads, target=GHOST_TARGET):
     returned untouched."""
     cur = max(sheet_ghost(scene, q) for q in quads)
     if cur <= target: return quads
-    best = (cur, quads)
+    best = (cur, _deoverlap(quads))
     shifts = ((0, 0), (-0.015, 0), (0.015, 0), (0, -0.015), (0, 0.015),
               (-0.015, -0.015), (0.015, -0.015), (-0.015, 0.015), (0.015, 0.015))
     for f in (0.0, 0.01, 0.02, 0.03, 0.05):
@@ -406,8 +440,8 @@ def fit_sheets(scene, quads, target=GHOST_TARGET):
                 w = max(p[0] for p in q) - min(p[0] for p in q); h = max(p[1] for p in q) - min(p[1] for p in q)
                 cand.append(_nudge(q, dx * w, dy * h))
             g = max(sheet_ghost(scene, q) for q in cand)
-            if g < best[0]: best = (g, cand)
-            if g <= target: return cand
+            if g < best[0]: best = (g, _deoverlap(cand))
+            if g <= target: return best[1]
     return best[1]
 
 

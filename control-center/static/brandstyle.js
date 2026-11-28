@@ -139,8 +139,47 @@
     const fr = $("#bsFrame"), hd = $("#bsHand");
     if (fr) fr.checked = SIG.frame !== false;
     if (hd) hd.checked = SIG.hand !== false;
-    const hint = $("#bsTemplateHint");
-    if (hint) hint.textContent = HINTS[SIG.template] || "";
+    const hint2 = $("#bsTemplateHint");
+    if (hint2) hint2.textContent = HINTS[SIG.template] || "";
+    fillPage();
+  }
+
+  const PAGE_DEFAULTS = { mode: "print", w_frac: 0.38, y_off: 0, shadow: 0.55, gap: 0.022, cover_scale: 1.3 };
+
+  function pageCfg() {
+    return Object.assign({}, PAGE_DEFAULTS, (SIG && SIG.page) || {});
+  }
+
+  function fillPage() {
+    if (!$("#bsPageW")) return;
+    const p = pageCfg();
+    const w = Math.round(p.w_frac * 100);
+    const y = Math.round(p.y_off * 100);
+    const sh = Math.round(p.shadow * 100);
+    $("#bsPageMode").value = p.mode === "overlay" ? "overlay" : "print";
+    $("#bsPageW").value = String(w);
+    $("#bsPageY").value = String(y);
+    $("#bsPageShadow").value = String(sh);
+    $("#bsPageWVal").textContent = w + "%";
+    $("#bsPageYVal").textContent = (y > 0 ? "+" : "") + y + "%";
+    $("#bsPageShadowVal").textContent = sh + "%";
+  }
+
+  function readPage() {
+    if (!$("#bsPageW")) return;
+    const prev = pageCfg();
+    SIG.page = {
+      mode: $("#bsPageMode").value,
+      w_frac: Math.min(0.55, Math.max(0.20, parseInt($("#bsPageW").value, 10) / 100)),
+      y_off: Math.min(0.15, Math.max(-0.15, parseInt($("#bsPageY").value, 10) / 100)),
+      shadow: Math.min(1, Math.max(0, parseInt($("#bsPageShadow").value, 10) / 100)),
+      gap: prev.gap,
+      // the PDF page 1 shows the interior 30% larger — carried through so a save never drops it
+      cover_scale: prev.cover_scale
+    };
+    $("#bsPageWVal").textContent = Math.round(SIG.page.w_frac * 100) + "%";
+    $("#bsPageYVal").textContent = (SIG.page.y_off > 0 ? "+" : "") + Math.round(SIG.page.y_off * 100) + "%";
+    $("#bsPageShadowVal").textContent = Math.round(SIG.page.shadow * 100) + "%";
   }
 
   function readForm() {
@@ -167,6 +206,7 @@
     if (get("#bsBadge")) SIG.badge = get("#bsBadge");
     if ($("#bsFrame")) SIG.frame = !!$("#bsFrame").checked;
     if ($("#bsHand")) SIG.hand = !!$("#bsHand").checked;
+    readPage();
     return SIG;
   }
 
@@ -217,6 +257,10 @@
       if (!SIG.template) SIG.template = (ST.templates || [])[0] || "band-top";
       if (!SIG.colors.primary) SIG.colors.primary = "#14878C";
       fillSelects(); fillColors(); setDirty(false);
+      // show the current look immediately: the tab should open on the real render, not on an
+      // empty frame the operator has to click to fill
+      const pvHost = $("#bsPrev");
+      if (pvHost && !pvHost.dataset.loaded) { pvHost.dataset.loaded = "1"; preview(); }
       // an account that has never saved a look is rendering the coded studio default
       say(ST.signature_owner ? "Saved look is live on new builds." : "No saved look — new builds use the coded studio default.");
       const warn = $("#bs-warn");
@@ -302,9 +346,37 @@
     if (pv) pv.addEventListener("click", preview);
     if (sv) sv.addEventListener("click", save);
     if (rs) rs.addEventListener("click", reset);
+    // page placement: sliders adjust the working signature, the button keeps the result
+    [["#bsPageW", "#bsPageWVal"], ["#bsPageY", "#bsPageYVal"], ["#bsPageShadow", "#bsPageShadowVal"]]
+      .forEach(([sel]) => {
+        const el = $(sel);
+        if (el) el.addEventListener("input", () => { readForm(); setDirty(true); pageState("Customised — preview it, then make it the default."); });
+      });
+    const pm = $("#bsPageMode");
+    if (pm) pm.addEventListener("change", () => { readForm(); setDirty(true); pageState(""); });
+    const pd = $("#bsPageDefault");
+    if (pd) pd.addEventListener("click", async () => {
+      pageState("Saving…");
+      await save();
+      pageState(DIRTY === false ? "Saved as the default." : "Save failed.");
+    });
+    const pr = $("#bsPageReset");
+    if (pr) pr.addEventListener("click", async () => {
+      if (!confirm("Put the page back to the studio default (38%, centred, 55% shadow, printed on paper)?")) return;
+      SIG.page = Object.assign({}, PAGE_DEFAULTS);
+      fillPage(); readForm(); setDirty(true);
+      await save();
+      fillPage();
+      pageState("Placement reset to the studio default.");
+    });
     document.addEventListener("ow:panel", e => { if (e.detail === "settings") loadStyle(); });
     document.addEventListener("ow:me", () => loadStyle());
     loadStyle();
+  }
+
+  function pageState(msg) {
+    const el = $("#bsPageState");
+    if (el) el.textContent = msg || "";
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);

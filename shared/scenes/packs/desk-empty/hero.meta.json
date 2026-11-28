@@ -1,0 +1,11 @@
+{
+ "template": "desk_empty_print",
+ "hand": false,
+ "paper": {
+  "share": 0.587,
+  "p10": 171,
+  "p50": 193
+ },
+ "added_at": "2026-11-28T14:28:58",
+ "hand_side": "none"
+}

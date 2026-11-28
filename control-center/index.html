@@ -428,6 +428,42 @@
             </div>
           </div>
 
+          <h2 class="h2" style="margin:18px 0 8px">Page on the desk</h2>
+          <p class="hint" id="bsPageHint" style="margin:0 0 10px">
+            How the interior page sits on the photographed desk. Customise it, preview, then
+            <b>Make this the default</b> to keep it.
+          </p>
+          <div class="form-grid">
+            <div class="field-wrap">
+              <label class="label" for="bsPageMode">Placement</label>
+              <select id="bsPageMode" class="field">
+                <option value="print">Print on paper (default)</option>
+                <option value="overlay">Overlay on photographed sheets</option>
+              </select>
+              <p class="hint">Print multiplies the ink into a real paper texture at an exact letter rect.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageW">Page size <span class="muted mono" id="bsPageWVal">38%</span></label>
+              <input id="bsPageW" class="field" type="range" min="20" max="55" step="1" value="38">
+              <p class="hint">Width as a share of the photo panel. 36–40% reads like a real sheet.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageY">Vertical position <span class="muted mono" id="bsPageYVal">0%</span></label>
+              <input id="bsPageY" class="field" type="range" min="-15" max="15" step="1" value="0">
+              <p class="hint">Nudge the page up or down from dead centre.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageShadow">Edge shadow <span class="muted mono" id="bsPageShadowVal">55%</span></label>
+              <input id="bsPageShadow" class="field" type="range" min="0" max="100" step="5" value="55">
+              <p class="hint">Contact and cast shadow under the paper.</p>
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top:10px">
+            <button type="button" class="btn" id="bsPageDefault">Make this the default</button>
+            <button type="button" class="btn btn-ghost" id="bsPageReset">Reset placement</button>
+            <span class="muted small" id="bsPageState"></span>
+          </div>
+
           <h2 class="h2" style="margin:18px 0 8px">Palette</h2>
           <div class="form-grid" id="bsColors"></div>
 

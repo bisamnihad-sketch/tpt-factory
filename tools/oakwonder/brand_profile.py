@@ -252,6 +252,21 @@ def clean_signature(raw) -> dict:
     for k in ("frame", "hand"):
         if isinstance(raw.get(k), bool):
             out[k] = raw[k]
+    # Page placement. These numbers drive where the artwork lands on the paper, so they are
+    # bounded here: an out-of-range width would push the page off the canvas.
+    pg = raw.get("page")
+    if isinstance(pg, dict):
+        clean = {}
+        if pg.get("mode") in ("print", "overlay"):
+            clean["mode"] = pg["mode"]
+        for k, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
+                          ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
+                          ("cover_scale", 1.0, 1.60)):
+            v = pg.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                clean[k] = round(min(hi, max(lo, float(v))), 3)
+        if clean:
+            out["page"] = clean
     # the child's hand is ON unless an admin explicitly switched it off (bool False)
     # and only an explicit admin switch-off sticks: a False from the analyzer (or any
     # other source) is reset to True.

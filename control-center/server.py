@@ -1167,6 +1167,9 @@ def style_view(u):
     return 200, {"store_name": prof.get("store_name") or u.get("store_name") or "",
                  "signature": effective_signature(prof),
                  "saved_signature": prof.get("signature") or {},
+                 # the coded defaults, so the panel shows the real studio look (page placement
+                 # included) instead of its own hard-coded fallbacks
+                 "defaults": dict(LAYOUTS.DEFAULT_SIG),
                  "references": ref_list(u),
                  "fonts": sorted(LAYOUTS.available_fonts([_font_dir(u)])),
                  "templates": list(LAYOUTS.TEMPLATES)}

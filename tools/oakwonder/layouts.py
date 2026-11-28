@@ -28,6 +28,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 
 from . import marketing_coral as MC
+from . import pageprint
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -109,6 +110,11 @@ DEFAULT_SIG = {
     # pixels because the same look is rendered at 1600x1600 (thumbs) and 1600x2070 (cover page);
     # an absolute height would be correct on one canvas and wrong on the other.
     "header_h_scale": 1.0, "footer_h_scale": 1.0,
+    # Page placement. "print" is the studio default: one photographed paper texture, exact
+    # letter rects, dead centre, ink multiplied in - never a page laid over another page.
+    # "overlay" is the legacy path that fits pages to detected sheet quads.
+    "page": {"mode": "print", "w_frac": 0.38, "y_off": 0.0, "shadow": 0.55, "gap": 0.022,
+             "cover_scale": 1.30},
 }
 
 class Style:
@@ -348,11 +354,43 @@ def _pick_sheets(found, hand_side, n):
     return order[:n]
 
 
+def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
+    """Cover-crop the desk to the panel, then print the pages on it.
+
+    Used by the default ("print") page mode. There are no sheets to detect and nothing to
+    lay a page over: the desk is empty and the paper arrives with the print.
+    """
+    k = max(pw / scene.width, ph / scene.height)
+    sw, sh = scene.width * k, scene.height * k
+    crop = scene.resize((int(round(sw)), int(round(sh))), Image.LANCZOS)
+    left = (crop.width - pw) // 2
+    top = (crop.height - ph) // 2
+    im = crop.crop((left, top, left + int(pw), top + int(ph)))
+    out = pageprint.place(im, [p.convert("RGB") for p in pgs], cfg)
+    asset["_frame"] = []
+    asset["_printed_boxes"] = pageprint.rects((int(pw), int(ph)), len(pgs), cfg)
+    asset["_unused_q2"] = []
+    asset["_hand_expected"] = False
+    asset["_hand"] = MC.hand_status(None, asset, False, False) if hasattr(MC, "hand_status") else {}
+    return out
+
+
 def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     """Desk photo pw x ph with the REAL pages laid on its blank sheets. box = where the
     sheets' union should land (x0,y0,x1,y1 in panel px); default = centred with pad."""
     pgs = [Image.open(base / p) for p in asset["pages"]]
     scene = Image.open(base / asset["scene"]).convert("RGB")
+    cfg = pageprint.options(S.s if S is not None else None)
+    if cfg.get("mode") == "print" and asset.get("page_mode") != "overlay":
+        # The PDF page 1 shows the interior 30% larger than the listing cover (owner's rule).
+        # Detected by the flag render_set sets, not by panel shape: the portrait canvas has a
+        # landscape photo band, so ph > pw never fires there.
+        if asset.get("_pdf_page") or asset.get("_cover_page"):
+            cfg["scale"] = float(cfg.get("cover_scale", 1.30))
+        # Guard: a scene that already shows paper is never printed over. If the photo has a
+        # sheet in it, fall through to the overlay path so no page lands on another page.
+        if not pageprint.has_paper(scene):
+            return _print_photo(asset, scene, pgs, cfg, pw, ph, S)
     unused = []          # blank sheets in the photo that no page is laid on (see _unused_q2 below)
     if asset.get("corners"):
         quads = [list(map(tuple, q)) for q in asset["corners"]]
@@ -1318,7 +1356,7 @@ RENDER = {"band-top": t_band_top, "band-bottom": t_band_bottom, "split-side": t_
           "corner-tabs": t_corner_tabs, "stacked-cards": t_stacked_cards, "badge-hero": t_badge_hero,
           "from-store": t_from_store, "interior-3up": t_interior_3up}
 
-def render(asset, base, S: Style, grade_label, pages, H=W):
+def render(asset, base, S: Style, grade_label, pages, H=W, pdf_page=False):
     right = f"{grade_label} • {pages} PAGES"
     random.seed(1)
     # Apply the operator's band heights for this render only. FH is a module global that every
@@ -1328,6 +1366,7 @@ def render(asset, base, S: Style, grade_label, pages, H=W):
     global FH
     saved_fh = FH
     ac = dict(asset)
+    ac["_pdf_page"] = bool(pdf_page)      # the portrait PDF page 1, not a listing asset
     try:
         FH = S.fhb(H)
         c = RENDER[S.template](ac, base, S, H, right)
@@ -1393,7 +1432,7 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
                 # that is what a buyer reads as "the cover". The grid may show three pages; the PDF
                 # page shows the one the cover leads on.
                 cp["pages"] = [a["pages"][0]]
-            im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070)
+            im2 = render(cp, base, S, spec["grade_label"], spec["pages"], H=2070, pdf_page=True)
             im2.resize((1632, 2112), Image.LANCZOS).save(out / "cover-page.png", optimize=True)
             qa["cover-page"] = {"title": cp["title"].replace("|", " "), "strip": cp["sub"], "style": "signature",
                                 "template": S.template, "pages": cp["pages"], "cover_pages": a["pages"], "hand": cp.get("_hand", "off"), "hand_expected": cp.get("_hand_expected", False), "frame": cp.get("_frame", [])}

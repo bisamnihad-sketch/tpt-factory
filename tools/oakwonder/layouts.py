@@ -403,10 +403,11 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     scene = Image.open(base / asset["scene"]).convert("RGB")
     cfg = pageprint.options(S.s if S is not None else None)
     if cfg.get("mode") == "print" and asset.get("page_mode") != "overlay":
-        # The PDF page 1 shows the interior 30% larger than the listing cover (owner's rule).
-        # Detected by the flag render_set sets, not by panel shape: the portrait canvas has a
-        # landscape photo band, so ph > pw never fires there.
-        if asset.get("_pdf_page") or asset.get("_cover_page"):
+        # Covers show the interior larger (owner's rule: at least 20% bigger than the base
+        # placement). Applies to the listing cover and to the portrait PDF page 1, never to
+        # the two-page thumbs. Flagged by render_set / the asset name, not by panel shape:
+        # the portrait canvas has a landscape photo band, so ph > pw never fires there.
+        if asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover":
             cfg["scale"] = float(cfg.get("cover_scale", 1.30))
         # HARD RULE: never print a page onto a photo that already shows paper. There is no
         # fallback to the overlay path — that fallback is what produced page-on-page covers

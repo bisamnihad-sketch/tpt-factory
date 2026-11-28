@@ -77,9 +77,12 @@ class Geometry(unittest.TestCase):
         self.assertAlmostEqual(big / small, 1.30, places=2)
 
     def test_oversized_page_is_capped_by_height(self):
+        # an enlarged cover may use the 0.96 cap; a normal page keeps 0.94
         cfg = dict(pageprint.DEFAULTS, w_frac=0.60, scale=1.6)
         x, y, w, h = pageprint.rects((1600, 700), 1, cfg)[0]
-        self.assertLessEqual(h, int(700 * 0.94))
+        self.assertLessEqual(h, int(700 * 0.96))
+        plain = pageprint.rects((1600, 700), 1, dict(pageprint.DEFAULTS, w_frac=0.60))[0][3]
+        self.assertLessEqual(plain, int(700 * 0.94))
         self.assertGreaterEqual(y, 0)
         self.assertLessEqual(y + h, 700)
 

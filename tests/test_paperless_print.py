@@ -70,5 +70,36 @@ class PhotoUsesTheStandIn(unittest.TestCase):
             layouts.photo(asset, self.tmp, 600, 400)
 
 
+class CoverIsBigger(unittest.TestCase):
+    """Owner's rule: the cover shows the interior at least 20% larger than a normal panel."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        Image.new("RGB", (1275, 1651), "white").save(self.tmp / "p.png")
+        d = self.tmp / "scenes" / "packs" / "desk-empty"
+        d.mkdir(parents=True)
+        shutil.copyfile(PACKS / "desk-empty" / "hero.png", d / "hero.png")
+        self.base = "scenes/packs/desk-empty/hero.png"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _width(self, name):
+        asset = {"name": name, "scene": self.base, "pages": ["p.png"]}
+        layouts.photo(asset, self.tmp, 960, 1440)
+        (x, y, w, h), = asset["_printed_boxes"]
+        return w
+
+    def test_cover_grows_at_least_20_percent(self):
+        thumb, cover = self._width("thumb-1"), self._width("cover")
+        self.assertGreaterEqual(cover / thumb, 1.20, "cover %d vs thumb %d" % (cover, thumb))
+
+    def test_band_top_panel_still_gains_20_percent(self):
+        # 1600x996 is the tightest panel in the set; the 0.96 cap must not eat the growth
+        base = pageprint.rects((1600, 996), 1, dict(pageprint.DEFAULTS))[0][2]
+        big = pageprint.rects((1600, 996), 1, dict(pageprint.DEFAULTS, scale=1.30))[0][2]
+        self.assertGreaterEqual(big / base, 1.20)
+
+
 if __name__ == "__main__":
     unittest.main()

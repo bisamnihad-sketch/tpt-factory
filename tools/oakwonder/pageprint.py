@@ -79,8 +79,11 @@ def rects(panel: tuple[int, int], n: int, cfg: dict) -> list[tuple[int, int, int
     frac = (cfg["w_frac"] if n == 1 else cfg["w_frac"] * 0.80) * float(cfg.get("scale", 1.0))
     pw = int(W * frac)
     ph = int(pw / LETTER_ASPECT)
-    if ph > H * 0.94:
-        ph = int(H * 0.94)
+    # an enlarged cover may sit closer to the photo edge (2% margin) so the growth is not
+    # silently eaten by the height cap; normal pages keep the roomier 6% margin
+    cap = 0.96 if float(cfg.get("scale", 1.0)) > 1.0 else 0.94
+    if ph > H * cap:
+        ph = int(H * cap)
         pw = int(ph * LETTER_ASPECT)
     gap = int(W * cfg["gap"]) if n > 1 else 0
     total = pw * n + gap * (n - 1)

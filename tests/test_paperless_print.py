@@ -1,0 +1,74 @@
+"""A page is never printed onto a photo that already holds paper.
+
+The old guard fell back to the overlay path when a scene showed paper, which is precisely
+how Simply Wonder's covers ended up with our worksheet laid over the photograph's own
+printed sheet (2026-11-28). The rule is now: swap to the paperless desk for that slot, or
+refuse the asset. There is no path in which two interiors meet.
+"""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from PIL import Image  # noqa: E402
+
+from oakwonder import layouts, pageprint  # noqa: E402
+
+PACKS = ROOT / "shared" / "scenes" / "packs"
+
+
+class PaperlessStandIn(unittest.TestCase):
+    def test_known_slot_maps_to_the_empty_desk(self):
+        alt = layouts._paperless_scene(PACKS / "neutral" / "hero.jpg")
+        self.assertIsNotNone(alt)
+        self.assertEqual(alt.parent.name, "desk-empty")
+        self.assertFalse(pageprint.has_paper(Image.open(alt)))
+
+    def test_slots_without_their_own_scene_borrow_one(self):
+        for slot in ("two-b", "two-c"):
+            alt = layouts._paperless_scene(PACKS / "neutral" / f"{slot}.png")
+            self.assertIsNotNone(alt, slot)
+            self.assertFalse(pageprint.has_paper(Image.open(alt)), slot)
+
+    def test_unknown_scene_has_no_stand_in(self):
+        self.assertIsNone(layouts._paperless_scene(PACKS / "neutral" / "does-not-exist.png"))
+
+
+class PhotoUsesTheStandIn(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "p.png").write_bytes(b"")
+        Image.new("RGB", (1275, 1651), "white").save(self.tmp / "p.png")
+        d = self.tmp / "scenes" / "packs" / "neutral"
+        d.mkdir(parents=True)
+        shutil.copyfile(PACKS / "neutral" / "hero.jpg", d / "hero.jpg")
+        e = self.tmp / "scenes" / "packs" / "desk-empty"
+        e.mkdir(parents=True)
+        shutil.copyfile(PACKS / "desk-empty" / "hero.png", e / "hero.png")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_paper_scene_is_swapped_not_overlaid(self):
+        asset = {"scene": "scenes/packs/neutral/hero.jpg", "pages": ["p.png"]}
+        out = layouts.photo(asset, self.tmp, 600, 400)
+        self.assertEqual(out.size, (600, 400))
+        printed = asset.get("_printed_boxes") or []
+        self.assertEqual(len(printed), 1, "the page should be PRINTED, not overlayed")
+        # and the scene it printed on is the paperless one, not the photo's own sheet
+        self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/hero.jpg")
+        self.assertFalse(pageprint.has_paper(Image.open(asset["_paperless_scene"])))
+
+    def test_scene_without_a_stand_in_is_refused(self):
+        shutil.copyfile(PACKS / "neutral" / "hero.jpg", self.tmp / "scenes" / "packs" / "neutral" / "mystery.jpg")
+        asset = {"scene": "scenes/packs/neutral/mystery.jpg", "pages": ["p.png"]}
+        with self.assertRaises(RuntimeError):
+            layouts.photo(asset, self.tmp, 600, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

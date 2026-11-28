@@ -375,6 +375,27 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
     return out
 
 
+_PAPERLESS_PACK = "desk-empty"
+_SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
+
+
+def _paperless_scene(scene_path: Path) -> Path | None:
+    """The same desk slot from the paperless pack, or None when there is no stand-in.
+
+    Scenes live at shared/scenes/packs/<pack>/<slot>.{png,jpg}. A pack whose photos already
+    contain printed sheets must never be printed on, so a caller that picked one gets the
+    empty-desk slot instead of a page-on-page composite.
+    """
+    stem = Path(scene_path).stem
+    packs = Path(scene_path).parent.parent
+    for name in (stem, _SLOT_FALLBACK.get(stem, stem)):
+        for ext in ("png", "jpg"):
+            cand = packs / _PAPERLESS_PACK / f"{name}.{ext}"
+            if cand.is_file():
+                return cand
+    return None
+
+
 def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     """Desk photo pw x ph with the REAL pages laid on its blank sheets. box = where the
     sheets' union should land (x0,y0,x1,y1 in panel px); default = centred with pad."""
@@ -387,10 +408,21 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # landscape photo band, so ph > pw never fires there.
         if asset.get("_pdf_page") or asset.get("_cover_page"):
             cfg["scale"] = float(cfg.get("cover_scale", 1.30))
-        # Guard: a scene that already shows paper is never printed over. If the photo has a
-        # sheet in it, fall through to the overlay path so no page lands on another page.
-        if not pageprint.has_paper(scene):
-            return _print_photo(asset, scene, pgs, cfg, pw, ph, S)
+        # HARD RULE: never print a page onto a photo that already shows paper. There is no
+        # fallback to the overlay path — that fallback is what produced page-on-page covers
+        # (Simply Wonder, 2026-11-28). Swap in the paperless desk for this slot instead, and
+        # refuse the asset outright if there is none.
+        if pageprint.has_paper(scene):
+            alt = _paperless_scene(base / asset["scene"])
+            if alt is None:
+                raise RuntimeError(
+                    "scene %s already shows a printed page and there is no paperless stand-in; "
+                    "refusing to print a page on top of another page" % asset["scene"])
+            # keep the spec's scene string (callers report it), record what was really used
+            asset["_paperless_scene"] = str(alt)
+            asset["_scene_swapped_from"] = asset["scene"]
+            scene = Image.open(alt).convert("RGB")
+        return _print_photo(asset, scene, pgs, cfg, pw, ph, S)
     unused = []          # blank sheets in the photo that no page is laid on (see _unused_q2 below)
     if asset.get("corners"):
         quads = [list(map(tuple, q)) for q in asset["corners"]]

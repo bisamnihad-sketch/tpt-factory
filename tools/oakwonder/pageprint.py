@@ -27,7 +27,7 @@ DEFAULTS = {
     "y_off": 0.0,                  # vertical nudge, fraction of panel height
     "shadow": 0.55,                # contact + cast shadow strength
     "gap": 0.022,                  # gap between pages, fraction of panel width
-    "cover_scale": 1.30,           # the portrait PDF page 1 shows the interior 30% larger
+    "cover_scale": 1.56,           # the portrait PDF page 1 shows the interior 30% larger
 }
 
 _tex_cache: dict[tuple[str, int, int], Image.Image] = {}
@@ -43,7 +43,7 @@ def options(sig: dict | None) -> dict:
         o["mode"] = raw["mode"]
     for key, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                         ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
-                        ("cover_scale", 1.0, 1.60)):
+                        ("cover_scale", 1.0, 1.80)):
         v = raw.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             o[key] = min(hi, max(lo, float(v)))

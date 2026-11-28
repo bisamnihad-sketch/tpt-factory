@@ -114,7 +114,7 @@ DEFAULT_SIG = {
     # letter rects, dead centre, ink multiplied in - never a page laid over another page.
     # "overlay" is the legacy path that fits pages to detected sheet quads.
     "page": {"mode": "print", "w_frac": 0.38, "y_off": 0.0, "shadow": 0.55, "gap": 0.022,
-             "cover_scale": 1.30},
+             "cover_scale": 1.56},
 }
 
 class Style:
@@ -408,7 +408,7 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # the two-page thumbs. Flagged by render_set / the asset name, not by panel shape:
         # the portrait canvas has a landscape photo band, so ph > pw never fires there.
         if asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover":
-            cfg["scale"] = float(cfg.get("cover_scale", 1.30))
+            cfg["scale"] = float(cfg.get("cover_scale", 1.56))
         # HARD RULE: never print a page onto a photo that already shows paper. There is no
         # fallback to the overlay path — that fallback is what produced page-on-page covers
         # (Simply Wonder, 2026-11-28). Swap in the paperless desk for this slot instead, and

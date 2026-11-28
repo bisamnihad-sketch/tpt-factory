@@ -97,7 +97,8 @@ class CoverIsBigger(unittest.TestCase):
     def test_band_top_panel_still_gains_20_percent(self):
         # 1600x996 is the tightest panel in the set; the 0.96 cap must not eat the growth
         base = pageprint.rects((1600, 996), 1, dict(pageprint.DEFAULTS))[0][2]
-        big = pageprint.rects((1600, 996), 1, dict(pageprint.DEFAULTS, scale=1.30))[0][2]
+        big = pageprint.rects((1600, 996), 1, dict(pageprint.DEFAULTS,
+                                                   scale=pageprint.DEFAULTS["cover_scale"]))[0][2]
         self.assertGreaterEqual(big / base, 1.20)
 
 

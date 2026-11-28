@@ -144,7 +144,7 @@
     fillPage();
   }
 
-  const PAGE_DEFAULTS = { mode: "print", w_frac: 0.38, y_off: 0, shadow: 0.55, gap: 0.022, cover_scale: 1.3 };
+  const PAGE_DEFAULTS = { mode: "print", w_frac: 0.38, y_off: 0, shadow: 0.55, gap: 0.022, cover_scale: 1.56 };
 
   function pageCfg() {
     return Object.assign({}, PAGE_DEFAULTS, (SIG && SIG.page) || {});

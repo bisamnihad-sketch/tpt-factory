@@ -261,7 +261,7 @@ def clean_signature(raw) -> dict:
             clean["mode"] = pg["mode"]
         for k, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                           ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
-                          ("cover_scale", 1.0, 1.60)):
+                          ("cover_scale", 1.0, 1.80)):
             v = pg.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 clean[k] = round(min(hi, max(lo, float(v))), 3)

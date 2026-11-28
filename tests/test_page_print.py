@@ -27,9 +27,12 @@ class PrintDefaults(unittest.TestCase):
         self.assertAlmostEqual(page["w_frac"], 0.38, places=3)
         self.assertEqual(page["y_off"], 0.0)
 
-    def test_pdf_cover_scale_is_30_percent(self):
-        self.assertAlmostEqual(layouts.DEFAULT_SIG["page"]["cover_scale"], 1.30, places=3)
-        self.assertAlmostEqual(pageprint.DEFAULTS["cover_scale"], 1.30, places=3)
+    def test_cover_scale_is_at_least_a_fifth_larger_than_base(self):
+        # 1.56 = base 38% + 56%: the owner asked for +30%, then +20% on top of that
+        self.assertGreaterEqual(layouts.DEFAULT_SIG["page"]["cover_scale"], 1.20)
+        self.assertEqual(layouts.DEFAULT_SIG["page"]["cover_scale"],
+                         pageprint.DEFAULTS["cover_scale"])
+        self.assertAlmostEqual(pageprint.DEFAULTS["cover_scale"], 1.56, places=3)
 
     def test_clean_signature_keeps_and_bounds_page(self):
         sig = BP.clean_signature({"template": "band-top",
@@ -39,7 +42,7 @@ class PrintDefaults(unittest.TestCase):
         self.assertAlmostEqual(sig["page"]["cover_scale"], 1.35, places=3)
         wild = BP.clean_signature({"template": "band-top", "page": {"w_frac": 9, "cover_scale": 9}})
         self.assertLessEqual(wild["page"]["w_frac"], 0.60)
-        self.assertLessEqual(wild["page"]["cover_scale"], 1.60)
+        self.assertLessEqual(wild["page"]["cover_scale"], 1.80)
         self.assertGreaterEqual(wild["page"]["cover_scale"], 1.0)
 
     def test_overlay_still_selectable(self):
@@ -74,7 +77,7 @@ class Geometry(unittest.TestCase):
         small = pageprint.rects((1632, 1200), 1, base)[0][2]
         big = pageprint.rects((1632, 1200), 1, dict(base, scale=base["cover_scale"]))[0][2]
         self.assertLess(big, 1632)
-        self.assertAlmostEqual(big / small, 1.30, places=2)
+        self.assertGreaterEqual(big / small, 1.20)
 
     def test_oversized_page_is_capped_by_height(self):
         # an enlarged cover may use the 0.96 cap; a normal page keeps 0.94

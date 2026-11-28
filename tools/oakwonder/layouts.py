@@ -1486,7 +1486,8 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
         im = render(a, base, S, spec["grade_label"], spec["pages"])
         im.save(out / f"{a['name']}.png", optimize=True); im.resize((820, 820), Image.LANCZOS).save(out / f"{a['name']}-820.png")
         qa[a["name"]] = {"title": a["title"].replace("|", " "), "strip": a["sub"], "style": "signature", "template": S.template,
-                         "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"],
+                         "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "scene_used": a.get("_paperless_scene") or a.get("scene", ""),
+                                    "pages": a["pages"],
                                     "printed": a.get("_printed_boxes") or [],
                                     "panel": list(a.get("_panel") or []),
                                     "ghost": getattr(MC.composite, "ghosts", [])}]}

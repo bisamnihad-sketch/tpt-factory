@@ -523,7 +523,7 @@ def act_list_writing(art, p):
     raw = p.get("bank") or p.get("words") or []                # [{word, art?}] or strings
     items = [(w.get("word") if isinstance(w, dict) else str(w), w.get("art") if isinstance(w, dict) else None) for w in raw][:6]
     heading = p.get("heading", "")                              # e.g. "My November Words"
-    lines = min(5, max(1, int(p.get("lines", 4))))
+    lines = min(6, max(1, int(p.get("lines", 4))))
     sample = list(p.get("sample_list") or [w for w, _ in items][:lines])[:lines]
     def fn(k):
         b = box(60, 182, 696, 168) + T(84, 214, "Word Bank", 20, "start", True)
@@ -1050,10 +1050,99 @@ def needs_answer_key(activity_type: str) -> bool:
 
 
 # ---------------------------------------------------------------- build
+class ContentError(Exception):
+    """Content that cannot be laid out. Raised BEFORE any art or PDF work so the writer
+    can fix the JSON in one edit instead of discovering it page-by-page through vision."""
+
+    def __init__(self, problems):
+        self.problems = list(problems)
+        super().__init__("; ".join(self.problems))
+
+
+BANK_W, LABEL_W, SLOT_W, CHOICE_W = 524, 664, 108, 172      # real boxes, see the renderers
+MIN_BANK_SIZE = 15
+
+_NUMWORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+
+
+def _fits_rows(words, max_w, rows, min_size):
+    """True when `words` can be placed in <= `rows` rows without going under `min_size`."""
+    placed, size = _fit_rows(words, max_w, sizes=(22, 21, 20, 18, 17, 16, 15, 14), max_rows=rows)
+    if not placed:
+        return True
+    widest = max(sum(w for _, _, w in row) for row in placed)
+    return len(placed) <= rows and size >= min_size and widest <= max_w
+
+
+def _asked_count(instr):
+    """'Write six sentences' -> 6, so a page can never ask for six and draw five lines."""
+    m = re.search(r"\b(" + "|".join(_NUMWORDS) + r"|\d)\b", (instr or "").lower())
+    if not m:
+        return None
+    tok = m.group(1)
+    return int(tok) if tok.isdigit() else _NUMWORDS[tok]
+
+
+def preflight(C: dict) -> list[str]:
+    """Geometry a page check would otherwise discover by rendering and rejecting.
+
+    Every limit below is the real pixel width of the box the renderer draws into. Keep the
+    two in sync: a bank that passes here and fails there puts the build back in the old
+    render-vision-regenerate loop.
+    """
+    out: list[str] = []
+    for i, a in enumerate(C.get("activities") or [], 1):
+        p = a.get("params") or a
+        kind = a.get("type") or ""
+        title = a.get("title") or kind or "activity %d" % i
+        where = 'activity %d "%s"' % (i, title)
+        asked = _asked_count(a.get("instr"))
+        if kind == "sentence_starter":
+            words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("words") or [])][:6]
+            if len(p.get("words") or []) > 6:
+                out.append("%s: %d bank words, the band holds 6 — cut the extras."
+                           % (where, len(p.get("words") or [])))
+            if words and not _fits_rows(words, BANK_W, 2, MIN_BANK_SIZE):
+                out.append('%s: word bank will not fit (%s) — use shorter words or fewer of them.'
+                           % (where, ", ".join(words)))
+            if asked and asked > 3:
+                out.append("%s: instruction asks for %d sentences but the page has 3 lines — "
+                           "say three, or switch to list_writing." % (where, asked))
+        elif kind == "label_picture":
+            words = [(it.get("word") or it.get("answer") or "") if isinstance(it, dict) else str(it)
+                     for it in (p.get("items") or [])][:6]
+            joined = "   \u2022   ".join(str(w) for w in words if w)
+            if joined and _tw(joined, 13) > LABEL_W:
+                out.append("%s: bank line needs %d px at %dpx, box is %d px — shorten the labels."
+                           % (where, _tw(joined, MIN_BANK_SIZE), MIN_BANK_SIZE, LABEL_W))
+        elif kind == "list_writing":
+            words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("bank") or p.get("words") or [])][:6]
+            for w in words:
+                if w and _tw(w, 14) > SLOT_W:
+                    out.append('%s: bank word "%s" needs %d px at 14px, slot is %d px — shorten it.'
+                               % (where, w, _tw(w, 14), SLOT_W))
+            lines = min(6, max(1, int(p.get("lines", 4))))
+            if asked and asked > lines:                 # extra blank lines are harmless
+                out.append("%s: instruction asks for %d but the page draws %d lines — set "
+                           "params.lines to %d (max 6)." % (where, asked, lines, min(asked, 6)))
+        elif kind == "reading_comprehension":
+            for q in (p.get("questions") or [])[:3]:
+                for ch in (q.get("choices") or [])[:3]:
+                    # the renderer shrinks a choice into its box; only flag what cannot be read
+                    if _tw(str(ch), 14) > CHOICE_W:
+                        out.append('%s: choice "%s" is too long for a %d px box even at 14px — '
+                                   "shorten it." % (where, ch, CHOICE_W))
+    return out
+
+
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:
     """Lays out every page, renders a DRAFT, runs the page check (oakwonder.pagecheck) and only
     then writes <slug>-packet.pdf. gate=False is for the offline self-test only."""
     C = json.loads(Path(content_path).read_text(encoding="utf-8")); out.mkdir(parents=True, exist_ok=True)
+    problems = preflight(C)
+    if problems:
+        # fail before a single art asset or page is rendered: the writer fixes data, not pixels
+        raise ContentError(problems)
     art = Art(Path(content_path).parent / C.get("art_dir", "art/clean"))
     acts = C["activities"]; want = int(C.get("activity_pages", 20))
     if len(acts) != want: raise SystemExit(f"content has {len(acts)} activities but activity_pages={want}. Fix the content first.")
@@ -1154,7 +1243,14 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("content"); ap.add_argument("--out", required=True); ap.add_argument("--cover"); ap.add_argument("--order")
-    a = ap.parse_args(); m = build(Path(a.content), Path(a.out), Path(a.cover) if a.cover else None, order=a.order)
+    a = ap.parse_args()
+    try:
+        m = build(Path(a.content), Path(a.out), Path(a.cover) if a.cover else None, order=a.order)
+    except ContentError as e:
+        print("This content cannot be laid out — fix it and run again (nothing was rendered):\n")
+        for prob in e.problems:
+            print("  • " + prob)
+        sys.exit(2)
     print(m["page_report"]); print(json.dumps({k: m.get(k) for k in ("NP", "activities", "pdf", "page_check")}))
     if m["page_check"] != "pass":
         print("\nThe PDF was NOT assembled. Fix the failing pages, or look at every page in build/<slug>/qa/pages/ and record a verdict:\n"

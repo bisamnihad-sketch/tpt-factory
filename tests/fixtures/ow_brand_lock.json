@@ -1,0 +1,29 @@
+{
+ "badge": "pill",
+ "badge_pos": null,
+ "body_font": "Andika",
+ "colors": {
+  "accent": "#E8FF1A",
+  "accent_text": "#222222",
+  "background": "#FFF8EE",
+  "footer_bg": "#1F1F1F",
+  "footer_text": "#FFFFFF",
+  "ink": "#111111",
+  "primary": "#FF4015",
+  "title_text": "#FFFFFF"
+ },
+ "footer": "split",
+ "footer_pos": "bottom",
+ "frame": true,
+ "hand": false,
+ "page": {
+  "cover_desk": "",
+  "cover_scale": 1.56,
+  "desk": "desk-empty",
+  "mode": "print",
+  "thumb_scale": 1.0
+ },
+ "template": "band-top",
+ "title_case": "upper",
+ "title_font": "Chewy"
+}

@@ -17,7 +17,7 @@ from . import db, limits as LIM
 DEFAULTS = {
     "max_concurrent_builds": 2,
     "max_daily_products": 20,
-    "build_timeout_min": 90,
+    "build_timeout_min": 150,
     "owner_unlimited": 1,
 }
 STATUSES = ("queued", "building", "done", "failed", "stopped")

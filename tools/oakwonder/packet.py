@@ -398,6 +398,62 @@ def act_trace_sentences(art, p):
         return b, o
     return fn
 
+ADV = 0.58                      # Andika bold advance per em, same convention as _wrap_title
+
+
+def _tw(s, size):
+    """Estimated rendered width of `s` at `size` px in the packet's bold sans."""
+    return len(s) * size * ADV
+
+
+def _fit_size(s, size, max_w, floor=12):
+    """Shrink a one-line string until it fits `max_w`; never returns an overflowing size."""
+    w = _tw(s, size)
+    return size if w <= max_w else max(floor, int(size * max_w / w))
+
+
+def _fit_rows(words, max_w, sizes=(22, 21, 20, 18, 17, 16, 15, 14), gap_frac=0.9,
+              max_rows=2):
+    """Lay words out in at most `max_rows` centred rows that never exceed `max_w`.
+
+    The word banks used to space words on a fixed grid (560/n) and ignore their width, so
+    six words at 22px overlapped into an unreadable smear, every page check rejected the
+    page, and the build spent its whole time cap regenerating it. Measure, then shrink,
+    then wrap. Returns (rows, size) with rows = [[(word, centre_x_from_0, width), ...]].
+    """
+    words = [w for w in words if w]
+    if not words:
+        return [], 22
+    for size in sizes:
+        gap = size * gap_frac
+        rows, cur, cur_w = [], [], 0.0
+        for w in words:
+            ww = _tw(w, size)
+            need = ww if not cur else ww + gap
+            if cur and cur_w + need > max_w:
+                rows.append((cur, cur_w))
+                cur, cur_w = [w], ww
+            else:
+                cur.append(w)
+                cur_w += need
+        if cur:
+            rows.append((cur, cur_w))
+        if len(rows) <= max_rows and max(r[1] for r in rows) <= max_w:
+            out = []
+            for row, width in rows:
+                x = (max_w - width) / 2.0
+                placed = []
+                for w in row:
+                    ww = _tw(w, size)
+                    placed.append((w, x + ww / 2.0, ww))
+                    x += ww + gap
+                out.append(placed)
+            return out, size
+    size = sizes[-1]                                   # absurd input: squeeze, stay inside
+    step = max_w / max(1, len(words))
+    return [[(w, step * (i + 0.5), step) for i, w in enumerate(words)]], size
+
+
 def act_label_picture(art, p):
     # items are [{art, word}] or the writer's [{art, answer}]: both name the same thing, and a
     # missing "word" used to raise KeyError and kill the packet (build bf1f5fa3).
@@ -409,7 +465,8 @@ def act_label_picture(art, p):
         # otherwise run back over the "Word Bank" label. Shrink only long banks (<=40 chars
         # keeps today's pages byte-identical).
         bank_s = "   \u2022   ".join(it["word"] for it in items)
-        bank_size = 24 if len(bank_s) <= 40 else max(15, int(24 * 40 / len(bank_s)))
+        # one centred line inside the 60..756 box: shrink by measured width, not by guesswork
+        bank_size = _fit_size(bank_s, 24, 664)
         b += T(448, 222, bank_s, bank_size)
         o = ""
         rows = fill_rows(-(-len(items) // 2), 220, top=266)
@@ -432,11 +489,20 @@ def act_sentence_starter(art, p):
     if not samples and starter and words: samples = [starter + words[0]]   # key still shows a completed sentence
     def fn(k):
         b = box(60, 182, 696, 110) + T(84, 246, "Word Bank", 20, "start", True)
-        step = 560 / max(1, len(words))
-        for i, w in enumerate(words):
-            cx = 242 + i * step
-            if icons.get(w): b += art.img(cx - 28, 198, 56, 42, icons[w]) + T(cx, 276, w, 20, bold=True)
-            else: b += T(cx, 246, w, 22, bold=True)
+        # The label eats the left ~130px. Words are measured into 1-2 centred rows inside
+        # the rest of the band, so a long bank shrinks or wraps instead of colliding.
+        x0, x1 = 214, 738
+        rows, size = _fit_rows(words, x1 - x0)
+        ys = [246] if len(rows) <= 1 else [226, 268]
+        for ri, row in enumerate(rows):
+            y = ys[ri] if ri < len(ys) else ys[-1]
+            for w, cx, _w in row:
+                cx += x0
+                # icons only in the single-row layout: they need the full band height
+                if len(rows) == 1 and icons.get(w):
+                    b += art.img(cx - 28, 198, 56, 42, icons[w]) + T(cx, 276, w, max(14, size - 2), bold=True)
+                else:
+                    b += T(cx, y, w, size, bold=True)
         b += box(60, 310, 696, 320)
         if p.get("draw_box", True): b += T(78, 344, "Draw your picture", 20, "start", fill="#999")
         if p.get("art"): b += art.img(288, 336, 240, 240, p["art"])
@@ -465,8 +531,8 @@ def act_list_writing(art, p):
         o = ""
         for i, (w, a_) in enumerate(items):
             cx = 60 + 58 + i * 116                              # up to 6 bank slots across the box
-            if a_: b += art.img(cx - 32, 234, 64, 56, a_) + T(cx, 330, w, 20, bold=True)
-            else: b += T(cx, 290, w, 22, bold=True)
+            if a_: b += art.img(cx - 32, 234, 64, 56, a_) + T(cx, 330, w, _fit_size(w, 20, 108), bold=True)
+            else: b += T(cx, 290, w, _fit_size(w, 22, 108), bold=True)
         first, last = 430, 930
         for i in range(lines):
             y = first + (last - first) * i // max(1, lines - 1) if lines > 1 else first
@@ -497,7 +563,7 @@ def act_reading_comprehension(art, p):
             ans = q.get("answer")
             for ci, ch in enumerate(choices):
                 cx = 175 + ci * 225; cy = y + 116
-                b += box(cx - 95, cy - 38, 190, 54, 10, 2) + T(cx, cy - 2, str(ch), 24, bold=True)
+                b += box(cx - 95, cy - 38, 190, 54, 10, 2) + T(cx, cy - 2, str(ch), _fit_size(str(ch), 24, 172), bold=True)
                 if ch == ans or (isinstance(ans, int) and ci == ans):
                     o += AO(cx, cy - 11, 92, 30)
         return b, o

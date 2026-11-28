@@ -45,9 +45,13 @@ class PrintDefaults(unittest.TestCase):
         self.assertLessEqual(wild["page"]["cover_scale"], 1.80)
         self.assertGreaterEqual(wild["page"]["cover_scale"], 1.0)
 
-    def test_overlay_still_selectable(self):
-        self.assertFalse(pageprint.is_print_mode({"page": {"mode": "overlay"}}))
+    def test_overlay_is_retired(self):
+        # a stored signature asking for overlay must still render print-on-paper: overlay is
+        # what put our page on a photographed sheet (Simply Wonder, 2026-11-28)
+        self.assertTrue(pageprint.is_print_mode({"page": {"mode": "overlay"}}))
         self.assertTrue(pageprint.is_print_mode({}))
+        self.assertEqual(pageprint.options(BP.clean_signature({"page": {"mode": "overlay"}}))["mode"],
+                         "print")
 
 
 class Geometry(unittest.TestCase):

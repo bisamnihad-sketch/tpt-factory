@@ -22,12 +22,12 @@ class BankCorners(unittest.TestCase):
         self.assertEqual(MC._bank_corners({"scene": "scenes/x.png", "corners": DUMMY}), DUMMY)
 
 
-class SellerPhotoFitsTheSheet(unittest.TestCase):
-    def test_photo_asks_the_fitter_before_compositing(self):
+class SellerPhotoNoLongerPastesOnSheets(unittest.TestCase):
+    def test_photo_prints_and_never_consults_the_sheet_fitter(self):
         tmp = Path(tempfile.mkdtemp(prefix="photo-")); (tmp / "hi").mkdir()
         Image.new("RGB", (612, 792), "white").save(tmp / "hi" / "p-01.png")
-        sc = Image.new("RGB", (900, 700), (170, 110, 60))
-        ImageDraw.Draw(sc).rectangle([250, 60, 650, 640], fill=(250, 248, 244)); sc.save(tmp / "scene.png")
+        # a bare desk: no paper of its own. A local scene is allowed to be printed on.
+        sc = Image.new("RGB", (900, 700), (170, 110, 60)); sc.save(tmp / "scene.png")
         seen = {}
         real = MC.fit_sheets
 
@@ -36,11 +36,13 @@ class SellerPhotoFitsTheSheet(unittest.TestCase):
 
         MC.fit_sheets = spy
         try:
-            layouts.photo({"scene": "scene.png", "pages": ["hi/p-01.png"],
-                           "corners": [[[270, 80], [630, 80], [630, 620], [270, 620]]], "hand": False}, tmp, 600, 600)
+            asset = {"scene": "scene.png", "pages": ["hi/p-01.png"]}
+            layouts.photo(asset, tmp, 600, 600)
         finally:
             MC.fit_sheets = real
-        self.assertTrue(seen.get("called"), "the seller layout pasted the page without fitting it to the sheet")
+        self.assertFalse(seen.get("called"),
+                         "the quad/overlay path is retired; it pasted pages onto photographed sheets")
+        self.assertEqual(len(asset["_printed_boxes"]), 1)
 
 
 if __name__ == "__main__":

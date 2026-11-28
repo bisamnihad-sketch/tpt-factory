@@ -257,8 +257,8 @@ def clean_signature(raw) -> dict:
     pg = raw.get("page")
     if isinstance(pg, dict):
         clean = {}
-        if pg.get("mode") in ("print", "overlay"):
-            clean["mode"] = pg["mode"]
+        if pg.get("mode") == "print":      # "overlay" is retired: it printed on photographed sheets
+            clean["mode"] = "print"
         for k, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                           ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
                           ("cover_scale", 1.0, 1.80)):

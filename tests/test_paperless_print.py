@@ -63,6 +63,19 @@ class PhotoUsesTheStandIn(unittest.TestCase):
         self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/hero.jpg")
         self.assertFalse(pageprint.has_paper(Image.open(asset["_paperless_scene"])))
 
+    def test_scene_that_looks_empty_but_is_not_in_the_pack_is_still_swapped(self):
+        # neutral/two-d has big blank pads yet pageprint.has_paper() says False; detection is
+        # not trusted, the pack is
+        src = PACKS / "neutral" / "two-d.jpg"
+        shutil.copyfile(src, self.tmp / "scenes" / "packs" / "neutral" / "two-d.jpg")
+        shutil.copyfile(PACKS / "desk-empty" / "two-d.png",
+                        self.tmp / "scenes" / "packs" / "desk-empty" / "two-d.png")
+        asset = {"scene": "scenes/packs/neutral/two-d.jpg", "pages": ["p.png"]}
+        out = layouts.photo(asset, self.tmp, 960, 640)
+        self.assertEqual(out.size, (960, 640))
+        self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/two-d.jpg")
+        self.assertTrue(asset["_paperless_scene"].endswith("desk-empty/two-d.png"))
+
     def test_scene_without_a_stand_in_is_refused(self):
         shutil.copyfile(PACKS / "neutral" / "hero.jpg", self.tmp / "scenes" / "packs" / "neutral" / "mystery.jpg")
         asset = {"scene": "scenes/packs/neutral/mystery.jpg", "pages": ["p.png"]}

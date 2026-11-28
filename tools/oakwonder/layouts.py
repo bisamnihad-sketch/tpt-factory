@@ -402,27 +402,38 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     pgs = [Image.open(base / p) for p in asset["pages"]]
     scene = Image.open(base / asset["scene"]).convert("RGB")
     cfg = pageprint.options(S.s if S is not None else None)
-    if cfg.get("mode") == "print" and asset.get("page_mode") != "overlay":
+    cfg["mode"] = "print"      # print-on-paper is the only mode; the quad path below is retired
+    if True:
         # Covers show the interior larger (owner's rule: at least 20% bigger than the base
         # placement). Applies to the listing cover and to the portrait PDF page 1, never to
         # the two-page thumbs. Flagged by render_set / the asset name, not by panel shape:
         # the portrait canvas has a landscape photo band, so ph > pw never fires there.
         if asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover":
             cfg["scale"] = float(cfg.get("cover_scale", 1.56))
-        # HARD RULE: never print a page onto a photo that already shows paper. There is no
-        # fallback to the overlay path — that fallback is what produced page-on-page covers
-        # (Simply Wonder, 2026-11-28). Swap in the paperless desk for this slot instead, and
-        # refuse the asset outright if there is none.
-        if pageprint.has_paper(scene):
-            alt = _paperless_scene(base / asset["scene"])
-            if alt is None:
+        # HARD RULE: never print a page onto a photo that already shows paper. Detection is
+        # NOT trusted (neutral/two-d slipped past has_paper and its big blank pads sat under
+        # our pages): only the paperless pack may be printed on. A spec that still points at
+        # another pack is redirected to the same slot, or refused outright. There is no
+        # fallback to the overlay path — that is how page-on-page happened twice.
+        scene_file = base / asset["scene"]
+        in_bank = scene_file.parent.parent.name == "packs"
+        if scene_file.parent.name != _PAPERLESS_PACK:
+            alt = _paperless_scene(scene_file)
+            if alt is not None:
+                # keep the spec's scene string (callers report it), record what was really used
+                asset["_paperless_scene"] = str(alt)
+                asset["_scene_swapped_from"] = asset["scene"]
+                scene = Image.open(alt).convert("RGB")
+            elif in_bank or pageprint.has_paper(scene):
+                # a bank scene is only trusted when it is in the paperless pack; a local scene
+                # holding paper has nowhere safe to go
                 raise RuntimeError(
-                    "scene %s already shows a printed page and there is no paperless stand-in; "
+                    "scene %s may already show paper and there is no paperless stand-in; "
                     "refusing to print a page on top of another page" % asset["scene"])
-            # keep the spec's scene string (callers report it), record what was really used
-            asset["_paperless_scene"] = str(alt)
-            asset["_scene_swapped_from"] = asset["scene"]
-            scene = Image.open(alt).convert("RGB")
+        elif pageprint.has_paper(scene):
+            raise RuntimeError(
+                "the paperless pack scene %s itself contains paper; fix the pack rather than "
+                "printing on it" % asset["scene"])
         return _print_photo(asset, scene, pgs, cfg, pw, ph, S)
     unused = []          # blank sheets in the photo that no page is laid on (see _unused_q2 below)
     if asset.get("corners"):

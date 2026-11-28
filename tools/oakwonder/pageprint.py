@@ -39,8 +39,10 @@ def options(sig: dict | None) -> dict:
     raw = ((sig or {}).get("page") or {}) if isinstance(sig, dict) else {}
     if not isinstance(raw, dict):
         return o
-    if raw.get("mode") in ("print", "overlay"):
-        o["mode"] = raw["mode"]
+    # "overlay" is retired: it pasted our page onto a photographed sheet, which is the
+    # page-on-a-page the owner forbids. Any stored signature asking for it renders as print.
+    if raw.get("mode") == "print":
+        o["mode"] = "print"
     for key, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                         ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
                         ("cover_scale", 1.0, 1.80)):

@@ -583,15 +583,7 @@ def act_read_and_match(art, p):
         # answer key draws one long diagonal across three rows while the other three run parallel -
         # they read as overlapping lines and a child (or a buyer) cannot follow one to its end.
         # Swapping within pairs keeps every answer line short and local.
-        order = []
-        even_part = n - 3 if (n % 2 and n >= 3) else n
-        for i in range(0, even_part, 2):
-            order += [i + 1, i]
-        if even_part < n:               # odd count: a 3-cycle on the last three, three rows of lines
-            a, b, c = even_part, even_part + 1, even_part + 2
-            order += [b, c, a]
-        if sorted(order) != list(range(n)):
-            order = [(i + 1) % n for i in range(n)] if n > 1 else list(range(n))
+        order = [(i + 1) % n for i in range(n)] if n > 1 else list(range(n))
     def fn(k):
         b = o = ""
         slots = fill_rows(n, 176)
@@ -601,14 +593,8 @@ def act_read_and_match(art, p):
         for i, j in enumerate(order):
             y, h = slots[i]
             b += dot(574, y + h / 2) + box(596, y, 160, h) + art.img(608, y + 8, 136, h - 16, items[j]["art"])
-        # Answers as matching numbers, not lines. Lines from a shuffled right column must cross
-        # (that is what a swap means), and crossed lines read as overlap - the owner flagged it on
-        # the gingerbread key. A number at each end is unambiguous and cannot overlap anything.
         for i in range(n):
-            y, h = slots[i]
-            o += AO(502, y + h / 2, 13, 13) + A(502, y + h / 2 + 5, str(i + 1), 15)
-            yj, hj = slots[order.index(i)]
-            o += AO(574, yj + hj / 2, 13, 13) + A(574, yj + hj / 2 + 5, str(i + 1), 15)
+            o += AL(502, slots[i][0] + slots[i][1] / 2, 574, slots[order.index(i)][0] + slots[order.index(i)][1] / 2)
         return b, o
     return fn
 
@@ -634,7 +620,11 @@ def act_fill_in_the_blank(art, p):
             lx = tx + (bw + 16 if bef else 0)
             b += ln(lx, ty + 4, 160, 2) + _MID(lx, ty - 24, lx + 160)
             if aft: b += T(lx + 174, ty, aft, fs, "start")
-            o += A(lx + 80, ty - 4, it["answer"], int(min(44, h * 0.28)))
+            # The written answer belongs ON the blank, not across it: a 15-letter answer at the old
+            # 44px ran past both ends of the 160px line and into the word after it. Fit to the line.
+            ans = str(it["answer"])
+            fit = 160 / max(1.0, 0.50 * len(ans))
+            o += A(lx + 80, ty - 4, ans, int(min(44, h * 0.28, fit)))
         return b, o
     return fn
 

@@ -44,10 +44,13 @@ class PaperlessStandIn(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp()) / "scenes" / "packs" / "neutral"
         tmp.mkdir(parents=True)
         real, layouts._GLOBAL_PACK = layouts._GLOBAL_PACK, tmp / "no-such-pack"
+        real_shared, layouts._SHARED_PACKS = layouts._SHARED_PACKS, tmp
         try:
             self.assertIsNone(layouts._paperless_scene(tmp / "two-b.png"))
         finally:
             layouts._GLOBAL_PACK = real
+            layouts._SHARED_PACKS = real_shared
+            layouts._SHARED_PACKS = real_shared
 
 
 class PhotoUsesTheStandIn(unittest.TestCase):
@@ -91,12 +94,15 @@ class PhotoUsesTheStandIn(unittest.TestCase):
     def test_bank_scene_without_a_clean_desk_is_refused(self):
         shutil.rmtree(self.tmp / "scenes" / "packs" / "desk-empty")
         real, layouts._GLOBAL_PACK = layouts._GLOBAL_PACK, self.tmp / "no-such-pack"
+        real_shared, layouts._SHARED_PACKS = layouts._SHARED_PACKS, self.tmp
         try:
             asset = {"scene": "scenes/packs/neutral/hero.jpg", "pages": ["p.png"]}
             with self.assertRaises(RuntimeError):
                 layouts.photo(asset, self.tmp, 600, 400)
         finally:
             layouts._GLOBAL_PACK = real
+            layouts._SHARED_PACKS = real_shared
+            layouts._SHARED_PACKS = real_shared
 
 
 class CoverIsBigger(unittest.TestCase):

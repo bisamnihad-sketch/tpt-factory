@@ -380,10 +380,11 @@ _PAPERLESS_PACK = "desk-empty"
 _SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
 # The kit's own pack: a build that ships its own scenes/ folder still prints on THIS desk, so no
 # photographed sheet or hand can sneak back in through a local scene file.
-_GLOBAL_PACK = Path(__file__).resolve().parents[2] / "shared" / "scenes" / "packs" / _PAPERLESS_PACK
+_SHARED_PACKS = Path(__file__).resolve().parents[2] / "shared" / "scenes" / "packs"
+_GLOBAL_PACK = _SHARED_PACKS / _PAPERLESS_PACK
 
 
-def _paperless_scene(scene_path: Path) -> Path | None:
+def _paperless_scene(scene_path: Path, pack_name: str = _PAPERLESS_PACK) -> Path | None:
     """The paperless desk for this slot, or None when there is no stand-in.
 
     Scenes live at shared/scenes/packs/<pack>/<slot>.{png,jpg}. A pack whose photos already
@@ -391,9 +392,12 @@ def _paperless_scene(scene_path: Path) -> Path | None:
     empty-desk slot instead of a page-on-page composite.
     """
     stem = Path(scene_path).stem
-    packs = [Path(scene_path).parent.parent / _PAPERLESS_PACK]
-    if _GLOBAL_PACK not in packs:
-        packs.append(_GLOBAL_PACK)
+    packs = [Path(scene_path).parent.parent / pack_name,
+             Path(scene_path).parent.parent / _PAPERLESS_PACK]
+    glob_pack = _SHARED_PACKS / pack_name
+    for extra in (glob_pack, _GLOBAL_PACK):
+        if extra not in packs:
+            packs.append(extra)
     # ONE clean desk per product. The themed slots (two-a/two-d) are framed with supplies, and a
     # page placed near an edge lands on a notebook or pad -- which reads as page-on-page. hero is
     # the only slot whose middle is clear, so every asset prints on it.
@@ -427,8 +431,12 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # fallback to the overlay path — that is how page-on-page happened twice.
         scene_file = base / asset["scene"]
         in_bank = scene_file.parent.parent.name == "packs"
-        if scene_file.parent.name != _PAPERLESS_PACK:
-            alt = _paperless_scene(scene_file)
+        is_cover = bool(asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover")
+        # A store may pin a different desk for the cover than for the thumbs (owner rule for
+        # Simply Wonder: wood + small crayons on the cover, plain desk on the previews).
+        desk = str((cfg.get("cover_desk") if is_cover else None) or cfg.get("desk") or _PAPERLESS_PACK)
+        if scene_file.parent.name != desk:
+            alt = _paperless_scene(scene_file, desk)
             if alt is not None:
                 # keep the spec's scene string (callers report it), record what was really used
                 asset["_paperless_scene"] = str(alt)

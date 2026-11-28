@@ -259,9 +259,12 @@ def clean_signature(raw) -> dict:
         clean = {}
         if pg.get("mode") == "print":      # "overlay" is retired: it printed on photographed sheets
             clean["mode"] = "print"
+        for _k in ("desk", "cover_desk"):
+            if isinstance(pg.get(_k), str) and re.match(r"^[a-z0-9][a-z0-9-]{0,29}$", pg[_k]):
+                clean[_k] = pg[_k]          # the bare-desk pack a store pins its pages to
         for k, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                           ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
-                          ("cover_scale", 1.0, 1.80)):
+                          ("cover_scale", 1.0, 2.10)):
             v = pg.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 clean[k] = round(min(hi, max(lo, float(v))), 3)

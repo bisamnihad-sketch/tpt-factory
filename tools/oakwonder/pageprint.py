@@ -27,7 +27,7 @@ DEFAULTS = {
     "y_off": 0.0,                  # vertical nudge, fraction of panel height
     "shadow": 0.55,                # contact + cast shadow strength
     "gap": 0.045,                  # gap between pages, fraction of panel width
-    "cover_scale": 1.56,           # the portrait PDF page 1 shows the interior 30% larger
+    "cover_scale": 1.56, "desk": "desk-empty", "cover_desk": "",           # the portrait PDF page 1 shows the interior 30% larger
 }
 
 _tex_cache: dict[tuple[str, int, int], Image.Image] = {}
@@ -43,12 +43,15 @@ def options(sig: dict | None) -> dict:
     # page-on-a-page the owner forbids. Any stored signature asking for it renders as print.
     if raw.get("mode") == "print":
         o["mode"] = "print"
-    for key, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
+    for key, lo, hi in (("w_frac", 0.18, 0.62), ("y_off", -0.20, 0.20),
                         ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
-                        ("cover_scale", 1.0, 1.80)):
+                        ("cover_scale", 1.0, 2.10)):
         v = raw.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             o[key] = min(hi, max(lo, float(v)))
+    for k in ("desk", "cover_desk"):
+        if isinstance(raw.get(k), str) and raw[k].strip():
+            o[k] = raw[k].strip()
     return o
 
 

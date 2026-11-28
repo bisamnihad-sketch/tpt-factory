@@ -277,9 +277,28 @@ def run(build_dir: Path) -> dict:
                    f"a grey page means the printed sheet was scaled by the scene's light)")
         ok("title band text", bool((q.get("title") or "").strip()), q.get("title", "") or "no title text recorded (rebuild with tools/ow marketing)")
         ok("strip text", bool((q.get("strip") or "").strip()), q.get("strip", "") or "no strip text recorded")
-        gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]
-        badg = [f"{s} {g:.1%}" for s, g in gh if g > GHOST_MAX]
-        ok("pages sit inside their sheets", bool(gh) and not badg, ("blank sheet edge visible: " + ", ".join(badg)) if badg else ("" if gh else "no panel data (rebuild with tools/ow marketing)"))
+        # Print mode has no photographed sheets to measure: the page IS the paper, so the check
+        # is geometric - recorded page rectangles, inside the photo, not overlapping each other.
+        printed = [pp for pp in q.get("panels", []) if pp.get("printed")]
+        if printed:
+            problems = []
+            for pp in printed:
+                boxes = pp.get("printed") or []
+                pw, ph = (pp.get("panel") or [0, 0])[:2]
+                for i, (x, y, w, h) in enumerate(boxes):
+                    if pw and ph and (x < 0 or y < 0 or x + w > pw or y + h > ph):
+                        problems.append(f"page {i + 1} outside the photo")
+                for i in range(len(boxes)):
+                    for j in range(i + 1, len(boxes)):
+                        ax, ay, aw, ah = boxes[i]; bx, by, bw, bh = boxes[j]
+                        if ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
+                            problems.append(f"pages {i + 1} and {j + 1} overlap")
+            ok("pages printed on the desk, inside the photo, not stacked",
+               not problems, ", ".join(sorted(set(problems))))
+        else:
+            gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]
+            badg = [f"{s} {g:.1%}" for s, g in gh if g > GHOST_MAX]
+            ok("pages sit inside their sheets", bool(gh) and not badg, ("blank sheet edge visible: " + ", ".join(badg)) if badg else ("" if gh else "no panel data (rebuild with tools/ow marketing)"))
         fr = q.get("frame")
         if fr is not None and q.get("style") in ("coral", "signature"):
             badf = [f"page {i+1} {v:.0%} off-frame" for i, v in enumerate(fr) if v > FRAME_MAX]
@@ -310,7 +329,16 @@ def run(build_dir: Path) -> dict:
                (", ".join(sorted(cpg) or ["(none)"]), ", ".join(sorted(cvg) or ["(none)"])))
         v = (prev.get(key) or {}).get("vision")
         if v and v.get("sha") != h: v = None
-        e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": ((LOOK_FOR_SIG % q.get("template", "")) if sigm else (LOOK_FOR_CORAL if coral else LOOK_FOR)) % STUDIO_LABEL, "style": "signature" if sigm else ("coral" if coral else "teal"), "vision": v}
+        look = (((LOOK_FOR_SIG % q.get("template", "")) if sigm
+                 else (LOOK_FOR_CORAL if coral else LOOK_FOR)) % STUDIO_LABEL)
+        if not q.get("hand_expected"):
+            # print-on-paper uses a clean desk, so a missing hand is correct, not a defect.
+            # Say so explicitly: an unqualified "CHILD'S HAND (default)" line made the vision
+            # reviewer fail every asset of the empty-desk build e6f234d4.
+            look += (" NO CHILD'S HAND is expected on this asset (the desk is empty by design):"
+                     " never fail it for a missing hand. Still fail any page that lies on top of"
+                     " another sheet, pad or notebook, and any page cut off by an edge.")
+        e = {"asset": key, "file": f"marketing/{f}", "sha": h, "auto": R, "auto_ok": all(r["ok"] for r in R), "look_for": look, "style": "signature" if sigm else ("coral" if coral else "teal"), "vision": v}
         e["ok"] = e["auto_ok"] and bool(v) and v["verdict"] == "pass"; out.append(e)
     rep = {"slug": content.get("slug"), "checked_at": now(), "title_rule": rule, "assets": out}
     _status(rep); _write(b, rep); return rep

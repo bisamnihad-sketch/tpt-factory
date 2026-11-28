@@ -369,6 +369,7 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
     out = pageprint.place(im, [p.convert("RGB") for p in pgs], cfg)
     asset["_frame"] = []
     asset["_printed_boxes"] = pageprint.rects((int(pw), int(ph)), len(pgs), cfg)
+    asset["_panel"] = (int(pw), int(ph))
     asset["_unused_q2"] = []
     asset["_hand_expected"] = False
     asset["_hand"] = MC.hand_status(None, asset, False, False) if hasattr(MC, "hand_status") else {}
@@ -1419,7 +1420,8 @@ def render(asset, base, S: Style, grade_label, pages, H=W, pdf_page=False):
         c = RENDER[S.template](ac, base, S, H, right)
     finally:
         FH = saved_fh
-    for k in ("_hand", "_hand_expected", "_frame"):      # photo() records these on the copy
+    for k in ("_hand", "_hand_expected", "_frame", "_printed_boxes", "_panel",
+              "_scene_swapped_from", "_paperless_scene"):   # photo() records these on the copy
         if k in ac: asset[k] = ac[k]
     # Footer at the top: every template composes its footer into the band at the BOTTOM of the
     # canvas (y = H-FH). Moving it is therefore one canvas operation: lift the content, drop the
@@ -1462,7 +1464,10 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
         im = render(a, base, S, spec["grade_label"], spec["pages"])
         im.save(out / f"{a['name']}.png", optimize=True); im.resize((820, 820), Image.LANCZOS).save(out / f"{a['name']}-820.png")
         qa[a["name"]] = {"title": a["title"].replace("|", " "), "strip": a["sub"], "style": "signature", "template": S.template,
-                         "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"], "ghost": getattr(MC.composite, "ghosts", [])}]}
+                         "hand": a.get("_hand", "off"), "hand_expected": a.get("_hand_expected", False), "frame": a.get("_frame", []), "panels": [{"scene": a.get("scene", ""), "pages": a["pages"],
+                                    "printed": a.get("_printed_boxes") or [],
+                                    "panel": list(a.get("_panel") or []),
+                                    "ghost": getattr(MC.composite, "ghosts", [])}]}
         if a["name"] == "cover":
             cp = MC.cover_page_asset(spec, a, base)          # never the same interior page as the cover
             cp = dict(cp)

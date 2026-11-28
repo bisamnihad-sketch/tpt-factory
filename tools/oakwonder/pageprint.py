@@ -26,7 +26,7 @@ DEFAULTS = {
     "w_frac": 0.38,                # page width as a fraction of the panel width
     "y_off": 0.0,                  # vertical nudge, fraction of panel height
     "shadow": 0.55,                # contact + cast shadow strength
-    "gap": 0.022,                  # gap between pages, fraction of panel width
+    "gap": 0.045,                  # gap between pages, fraction of panel width
     "cover_scale": 1.56,           # the portrait PDF page 1 shows the interior 30% larger
 }
 

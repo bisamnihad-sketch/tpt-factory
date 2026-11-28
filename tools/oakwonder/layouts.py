@@ -113,7 +113,7 @@ DEFAULT_SIG = {
     # Page placement. "print" is the studio default: one photographed paper texture, exact
     # letter rects, dead centre, ink multiplied in - never a page laid over another page.
     # "overlay" is the legacy path that fits pages to detected sheet quads.
-    "page": {"mode": "print", "w_frac": 0.38, "y_off": 0.0, "shadow": 0.55, "gap": 0.022,
+    "page": {"mode": "print", "w_frac": 0.38, "y_off": 0.0, "shadow": 0.55, "gap": 0.045,
              "cover_scale": 1.56},
 }
 
@@ -388,7 +388,10 @@ def _paperless_scene(scene_path: Path) -> Path | None:
     """
     stem = Path(scene_path).stem
     packs = Path(scene_path).parent.parent
-    for name in (stem, _SLOT_FALLBACK.get(stem, stem)):
+    # ONE clean desk per product. The themed slots (two-a/two-d) are framed with supplies, and a
+    # page placed near an edge lands on a notebook or pad -- which reads as page-on-page. hero is
+    # the only slot whose middle is clear, so every asset prints on it.
+    for name in ("hero", stem, _SLOT_FALLBACK.get(stem, stem)):
         for ext in ("png", "jpg"):
             cand = packs / _PAPERLESS_PACK / f"{name}.{ext}"
             if cand.is_file():

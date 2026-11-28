@@ -34,8 +34,16 @@ class PaperlessStandIn(unittest.TestCase):
             self.assertIsNotNone(alt, slot)
             self.assertFalse(pageprint.has_paper(Image.open(alt)), slot)
 
-    def test_unknown_scene_has_no_stand_in(self):
-        self.assertIsNone(layouts._paperless_scene(PACKS / "neutral" / "does-not-exist.png"))
+    def test_unknown_scene_still_gets_the_clean_desk(self):
+        alt = layouts._paperless_scene(PACKS / "neutral" / "does-not-exist.png")
+        self.assertIsNotNone(alt)
+        self.assertEqual(alt.name, "hero.png")
+
+    def test_no_clean_desk_at_all_is_refused(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp()) / "scenes" / "packs" / "neutral"
+        tmp.mkdir(parents=True)
+        self.assertIsNone(layouts._paperless_scene(tmp / "two-b.png"))
 
 
 class PhotoUsesTheStandIn(unittest.TestCase):
@@ -74,11 +82,11 @@ class PhotoUsesTheStandIn(unittest.TestCase):
         out = layouts.photo(asset, self.tmp, 960, 640)
         self.assertEqual(out.size, (960, 640))
         self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/two-d.jpg")
-        self.assertTrue(asset["_paperless_scene"].endswith("desk-empty/two-d.png"))
+        self.assertTrue(asset["_paperless_scene"].endswith("desk-empty/hero.png"))
 
-    def test_scene_without_a_stand_in_is_refused(self):
-        shutil.copyfile(PACKS / "neutral" / "hero.jpg", self.tmp / "scenes" / "packs" / "neutral" / "mystery.jpg")
-        asset = {"scene": "scenes/packs/neutral/mystery.jpg", "pages": ["p.png"]}
+    def test_bank_scene_without_a_clean_desk_is_refused(self):
+        shutil.rmtree(self.tmp / "scenes" / "packs" / "desk-empty")
+        asset = {"scene": "scenes/packs/neutral/hero.jpg", "pages": ["p.png"]}
         with self.assertRaises(RuntimeError):
             layouts.photo(asset, self.tmp, 600, 400)
 

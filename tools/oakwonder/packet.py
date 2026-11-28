@@ -77,6 +77,17 @@ def ln(x, y, w, sw=2): return f"<line x1='{x}' y1='{y}' x2='{x+w}' y2='{y}' stro
 def box(x, y, w, h, r=14, sw=2.5, dash=False, fill="none"):
     return f"<rect x='{x}' y='{y}' width='{w}' height='{h}' rx='{r}' fill='{fill}' stroke='#000' stroke-width='{sw}' {'stroke-dasharray=\"9 6\"' if dash else ''}/>"
 def dot(x, y, r=8): return f"<circle cx='{x}' cy='{y}' r='{r}' fill='#000'/>"
+def fit_size(text, max_w, base, floor=12):
+    """Font size that keeps a drawn answer inside its container.
+
+    Every red answer sits ON a line or IN a box, so its size is a property of that container, not of
+    the sample the template was drawn against: 44px "pan" fits a 160px blank, 44px "Story
+    Character" overruns both ends and lands in the word after it. Measured with the real glyph
+    widths (`_tw`), and floored so a long answer stays legible instead of collapsing to nothing.
+    """
+    return _fit_size(str(text), base, max_w, floor)
+
+
 def A(x, y, t, size=60, anchor="middle"): return f"<text x='{x}' y='{y}' font-family='Caveat' font-weight='bold' font-size='{size}' fill='{ANSWER}' text-anchor='{anchor}'>{esc(t)}</text>"
 def AT(x, y, t, size): return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='middle' fill='{ANSWER}'>{esc(t)}</text>"
 def AO(cx, cy, rx, ry=None): return f"<ellipse cx='{cx}' cy='{cy}' rx='{rx}' ry='{ry or rx}' fill='none' stroke='{ANSWER}' stroke-width='5'/>"
@@ -348,7 +359,9 @@ def act_trace_words(art, p):
             y, h = rows[i]; b += box(60, y, 696, h)
             isz = min(106, h * 0.82)
             if w.get("art"): b += art.img(72, y + (h - isz) / 2, isz, isz, w["art"])
-            b += ln(200, y + h * 0.79, 530, 1) + TR(465, y + h * 0.74, w["word"], int(min(72, h * 0.6))); o += AT(465, y + h * 0.74, w["word"], int(min(72, h * 0.6)))
+            fs_w = fit_size(w["word"], 520, int(min(72, h * 0.6)))
+            b += ln(200, y + h * 0.79, 530, 1) + TR(465, y + h * 0.74, w["word"], fs_w)
+            o += AT(465, y + h * 0.74, w["word"], fit_size(w["word"], 520, int(min(72, h * 0.6))))
         return b, o
     return fn
 
@@ -366,7 +379,7 @@ def act_trace_and_copy_words(art, p):
             tr_y, cp_y = y + h * 0.42, y + h * 0.82
             b += ln(236, tr_y + 6, 490, 2) + TR(350, tr_y, w["word"], int(min(56, h * 0.3))) + _MID(236, tr_y - 26, 726)
             b += ln(236, cp_y + 6, 490, 2) + _MID(236, cp_y - 26, 726)
-            o += AT(350, tr_y, w["word"], int(min(56, h * 0.3))) + A(350, cp_y - 6, w["word"], int(min(54, h * 0.29)))
+            o += AT(350, tr_y, w["word"], fit_size(w["word"], 470, int(min(56, h * 0.3)))) + A(350, cp_y - 6, w["word"], fit_size(w["word"], 470, int(min(54, h * 0.29))))
         return b, o
     return fn
 
@@ -390,11 +403,11 @@ def act_trace_sentences(art, p):
                 t1, t2 = y + h * 0.42, y + h * 0.82
                 b += TR(430, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
                 b += ln(230, t2 + 6, 500, 2) + _MID(230, t2 - 26, 730)
-                o += AT(430, t1, txt, fs)
+                o += AT(430, t1, txt, fit_size(txt, 480, fs))
             else:
                 t1 = y + h * 0.65
                 b += TR(460, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
-                o += AT(460, t1, txt, fs)
+                o += AT(460, t1, txt, fit_size(txt, 480, fs))
         return b, o
     return fn
 
@@ -476,7 +489,7 @@ def act_label_picture(art, p):
             b += art.img(x + 168 - isz / 2, y + 10, isz, isz, it["art"])
             ly = y + h - 26
             b += ln(x + 36, ly, 264, 2) + _MID(x + 36, ly - 30, x + 300)
-            o += A(x + 168, ly - 6, it["word"], int(min(48, h * 0.22)))
+            o += A(x + 168, ly - 6, it["word"], fit_size(it["word"], 264, min(48, h * 0.22)))
         return b, o
     return fn
 
@@ -513,9 +526,9 @@ def act_sentence_starter(art, p):
             if i == 0: b += TR(66, y - 10, starter, 30, "start")                # starter traced on line 1
         if starter:                                                             # key: starter in red on line 1, samples on lines 2..3
             o += A(66, 650, starter, 30, "start")
-            for i, s in enumerate(samples[:2]): o += A(66, (760, 860)[i] - 10, s, 30, "start")
+            for i, s in enumerate(samples[:2]): o += A(66, (760, 860)[i] - 10, s, fit_size(s, 680, 30), "start")
         else:                                                                   # no starter: samples fill lines 1..3
-            for i, s in enumerate(samples[:3]): o += A(66, (660, 760, 860)[i] - 10, s, 30, "start")
+            for i, s in enumerate(samples[:3]): o += A(66, (660, 760, 860)[i] - 10, s, fit_size(s, 680, 30), "start")
         return b, o
     return fn
 
@@ -538,7 +551,7 @@ def act_list_writing(art, p):
             y = first + (last - first) * i // max(1, lines - 1) if lines > 1 else first
             b += f"<text x='90' y='{y - 12}' {F} font-size='24' text-anchor='start'>{i + 1}.</text>"
             b += _MID(110, y - 35, 756) + ln(110, y, 646, 2)
-            if i < len(sample): o += A(120, y - 10, sample[i], 32, "start")
+            if i < len(sample): o += A(120, y - 10, sample[i], fit_size(sample[i], 630, 32), "start")
         return b, o
     return fn
 
@@ -623,8 +636,7 @@ def act_fill_in_the_blank(art, p):
             # The written answer belongs ON the blank, not across it: a 15-letter answer at the old
             # 44px ran past both ends of the 160px line and into the word after it. Fit to the line.
             ans = str(it["answer"])
-            fit = 160 / max(1.0, 0.50 * len(ans))
-            o += A(lx + 80, ty - 4, ans, int(min(44, h * 0.28, fit)))
+            o += A(lx + 80, ty - 4, ans, fit_size(ans, 160, min(44, h * 0.28)))
         return b, o
     return fn
 
@@ -650,13 +662,14 @@ def act_letter_sound_write(art, p):
                     if pre: b += T(x + 86, ly - 6, pre, fs, "start", True)
                     bx = x + 86 + len(pre) * (fs * 0.6)
                     b += ln(bx, ly, 56, 2) + _MID(bx, ly - 30, bx + 56)
-                    o += A(bx + 28, ly - 6, ans, int(min(48, h * 0.2)))
+                    o += A(bx + 28, ly - 6, ans, fit_size(ans, 52, int(min(48, h * 0.2))))
                 else:                                        # blank line first, rest of the word printed after
                     b += ln(x + 86, ly, 56, 2) + _MID(x + 86, ly - 30, x + 142)
                     b += T(x + 154, ly - 6, w[1:], fs, "start", True)
-                    o += A(x + 114, ly - 6, ans, int(min(48, h * 0.2)))
+                    o += A(x + 114, ly - 6, ans, fit_size(ans, 52, int(min(48, h * 0.2))))
             else:
-                b += box(x + 118, y + h - bh - 24, 100, bh, 10, 3); o += A(x + 168, y + h - 24 - bh * 0.18, ans, int(min(64, bh * 0.9)))
+                b += box(x + 118, y + h - bh - 24, 100, bh, 10, 3)
+                o += A(x + 168, y + h - 24 - bh * 0.18, ans, fit_size(ans, 88, min(64, bh * 0.9)))
         return b, o
     return fn
 

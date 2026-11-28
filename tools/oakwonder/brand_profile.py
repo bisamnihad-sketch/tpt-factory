@@ -267,13 +267,13 @@ def clean_signature(raw) -> dict:
                 clean[k] = round(min(hi, max(lo, float(v))), 3)
         if clean:
             out["page"] = clean
-    # the child's hand is ON unless an admin explicitly switched it off (bool False)
-    # and only an explicit admin switch-off sticks: a False from the analyzer (or any
-    # other source) is reset to True.
-    if raw.get("hand") is False and raw.get("hand_off_by") == "admin":
-        out["hand"] = False; out["hand_off_by"] = "admin"
+    # OWNER RULE, 2026-11-28: never draw a child's hand in marketing art. The print-on-paper
+    # pipeline uses empty desks, so hand is OFF by default and only an explicit admin switch-on
+    # turns it back on.
+    if raw.get("hand") is True and raw.get("hand_on_by") == "admin":
+        out["hand"] = True; out["hand_on_by"] = "admin"
     else:
-        out["hand"] = True
+        out["hand"] = False
     for k, n in (("prefs", 400), ("source", 40), ("notes", 600)):
         if isinstance(raw.get(k), str) and raw[k].strip():
             out[k] = raw[k].strip()[:n]

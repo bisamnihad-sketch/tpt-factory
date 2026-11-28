@@ -98,30 +98,31 @@ class OwnerRoutes(unittest.TestCase):
 
 
 class HandOff(unittest.TestCase):
-    """A seller may restyle their own cover but may not switch the child's hand off (L2)."""
+    """Owner rule: nobody gets a child's hand, and a seller cannot switch one on (L2)."""
 
     def setUp(self):
         self.seller = _support.make_user("hand-off-%s@example.com" % self._testMethodName)
 
     def _sig(self, hand):
-        return {"signature": {"template": "band-top", "hand": hand}}
+        return {"signature": {"template": "band-top", "hand": hand, "hand_on_by": "admin"}}
 
-    def test_a_seller_cannot_turn_the_hand_off(self):
-        code, obj = server.style_save(self.seller, self._sig(False), self.seller, "")
-        self.assertEqual(code, 403, obj)
-        self.assertIn("owner", obj.get("error", "").lower())
-
-    def test_a_seller_can_save_a_look_that_keeps_the_hand(self):
+    def test_a_seller_cannot_turn_the_hand_on(self):
         code, obj = server.style_save(self.seller, self._sig(True), self.seller, "")
-        self.assertEqual(code, 200, obj)
-        self.assertIsNot(obj["signature"].get("hand"), False)
+        self.assertIs(obj.get("signature", {}).get("hand"), False)
 
-    def test_the_owner_can_turn_the_hand_off(self):
-        server.SU.update(self.seller["id"], role="owner")
-        code, obj = server.style_save(self.seller, self._sig(False), server.SU.get(self.seller["id"]), "")
+    def test_a_seller_saving_a_look_never_gets_a_hand(self):
+        code, obj = server.style_save(self.seller, {"signature": {"template": "band-top"}},
+                                      self.seller, "")
         self.assertEqual(code, 200, obj)
         self.assertIs(obj["signature"].get("hand"), False)
-        self.assertEqual(obj["signature"].get("hand_off_by"), "admin")
+
+    def test_the_owner_can_turn_the_hand_on_explicitly(self):
+        server.SU.update(self.seller["id"], role="owner")
+        code, obj = server.style_save(self.seller, self._sig(True),
+                                      server.SU.get(self.seller["id"]), "")
+        self.assertEqual(code, 200, obj)
+        self.assertIs(obj["signature"].get("hand"), True)
+        self.assertEqual(obj["signature"].get("hand_on_by"), "admin")
 
 
 if __name__ == "__main__":

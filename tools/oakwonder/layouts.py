@@ -102,7 +102,7 @@ DEFAULT_SIG = {
     "colors": {"primary": "#2E5E8C", "accent": "#F2C14E", "accent_text": "#1F1F1F", "title_text": "#FFFFFF",
                "background": "#FFF8EE", "footer_bg": "#1F1F1F", "footer_text": "#FFFFFF", "ink": "#1F1F1F"},
     "title_font": "Anton", "body_font": "Poppins", "title_case": "upper", "title_weight": 700,
-    "badge": "pill", "footer": "split", "footer_pos": "bottom", "frame": True, "hand": True,
+    "badge": "pill", "footer": "split", "footer_pos": "bottom", "frame": True, "hand": False,
     # Type scale and the bold face. All four default to "no opinion" so every existing product renders
     # byte-identically: scale 1.0 multiplies nothing and an empty bold_font falls back to body_font.
     "title_scale": 1.0, "body_scale": 1.0, "footer_scale": 1.0, "bold_font": "",
@@ -378,25 +378,31 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
 
 _PAPERLESS_PACK = "desk-empty"
 _SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
+# The kit's own pack: a build that ships its own scenes/ folder still prints on THIS desk, so no
+# photographed sheet or hand can sneak back in through a local scene file.
+_GLOBAL_PACK = Path(__file__).resolve().parents[2] / "shared" / "scenes" / "packs" / _PAPERLESS_PACK
 
 
 def _paperless_scene(scene_path: Path) -> Path | None:
-    """The same desk slot from the paperless pack, or None when there is no stand-in.
+    """The paperless desk for this slot, or None when there is no stand-in.
 
     Scenes live at shared/scenes/packs/<pack>/<slot>.{png,jpg}. A pack whose photos already
     contain printed sheets must never be printed on, so a caller that picked one gets the
     empty-desk slot instead of a page-on-page composite.
     """
     stem = Path(scene_path).stem
-    packs = Path(scene_path).parent.parent
+    packs = [Path(scene_path).parent.parent / _PAPERLESS_PACK]
+    if _GLOBAL_PACK not in packs:
+        packs.append(_GLOBAL_PACK)
     # ONE clean desk per product. The themed slots (two-a/two-d) are framed with supplies, and a
     # page placed near an edge lands on a notebook or pad -- which reads as page-on-page. hero is
     # the only slot whose middle is clear, so every asset prints on it.
-    for name in ("hero", stem, _SLOT_FALLBACK.get(stem, stem)):
-        for ext in ("png", "jpg"):
-            cand = packs / _PAPERLESS_PACK / f"{name}.{ext}"
-            if cand.is_file():
-                return cand
+    for pack in packs:
+        for name in ("hero", stem, _SLOT_FALLBACK.get(stem, stem)):
+            for ext in ("png", "jpg"):
+                cand = pack / f"{name}.{ext}"
+                if cand.is_file():
+                    return cand
     return None
 
 

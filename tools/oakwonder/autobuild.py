@@ -213,8 +213,9 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
         prompt = (
             f"Inspect this Teachers Pay Teachers marketing thumbnail '{name}'.\n"
             f"Check: {a.get('look_for')}.\n"
-            "Verify title and subtitle pill are readable, real worksheet pages sit flat inside their paper sheets, "
-            "and the child's hand/pencil sits naturally on the corner without covering the header or key answers.\n"
+            "Verify title and subtitle pill are readable and that every page lies flat on the bare desk.\n"
+            "A page MUST NEVER sit on top of another sheet, pad or notebook, and no page may overlap another.\n"
+            "NO child's hand is expected on any asset (owner rule): never fail an image for a missing hand.\n"
             # These two were flagged on every asset of every build and were always false: the frame is
             # measured in pixels by mqa, and the arm is photographed running off the photo's edge.
             "Do NOT fail the image for: a thin outer frame you cannot see (it is checked separately in "

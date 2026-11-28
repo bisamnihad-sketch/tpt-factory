@@ -173,7 +173,7 @@ def analyze(paths, prefs="", use_gemini=True):
            "title_weight": 700,
            "badge": g.get("badge") if g.get("badge") in ("pill", "box", "ribbon", "none") else "pill",
            "footer": g.get("footer") if g.get("footer") in ("split", "solid", "minimal") else "split",
-           "frame": bool(g.get("frame", lk.get("frame", True))), "hand": True,  # always on: only an admin may switch the hand off explicitly (Nov 2026)
+           "frame": bool(g.get("frame", lk.get("frame", True))), "hand": False,  # owner rule, Nov 2026: no child's hand in marketing art
            "prefs": (prefs or "")[:400], "source": "analyzed", "notes": (g.get("mood") or "")[:120]}
     if cat in ("script", "handwritten") and sig["title_case"] == "upper": sig["title_case"] = "title"
     return {"signature": sig, "gemini": stats, "pixel_look": lk, "font_category": cat}

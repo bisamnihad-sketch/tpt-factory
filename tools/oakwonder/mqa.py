@@ -285,8 +285,8 @@ def run(build_dir: Path) -> dict:
             for pp in printed:
                 boxes = pp.get("printed") or []
                 pw, ph = (pp.get("panel") or [0, 0])[:2]
-                for i, (x, y, w, h) in enumerate(boxes):
-                    if pw and ph and (x < 0 or y < 0 or x + w > pw or y + h > ph):
+                for i, (bx0, by0, bw0, bh0) in enumerate(boxes):
+                    if pw and ph and (bx0 < 0 or by0 < 0 or bx0 + bw0 > pw or by0 + bh0 > ph):
                         problems.append(f"page {i + 1} outside the photo")
                 for i in range(len(boxes)):
                     for j in range(i + 1, len(boxes)):

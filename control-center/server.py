@@ -1446,17 +1446,13 @@ def style_save(u, d, actor, ip):
     if not sig:
         return 400, {"error": "pick a layout template first"}
     sig["source"] = sig.get("source") or "admin"
-    # the hand is on by default; an admin unticking it here is the only way to turn it off
+    # OWNER RULE, 2026-11-28: no child's hand in marketing art. It is off for everyone; only the
+    # studio owner can switch it on, and the choice is recorded so brand_profile honours it.
     raw_sig = (d or {}).get("signature") or {}
-    if raw_sig.get("hand") is False:
-        # Only the studio may switch the hand off. A seller saving their own look used to be able
-        # to do it too, and the save recorded it as hand_off_by "admin" — the one value
-        # brand_profile trusts — so it stuck across every later build (L2).
-        if (actor or {}).get("role") != "owner":
-            return 403, {"error": "Only the studio owner can turn off the child's hand."}
-        sig["hand"] = False; sig["hand_off_by"] = "admin"
+    if raw_sig.get("hand") is True and (actor or {}).get("role") == "owner":
+        sig["hand"] = True; sig["hand_on_by"] = "admin"
     else:
-        sig["hand"] = True; sig.pop("hand_off_by", None)
+        sig["hand"] = False; sig.pop("hand_on_by", None)
     prof = brand_get(u); prof["signature"] = sig
     # The studio's account is allowed to render its own signature look, defaulting to on.
     # Tenants render signatures already, so the flag is meaningless for them and left alone.

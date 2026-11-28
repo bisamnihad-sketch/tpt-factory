@@ -257,6 +257,7 @@ def find_sheets(scene, n, lum=185, sat=34):
 
 
 SEAM_PROTECT = True     # keep the paper's contact shadow off the hand (tests flip this off)
+NEUTRAL_LIGHT = False   # sheetless scenes: pin the pasted page target to clean white
 
 
 # ---- child's hand on top of the real page (default since Nov 2026) ----
@@ -523,8 +524,13 @@ def composite(scene, sheets, occ=None):
         if cm.sum() < 50: cm = np.asarray(mb) > 128
         ref = np.percentile(S[cm], 90, axis=0)                     # brightest open paper colour
         # target paper white: the scene's paper hue, lifted to clean warm white
-        tgt = ref / max(ref.max(), 1) * 249.0
-        tgt = 0.4 * tgt + 0.6 * np.array([252.0, 249.0, 242.0])
+        if NEUTRAL_LIGHT:
+            # sheetless scenes (baked sheets erased to wood): the light map samples wood, so the
+            # paper-hue path would tint the pasted pages beige — pin the target to clean white.
+            tgt = np.array([252.0, 249.0, 242.0])
+        else:
+            tgt = ref / max(ref.max(), 1) * 249.0
+            tgt = 0.4 * tgt + 0.6 * np.array([252.0, 249.0, 242.0])
         lum = light.mean(axis=2, keepdims=True); refl = ref.mean()
         rel = np.clip(lum / max(refl, 1), 0.0, 1.08)
         med = float(np.median(rel[cm])) or 1.0
@@ -928,7 +934,13 @@ def build(asset, base: Path, grade_label, pages, out: Path, H=W, fname=None, fin
         want = _BRAND.get("hand", True) is not False and asset.get("hand", True) is not False and asset.get("hand_side") != "none"
         asset["_hand_expected"] = want
         if want and scene_hand(base, asset) is not False:
-            hm = hand_mask(scene, given and [list(map(tuple, q)) for q in given] or quads, asset)
+            mpath = asset.get("hand_mask")
+            if mpath:
+                # a pre-segmented hand mask (e.g. rembg on a sheetless desk photo where the
+                # paper-vs-skin HSV trick has nothing to contrast against)
+                hm = Image.open(Path(base) / mpath).convert("L")
+            else:
+                hm = hand_mask(scene, given and [list(map(tuple, q)) for q in given] or quads, asset)
             if hm is not None:
                 # the mask MUST be rectified with the exact same parameters as the pages pass
                 # above (pad, page_aspect): a different homography here shifts the hand against
@@ -964,6 +976,10 @@ def render(spec_path, out=None):
     sp = Path(spec_path).resolve(); S = json.loads(sp.read_text(encoding="utf-8")); base = sp.parent
     for _a in S.get("assets", []):          # a bank slot resolves against the spec's pack
         _a["_pack"] = S.get("pack")
+    # sheetless scenes (bare desk photos, no baked blank paper): the light map would sample wood
+    # and tint the pasted pages beige — pin the page target to clean white for this render.
+    global NEUTRAL_LIGHT
+    NEUTRAL_LIGHT = bool(S.get("neutral_light"))
     out = Path(out) if out else base/S.get("out_dir", "marketing/coral")
     # Re-read at render time. The import snapshot is coded coral when this process
     # started without the brand file, and that is how a saved signature was skipped.
@@ -976,7 +992,13 @@ def render(spec_path, out=None):
     # keeps the studio path while it has no signature, so its defaults stay byte-identical until the
     # owner actually saves a look. A signature with source "studio-admin" is the owner editing from
     # the panel, and must always be honoured.
-    if sig and (brand.get("signature_owner") is True or not studio):
+    if not sig:
+        # OWNER RULE: marketing art is print-on-paper only. The studio's legacy coral path pasted
+        # pages onto photographed sheets (and a child's hand), so a brand with no saved signature
+        # now renders on the built-in print look instead of falling back to it.
+        from . import layouts as _L
+        sig = dict(_L.DEFAULT_SIG, source="studio-default")
+    if sig and (brand.get("signature_owner") is True or not studio or sig.get("source") == "studio-default"):
         # a seller with a signature look: data-driven layout (Oak & Wonder never takes this path)
         import os
         from . import layouts

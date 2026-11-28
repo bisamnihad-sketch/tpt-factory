@@ -264,7 +264,7 @@ def clean_signature(raw) -> dict:
                 clean[_k] = pg[_k]          # the bare-desk pack a store pins its pages to
         for k, lo, hi in (("w_frac", 0.18, 0.60), ("y_off", -0.20, 0.20),
                           ("shadow", 0.0, 1.0), ("gap", 0.0, 0.08),
-                          ("cover_scale", 1.0, 2.10)):
+                          ("cover_scale", 1.0, 2.10), ("thumb_scale", 1.0, 1.6)):
             v = pg.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 clean[k] = round(min(hi, max(lo, float(v))), 3)

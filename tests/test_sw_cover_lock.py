@@ -25,6 +25,8 @@ class SimplyWonderCoverLock(unittest.TestCase):
         self.assertEqual(page.get("cover_desk"), "desk-wood")
         self.assertEqual(page.get("desk"), "desk-empty")
         self.assertAlmostEqual(float(page.get("cover_scale")), 1.872, places=3)
+        # thumbs are locked separately: two interiors at +30% of the base placement
+        self.assertAlmostEqual(float(page.get("thumb_scale")), 1.30, places=3)
 
     def test_the_wood_pack_is_paperless(self):
         hero = Path("/opt/tpt/TPT/shared/scenes/packs/desk-wood/hero.png")
@@ -33,6 +35,16 @@ class SimplyWonderCoverLock(unittest.TestCase):
         from oakwonder import pageprint
         self.assertFalse(pageprint.has_paper(Image.open(hero)),
                          "the cover desk must not contain paper (page-on-page rule)")
+
+    def test_thumbs_are_rendered_thirty_percent_larger(self):
+        from oakwonder import pageprint
+        o = pageprint.options({"page": {"thumb_scale": 1.30}})
+        self.assertAlmostEqual(o["thumb_scale"], 1.30, places=3)
+        panel = (1120, 1480)
+        base = pageprint.rects(panel, 2, dict(o, scale=1.0))
+        big = pageprint.rects(panel, 2, dict(o, scale=o["thumb_scale"]))
+        self.assertGreater(big[0][2], base[0][2] * 1.25)
+        self.assertLessEqual(big[1][0] + big[1][2], panel[0], "pages must stay inside the panel")
 
     def test_cover_prints_on_wood_and_thumbs_on_the_plain_desk(self):
         root = Path(tempfile.mkdtemp())

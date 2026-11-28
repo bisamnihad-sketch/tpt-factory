@@ -410,6 +410,11 @@ def _paperless_scene(scene_path: Path, pack_name: str = _PAPERLESS_PACK) -> Path
     return None
 
 
+def is_cover_asset(asset: dict) -> bool:
+    """Cover art = the square listing cover and the portrait PDF page 1. Thumbs are not covers."""
+    return bool(asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover")
+
+
 def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
     """Desk photo pw x ph with the REAL pages laid on its blank sheets. box = where the
     sheets' union should land (x0,y0,x1,y1 in panel px); default = centred with pad."""
@@ -422,8 +427,11 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # placement). Applies to the listing cover and to the portrait PDF page 1, never to
         # the two-page thumbs. Flagged by render_set / the asset name, not by panel shape:
         # the portrait canvas has a landscape photo band, so ph > pw never fires there.
-        if asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover":
+        if is_cover_asset(asset):
             cfg["scale"] = float(cfg.get("cover_scale", 1.56))
+        else:
+            # owner's rule for the preview thumbs: the two interiors sit 30% larger
+            cfg["scale"] = float(cfg.get("thumb_scale", 1.0))
         # HARD RULE: never print a page onto a photo that already shows paper. Detection is
         # NOT trusted (neutral/two-d slipped past has_paper and its big blank pads sat under
         # our pages): only the paperless pack may be printed on. A spec that still points at
@@ -431,7 +439,7 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # fallback to the overlay path — that is how page-on-page happened twice.
         scene_file = base / asset["scene"]
         in_bank = scene_file.parent.parent.name == "packs"
-        is_cover = bool(asset.get("_pdf_page") or asset.get("_cover_page") or asset.get("name") == "cover")
+        is_cover = is_cover_asset(asset)
         # A store may pin a different desk for the cover than for the thumbs (owner rule for
         # Simply Wonder: wood + small crayons on the cover, plain desk on the previews).
         desk = str((cfg.get("cover_desk") if is_cover else None) or cfg.get("desk") or _PAPERLESS_PACK)

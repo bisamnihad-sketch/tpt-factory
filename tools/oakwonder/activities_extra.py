@@ -119,7 +119,9 @@ def act_trace_shapes(art, p):
             big = min(196, h * 0.74)
             b += shape(s, x + 214, y + h / 2, big, stroke=GRAY, sw=4, dash="2 9")
             o += shape(s, x + 214, y + h / 2, big, stroke=ANSWER, sw=6)
-            if theme and i == 0:
+            if theme:
+                # the same small picture in every card reads as a theme, not a stray icon; one
+                # card only looked like a mistake to the page reviewer (p5, gratitude preschool)
                 b += art.img(x + 16, y + h - 66, 52, 52, theme)     # under the dotted shape, clear of it
         return b, o
     return fn

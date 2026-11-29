@@ -110,7 +110,7 @@ def act_trace_shapes(art, p):
 
     def fn(k):
         b = o = ""
-        rows = fill_rows(-(-len(shapes) // 2), 252)
+        rows = fill_rows(-(-len(shapes) // 2), 400)   # a 252 cap left the lower half of a 4-shape page blank
         for i, s in enumerate(shapes):
             x = 60 + (i % 2) * 360; y, h = rows[i // 2]
             b += box(x, y, 336, h)

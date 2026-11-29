@@ -1041,8 +1041,8 @@ def act_word_search(art, p):
         for c in range(N):
             if grid[r][c] is None:
                 grid[r][c] = rng.choice(alpha)
-    cs = min(68, 540 // N)
-    gx = (W - N * cs) // 2; gy = 270
+    cs = min(92, 690 // N)              # the grid owns the band: a 7x7 at 68px left the bottom quarter blank
+    gx = (W - N * cs) // 2; gy = 262
     def fn(k):
         b = box(60, 182, 696, 68) + T(84, 224, "Word Bank", 22, "start", True)
         # the bank lives between the label and the corner art; a long bank shrinks, then wraps

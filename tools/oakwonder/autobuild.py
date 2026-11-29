@@ -138,6 +138,27 @@ def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
     return out
 
 
+def second_look(b: Path, rep: dict) -> tuple[list[int], list[int]]:
+    """Which pages get a fresh vision look now, and what `qa/rechecked.json` must record after.
+
+    A stored fail is not final: it may come from a contact sheet that made a full page look
+    empty ("the lower half is blank" on pages reaching the footer). Every failed page gets
+    exactly one look at its own image before it can block a build - and then it sticks, so a
+    page is never re-reviewed forever just because its SHA stopped changing.
+    """
+    draft_cover = {e["n"] for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
+    try:
+        rechecked = set(json.loads((b / "qa" / "rechecked.json").read_text()))
+    except Exception:
+        rechecked = set()
+    look = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
+    look += [e["n"] for e in rep.get("pages", [])
+             if (e.get("vision") or {}).get("verdict") == "fail"
+             and e["n"] not in draft_cover and e["n"] not in rechecked]
+    look = sorted(set(look))
+    return look, sorted(rechecked | set(look))
+
+
 def _review_single(b: Path, e: dict, n: int) -> tuple[str, str]:
     """Second opinion on one page image - used when a contact-sheet verdict says fail.
 
@@ -501,25 +522,14 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     # the real cover gets its own vision verdict. Sending the placeholder to vision only produced
     # "final cover artwork is missing" fails. It is not looked at here (and gets no verdict: the
     # real cover must earn one); its automatic checks still run and still block.
-    draft_cover = {e["n"]: e for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
-    look = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
-    # A stored fail is not final: it may come from a contact sheet that made a full page look empty.
-    # Every failed page gets exactly one look at its own image before it can block the build.
-    seen_path = b / "qa" / "rechecked.json"
-    try:
-        rechecked = set(json.loads(seen_path.read_text()))
-    except Exception:
-        rechecked = set()
-    look += [e["n"] for e in rep.get("pages", [])
-             if (e.get("vision") or {}).get("verdict") == "fail"
-             and e["n"] not in draft_cover and e["n"] not in rechecked]
-    look = sorted(set(look))
+    look, keep = second_look(b, rep)
+    draft_cover = {e["n"] for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
     if look:
         rep = dict(rep, awaiting_vision=look)
         _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(look)} changed page(s)")
         verdicts = vision_review_sheets(b, rep, meta)
         rep = PC.verdict(b, verdicts, by="autobuild-vision")
-        seen_path.write_text(json.dumps(sorted(rechecked | set(look))))
+        (b / "qa" / "rechecked.json").write_text(json.dumps(keep))
     # Page 1 is the draft placeholder here; marketing has not rendered the real cover yet and
     # the step 7.6 swap_page1 splice replaces it wholesale. Gating the build on it stopped
     # every order whose title was too long for the placeholder's single 48px line, and the

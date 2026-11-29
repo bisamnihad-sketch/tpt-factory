@@ -77,14 +77,23 @@ def _cover_title(theme: str) -> str:
 
 
 def _skills(acts: list[dict]) -> str:
-    """The sub line for 'skills': the kinds actually present, never a word the packet cannot back."""
-    kinds = {a.get("kind") for a in acts}
+    """The sub line for 'skills': the kinds actually present, never a word the packet cannot back.
+
+    A word only goes on the strip when HALF the activities back it - the same test the marketing
+    title rule applies (mqa.title_rule). Using "does any page have this kind" shipped a cover that
+    said WRITING on a packet with 4 writing pages out of 12, and the build failed its own title
+    check. Claim what the packet is, not what it touches.
+    """
+    from . import mqa                      # local: mqa imports this module's siblings
+    n = max(1, len(acts))
+    def backed(f) -> bool:
+        return sum(1 for a in acts if f(a)) / n >= 0.5
     words = []
-    if "math" in kinds: words.append("NUMBERS")
-    if kinds & {"literacy", "writing", "reading", "comprehension", "phonics", "ela"}: words.append("LETTERS")
-    if "reading" in kinds or "comprehension" in kinds: words.append("READING")
-    if "writing" in kinds: words.append("WRITING")
-    if "readiness" in kinds: words.append("READINESS")
+    if backed(mqa._is_math): words.append("NUMBERS")
+    if backed(mqa._is_ela): words.append("LETTERS")
+    if backed(mqa._is_reading_comp): words.append("READING")
+    if backed(mqa._is_writing): words.append("WRITING")
+    if "readiness" in {a.get("kind") for a in acts}: words.append("READINESS")
     return " \u2022 ".join(words) or "SKILL PRACTICE"
 
 

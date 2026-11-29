@@ -10,6 +10,11 @@ from .research import RULES
 from .common import STUDIO
 
 AI_WORDS = r"(?-i:\bA\.?I\b)|artificial intelligence|machine[- ]generated|\bgenerated\b|chatgpt|gemini|midjourney|nano[- ]?banana|\bprompt"
+# "No crafts", "without cutting", "0 cut-and-paste" are promises, not content. Strip them before the
+# content rules scan, or the packet fails the very rule its listing claims to satisfy.
+NEGATED = re.compile(
+    r"\b(?:no|without|never|zero|0)\s+(?:crafts?|crafting|cutting|cut-?outs?|cut\s+(?:and|&)\s+paste|"
+    r"gluing|glue|scissors?|prep(?:\s+needed)?|extra\s+materials)\b", re.I)
 
 def run(d: Path) -> int:
     from pypdf import PdfReader
@@ -61,6 +66,10 @@ def run(d: Path) -> int:
     scan = allt + " " + listing
     for n in sorted(NAMES, key=len, reverse=True):
         scan = scan.replace(n, " ")
+    # A promise that the packet has NO crafts must not read as craft content: the seller's own
+    # no-prep claim ("No crafts, no cutting, no extra materials") failed this rule on a packet
+    # that is exactly what it promises. Drop negated mentions, then scan what is left.
+    scan = NEGATED.sub(" ", scan)
     for name, rx in RULES.items():
         hits = sorted({m.group(0) for m in re.finditer(rx, scan, re.I)})
         ok(not hits, f"no {name} content" + (f" (found {hits})" if hits else ""))

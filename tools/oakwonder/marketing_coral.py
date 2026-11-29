@@ -1034,8 +1034,8 @@ def render(spec_path, out=None):
             sc = a.get("scene") or ""      # and let the scene's own pose drive the hand mask
             pose = _SB.pose(sc, a.get("_pack"))
             if pose.get("hand_side"): a["hand_side"] = pose["hand_side"]     # the photo owns its pose
-            c = _SB.corners(sc, a.get("_pack"))
-            if c: a["corners"] = c          # a bank scene owns its sheets, whatever the spec says
+            c = _bank_corners(a)          # a bank scene owns its sheets, whatever the spec says
+            if c: a["corners"] = c
             a["scene"] = str(_scene_file(base, a))
             # interior-3up IS a three-page grid. A build spec normally carries one page per
             # asset, so the approved grid silently degraded to a single full-bleed page and the

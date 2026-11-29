@@ -6,6 +6,7 @@ names the activity and the fix.
 """
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -59,9 +60,10 @@ class Preflight(unittest.TestCase):
     def test_build_raises_before_rendering(self):
         words = ["a"] * 8
         c = _content(params={"starter": "x", "words": words})
+        d = Path(tempfile.mkdtemp(prefix="preflight-"))     # never rely on a stale scratch file
+        (d / "bad.json").write_text(json.dumps(c), encoding="utf-8")
         with self.assertRaises(PK.ContentError) as ctx:
-            PK.build(Path("/root/.hermes/cache/scratch/ow-brand-preview/banktest/bad.json"),
-                     Path("/root/.hermes/cache/scratch/ow-brand-preview/banktest/out-raises"))
+            PK.build(d / "bad.json", d / "out-raises")
         self.assertTrue(ctx.exception.problems)
 
 

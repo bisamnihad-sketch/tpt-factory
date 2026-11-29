@@ -101,7 +101,10 @@ from 1 to 10 (demand x how clearly it differs from the crowded products above x 
 the gaps x teachability at this grade), scores distinct, and return the blueprints STRONGEST FIRST
 so the best-scoring one is A. Each why_it_wins must cite the market evidence behind its score.
 A title must describe what its page type does (see the list): never put "letters", "sounds",
-"rhyming" or "position" on a page type that does not teach that.
+"rhyming" or "position" on a page type that does not teach that. Do not name a picture the page
+will not draw: shape_hunt, trace_shapes, trace_numbers, dot_to_dot and the number/graph types render
+no room picture, so title them by the skill ("Trace the Shapes", "Find Every Triangle"), and only use
+a picture noun where the type draws that picture.
 
 Return ONLY this JSON, no prose, no code fences:
 {{"blueprints": [{{"key": "A", "name": "short product name, no grade words", "focus": "one line",

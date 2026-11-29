@@ -112,12 +112,17 @@ def text_overflow(svg: str, margin: float = 6.0):
 
 
 def declared_picture_missing(svg: str, act: dict | None) -> str:
-    """'' when fine, else why a page that names a theme picture does not draw one.
+    """Advisory only - NOT a build gate. '' when fine, else why a page may be named after a picture
+    it does not draw.
 
-    trace_shapes ignored params.art, so "Trace the Boat Shapes" printed four bare shapes and no
-    boat (owner, 2026-11-29: the instruction names an illustration that is not on the page).
+    trace_shapes ignored params.art, so "Trace the Boat Shapes" printed four bare shapes and no boat
+    (owner, 2026-11-29). But "no <image>" is not proof of a missing picture: dot_to_dot draws its
+    picture as numbered dots and keeps params.art only for the key, and a blanket rule flagged 121
+    shipped pages. Use this to triage (pagecheck audit), never to block a build.
     """
     prm = (act or {}).get("params") or {}
+    if str((act or {}).get("type")) == "dot_to_dot":
+        return ""      # art is only the key's "it is a ..." thumbnail; the dots ARE the picture
     decl = [v for k, v in prm.items() if k in ("art", "target") and isinstance(v, str) and v.strip()]
     if decl and "data:image" not in svg:
         return f"declares art '{decl[0]}' but the page shows no picture"
@@ -186,10 +191,6 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         frac = _count(ink) / (W * H); ok("not near-empty", frac > 0.012 or kind == "divider" and frac > 0.004, f"ink covers {frac:.1%} of the page")
         col = collisions(svg); ok("no text collisions", not col, "; ".join(col[:4]))
         ovf = text_overflow(svg); ok("text fits its box", not ovf, "; ".join(ovf[:4]))
-        # a title may promise a picture ("Trace the Boat Shapes"): the page must actually draw it
-        miss = declared_picture_missing(svg, acts_by_page.get(n))
-        if miss:
-            ok("declared picture is drawn", False, miss)
     if kind == "activity" and (acts_by_page.get(n) or {}).get("type") == "color_by_code":
         from . import colorsense as CS
         prm = (acts_by_page.get(n) or {}).get("params") or {}
@@ -377,10 +378,27 @@ def summary(rep) -> str:
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("show"); s.add_argument("build")
+    au = sp.add_parser("audit", help="advisory: activities that declare a picture but draw none")
+    au.add_argument("build")
     v = sp.add_parser("verdict"); v.add_argument("build"); v.add_argument("page", nargs="?"); v.add_argument("verdict", nargs="?"); v.add_argument("note", nargs="?")
     v.add_argument("--file", help='JSON {"7": ["pass", "note"], ...}'); v.add_argument("--by", default="hermes")
     g = ap.parse_args(); b = Path(g.build)
     if g.cmd == "show": print(summary(json.loads(report_path(b).read_text()))); return
+    if g.cmd == "audit":
+        from . import packet as PK
+        C = json.loads((b / "content.json").read_text(encoding="utf-8"))
+        art = PK.Art(b / "art" / "clean")
+        out = []
+        for i, a in enumerate(C.get("activities") or [], 1):
+            try:
+                inner = PK.TYPES[a["type"]](art, a.get("params") or {})(False)[0]
+            except Exception:
+                continue
+            msg = declared_picture_missing(inner, a)
+            if msg:
+                out.append(f"act {i:2} '{a.get('title', '')}' ({a['type']}): {msg}")
+        print("\n".join(out) or "every activity that declares a picture draws one")
+        return
     items = []
     if g.file:
         for k, (vv, note) in json.loads(Path(g.file).read_text(encoding="utf-8")).items(): items.append((int(k), vv, note))

@@ -503,11 +503,23 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     # real cover must earn one); its automatic checks still run and still block.
     draft_cover = {e["n"]: e for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
     look = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
+    # A stored fail is not final: it may come from a contact sheet that made a full page look empty.
+    # Every failed page gets exactly one look at its own image before it can block the build.
+    seen_path = b / "qa" / "rechecked.json"
+    try:
+        rechecked = set(json.loads(seen_path.read_text()))
+    except Exception:
+        rechecked = set()
+    look += [e["n"] for e in rep.get("pages", [])
+             if (e.get("vision") or {}).get("verdict") == "fail"
+             and e["n"] not in draft_cover and e["n"] not in rechecked]
+    look = sorted(set(look))
     if look:
         rep = dict(rep, awaiting_vision=look)
         _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(look)} changed page(s)")
         verdicts = vision_review_sheets(b, rep, meta)
         rep = PC.verdict(b, verdicts, by="autobuild-vision")
+        seen_path.write_text(json.dumps(sorted(rechecked | set(look))))
     # Page 1 is the draft placeholder here; marketing has not rendered the real cover yet and
     # the step 7.6 swap_page1 splice replaces it wholesale. Gating the build on it stopped
     # every order whose title was too long for the placeholder's single 48px line, and the

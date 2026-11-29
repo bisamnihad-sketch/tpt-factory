@@ -377,6 +377,9 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
 
 
 _PAPERLESS_PACK = "desk-bare"
+# Packs the owner has locked for a specific asset; they keep their own photo even though the rule is
+# "a page lies on the bare desk". The SW cover was approved on desk-wood at cover_scale 1.872.
+_APPROVED_PACKS = {"desk-wood"}
 _SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
 # The kit's own pack: a build that ships its own scenes/ folder still prints on THIS desk, so no
 # photographed sheet or hand can sneak back in through a local scene file.
@@ -392,12 +395,17 @@ def _paperless_scene(scene_path: Path, pack_name: str = _PAPERLESS_PACK) -> Path
     empty-desk slot instead of a page-on-page composite.
     """
     stem = Path(scene_path).stem
-    packs = [Path(scene_path).parent.parent / pack_name,
-             Path(scene_path).parent.parent / _PAPERLESS_PACK]
-    glob_pack = _SHARED_PACKS / pack_name
-    for extra in (glob_pack, _GLOBAL_PACK):
-        if extra not in packs:
-            packs.append(extra)
+    scene_pack = Path(scene_path).parent.parent
+    # Owner rule (2026-11-29): a printed page lies on the BARE desk. Every themed pack frames the
+    # shot with supplies - desk-empty keeps notebooks at its edges - so a page near an edge lands on
+    # one. The bare pack therefore comes first; only an owner-locked pack (the SW cover's desk-wood)
+    # keeps its own photo.
+    approved = scene_pack.name in _APPROVED_PACKS
+    order = [scene_pack, Path(_SHARED_PACKS) / pack_name] if approved else [Path(_SHARED_PACKS) / pack_name, scene_pack]
+    packs = []
+    for p in order + [Path(_SHARED_PACKS) / _PAPERLESS_PACK, _GLOBAL_PACK]:
+        if p not in packs:
+            packs.append(p)
     # ONE clean desk per product. The themed slots (two-a/two-d) are framed with supplies, and a
     # page placed near an edge lands on a notebook or pad -- which reads as page-on-page. hero is
     # the only slot whose middle is clear, so every asset prints on it.

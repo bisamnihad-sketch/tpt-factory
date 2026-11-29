@@ -155,8 +155,22 @@ class ThumbsDeriveTest(unittest.TestCase):
         import shutil; shutil.rmtree(b, ignore_errors=True)
 
     def test_skills_never_claim_a_kind_that_is_missing(self):
+        # The strip is judged by the same 50% rule as a title (mqa.title_rule), so assert the rule
+        # rather than a literal string: every word claimed must be backed by half the packet, and a
+        # word whose share is below half must be absent.
+        from tools.oakwonder import mqa
         spec = thumbs.derive(self.tmp, "neutral")
-        self.assertEqual(spec["assets"][4]["sub"], "NUMBERS • LETTERS • READINESS")
+        strip = spec["assets"][4]["sub"]
+        acts = json.loads((self.tmp / "content.json").read_text())["activities"]
+        n = max(1, len(acts))
+        for word, f in (("NUMBERS", mqa._is_math), ("LETTERS", mqa._is_ela),
+                        ("READING", mqa._is_reading_comp), ("WRITING", mqa._is_writing)):
+            share = sum(1 for a in acts if f(a)) / n
+            if share >= 0.5:
+                self.assertIn(word, strip)
+            else:
+                self.assertNotIn(word, strip)
+        self.assertTrue(strip)
 
     def test_validate_reports_identical_assets_and_missing_scene(self):
         spec = thumbs.derive(self.tmp, "neutral")

@@ -2,13 +2,13 @@
  "term": "christmas",
  "grade": "K",
  "query": "christmas K",
- "total": 38489,
- "fetched_at": "2026-11-17T17:27:33+00:00",
+ "total": 39699,
+ "fetched_at": "2026-11-28T00:51:39+00:00",
  "products": [
   {
    "title": "Holidays Around the World Christmas Experience Journal, Crafts, Passports K-3",
    "price": 12.5,
-   "reviews": 4016,
+   "reviews": 4019,
    "url": "https://www.teacherspayteachers.com/Product/Holidays-Around-the-World-Christmas-Experience-Journal-Crafts-Passports-K-3-1559287",
    "snippet": "Holidays Around the World HUGE UNIT - This is THE ULTIMATE Holidays Around the World Unit! Take your class on a trip around the world this holiday season with plane tickets, passports, a suitcase journal, mini books, postcards, crafts, TWO slideshow options, and lesson plans!These coordinated Holidays Around the World activities for kindergarten, first, second, and third grade bring reading, writi",
    "tags": [
@@ -34,35 +34,59 @@
    "pages": null
   },
   {
-   "title": "12 Days of Christmas Activities Pre-K, Christmas Countdown & Crafts Preschool",
-   "price": 36,
-   "reviews": 33,
-   "url": "https://www.teacherspayteachers.com/Product/12-Days-of-Christmas-Activities-Pre-K-Christmas-Countdown-Crafts-Preschool-7397915",
-   "snippet": "This is the original 12 Days of Christmas Countdown with Christmas Activities and Christmas Crafts now specially designed for preschool! These activities will save your sanity during the weeks leading up to Winter Break. Our TPT best-seller is packed full of pre-K Christmas themed activities to engage your preschool students in meaningful learning mixed with fun! What's included? An OverviewEach d",
+   "title": "LITTLE ELF’S FIVE SENSES | CHRISTMAS SCIENCE BOOK FOR PRE-K, KINDER, AND FIRST",
+   "price": 3.25,
+   "reviews": 239,
+   "url": "https://www.teacherspayteachers.com/Product/LITTLE-ELFS-FIVE-SENSES-CHRISTMAS-SCIENCE-BOOK-FOR-PRE-K-KINDER-AND-FIRST-172373",
+   "snippet": "Explore the magic of Christmas through the five senses with this hands-on Little Elf’s Five Senses Science Book, designed for Pre-K, Kindergarten, and First Grade learners! Students will read, observe, and create as they explore sight, sound, smell, taste, and touch with simple, interactive activities tied to the Christmas season. Perfect for a holiday science lesson, five senses review, or a fun ",
    "tags": [
+    "1st-grade",
     "activities",
     "christmas-chanukah-kwanzaa",
-    "holidays-seasonal",
-    "math",
+    "kindergarten",
+    "lessons",
     "pdf",
     "preschool",
-    "printables",
-    "seasonal",
-    "thematic-unit-plans"
+    "science"
    ],
    "skills": [
-    "visual discrimination"
+    "reading"
+   ],
+   "formats": [],
+   "pages": null
+  },
+  {
+   "title": "December Writing Journal Prompts | Christmas Gingerbread | K, 1st & 2nd Grade",
+   "price": 3.5,
+   "reviews": 302,
+   "url": "https://www.teacherspayteachers.com/Product/December-Writing-Journal-Prompts-Christmas-Gingerbread-K-1st-2nd-Grade-2857809",
+   "snippet": "These December Writing Journal Prompts give beginning writers in kindergarten, first grade, and second grade 36 ways to write about Christmas, gingerbread, and winter. Children label a gingerbread man, explain how to wrap a gift, choose between the North Pole and a tropical island, and imagine what they would do if Santa got stuck in their chimney. Picture word banks, traceable sentence starters, ",
+   "tags": [
+    "1st-grade",
+    "2nd-grade",
+    "christmas-chanukah-kwanzaa",
+    "creative-writing",
+    "english-language-arts",
+    "homeschool",
+    "homework",
+    "kindergarten",
+    "pdf",
+    "printables",
+    "worksheets",
+    "writing"
+   ],
+   "skills": [
+    "writing"
    ],
    "formats": [
-    "worksheets",
-    "craft"
+    "worksheets"
    ],
    "pages": null
   },
   {
    "title": "Elf in the Classroom 15 Days Magic | Christmas Elf on the Shelf PreK K TK 1st",
    "price": 5,
-   "reviews": 25,
+   "reviews": 26,
    "url": "https://www.teacherspayteachers.com/Product/Elf-in-the-Classroom-15-Days-Magic-Christmas-Elf-on-the-Shelf-PreK-K-TK-1st-14810752",
    "snippet": "Elf in the Classroom: 15 Days of Magical Activities for DecemberBring the North Pole magic into your classroom this December — without the stress! This Elf in the Classroom pack includes 15 days of ready-to-go activities, printable elf notes, and creative ideas to make every day in December fun, festive, and meaningful. Designed for busy teachers, each activity uses simple supplies and promotes ki",
    "tags": [
@@ -82,6 +106,31 @@
    ],
    "formats": [
     "worksheets"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Santa's Workshop Christmas Preschool Dramatic Play Pack Pre-K",
+   "price": 5,
+   "reviews": 127,
+   "url": "https://www.teacherspayteachers.com/Product/Santas-Workshop-Christmas-Preschool-Dramatic-Play-Pack-Pre-K-3531536",
+   "snippet": "Welcome to Santa's Workshop! Easily transform your preschool dramatic play space into the North Pole this holiday season! This preschool dramatic play set includes signs and props to set up Santa's Workshop, a North Pole Bakery, and North Pole Mail Center. Simply supply toys, boxes, mail, and pretend play bakery items to your space! Extend the pretend play fun by printing the baked goods on transf",
+   "tags": [
+    "activities",
+    "art",
+    "arts",
+    "centers",
+    "christmas-chanukah-kwanzaa",
+    "drama",
+    "kindergarten",
+    "pdf",
+    "preschool",
+    "printables"
+   ],
+   "skills": [],
+   "formats": [
+    "worksheets",
+    "centers"
    ],
    "pages": null
   },
@@ -111,24 +160,22 @@
    "pages": null
   },
   {
-   "title": "LITTLE ELF’S FIVE SENSES | CHRISTMAS SCIENCE BOOK FOR PRE-K, KINDER, AND FIRST",
-   "price": 3.25,
-   "reviews": 239,
-   "url": "https://www.teacherspayteachers.com/Product/LITTLE-ELFS-FIVE-SENSES-CHRISTMAS-SCIENCE-BOOK-FOR-PRE-K-KINDER-AND-FIRST-172373",
-   "snippet": "Explore the magic of Christmas through the five senses with this hands-on Little Elf’s Five Senses Science Book, designed for Pre-K, Kindergarten, and First Grade learners! Students will read, observe, and create as they explore sight, sound, smell, taste, and touch with simple, interactive activities tied to the Christmas season. Perfect for a holiday science lesson, five senses review, or a fun ",
+   "title": "Play Based Preschool and Pre K Christian Christmas Nativity Bible Lesson Plan",
+   "price": 4.75,
+   "reviews": 125,
+   "url": "https://www.teacherspayteachers.com/Product/Play-Based-Preschool-and-Pre-K-Christian-Christmas-Nativity-Bible-Lesson-Plan-2829535",
+   "snippet": "Bring hands-on, play-based learning to life with engaging Nativity preschool lesson plans designed to build skills through meaningful, faith-based exploration!Are you a preschool teacher looking for a meaningful way to teach the Christmas story while still meeting early learning standards?These lesson plans are designed specifically for Pre-K educators who value structure, simplicity, and play-bas",
    "tags": [
-    "1st-grade",
     "activities",
     "christmas-chanukah-kwanzaa",
-    "kindergarten",
+    "english-language-arts",
     "lessons",
+    "math",
     "pdf",
     "preschool",
-    "science"
+    "thematic-unit-plans"
    ],
-   "skills": [
-    "reading"
-   ],
+   "skills": [],
    "formats": [],
    "pages": null
   },
@@ -164,82 +211,9 @@
    "pages": null
   },
   {
-   "title": "Santa's Workshop Christmas Preschool Dramatic Play Pack Pre-K",
-   "price": 5,
-   "reviews": 127,
-   "url": "https://www.teacherspayteachers.com/Product/Santas-Workshop-Christmas-Preschool-Dramatic-Play-Pack-Pre-K-3531536",
-   "snippet": "Welcome to Santa's Workshop! Easily transform your preschool dramatic play space into the North Pole this holiday season! This preschool dramatic play set includes signs and props to set up Santa's Workshop, a North Pole Bakery, and North Pole Mail Center. Simply supply toys, boxes, mail, and pretend play bakery items to your space! Extend the pretend play fun by printing the baked goods on transf",
-   "tags": [
-    "activities",
-    "art",
-    "arts",
-    "centers",
-    "christmas-chanukah-kwanzaa",
-    "drama",
-    "kindergarten",
-    "pdf",
-    "preschool",
-    "printables"
-   ],
-   "skills": [],
-   "formats": [
-    "worksheets",
-    "centers"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Play Based Preschool and Pre K Christian Christmas Nativity Bible Lesson Plan",
-   "price": 4.75,
-   "reviews": 125,
-   "url": "https://www.teacherspayteachers.com/Product/Play-Based-Preschool-and-Pre-K-Christian-Christmas-Nativity-Bible-Lesson-Plan-2829535",
-   "snippet": "Bring hands-on, play-based learning to life with engaging Nativity preschool lesson plans designed to build skills through meaningful, faith-based exploration!Are you a preschool teacher looking for a meaningful way to teach the Christmas story while still meeting early learning standards?These lesson plans are designed specifically for Pre-K educators who value structure, simplicity, and play-bas",
-   "tags": [
-    "activities",
-    "christmas-chanukah-kwanzaa",
-    "english-language-arts",
-    "lessons",
-    "math",
-    "pdf",
-    "preschool",
-    "thematic-unit-plans"
-   ],
-   "skills": [],
-   "formats": [],
-   "pages": null
-  },
-  {
-   "title": "December Writing Journal Prompts | Christmas Gingerbread | K, 1st & 2nd Grade",
-   "price": 3.5,
-   "reviews": 301,
-   "url": "https://www.teacherspayteachers.com/Product/December-Writing-Journal-Prompts-Christmas-Gingerbread-K-1st-2nd-Grade-2857809",
-   "snippet": "Make December writing fun and achievable with this December Writing Prompts pack! These simple, guided prompts are perfect for beginning and struggling writers in Kindergarten, Grade 1, and Grade 2. Kids can draw, label, list, write sentences, express opinions, and tell stories using engaging Christmas and winter themes. *** American and Canadian/Australian spelling included. ***This December writ",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "christmas-chanukah-kwanzaa",
-    "english-language-arts",
-    "homeschool",
-    "homework",
-    "kindergarten",
-    "pdf",
-    "printables",
-    "worksheets",
-    "writing"
-   ],
-   "skills": [
-    "writing"
-   ],
-   "formats": [
-    "worksheets",
-    "centers"
-   ],
-   "pages": null
-  },
-  {
    "title": "Gingerbread Cookie Name Craft Christmas Name Activity for Pre-K and Kindergarten",
    "price": 4.25,
-   "reviews": 13,
+   "reviews": 14,
    "url": "https://www.teacherspayteachers.com/Product/Gingerbread-Cookie-Name-Craft-Christmas-Name-Activity-for-Pre-K-and-Kindergarten-12625442",
    "snippet": "Need a name recognition activity for your Gingerbread Theme this Christmas season? This Gingerbread Man Name Craft is perfect for name building and letter recognition for preschool and kindergarten. Strengthen fine motor skills as students trace and arrange letters of their name. Can be used to strengthen many skills!Name PracticeSight WordsSpelling WordsWord Families/RhymingABA PatternsNumber Fam",
    "tags": [
@@ -266,6 +240,85 @@
    "formats": [
     "worksheets",
     "craft",
+    "centers"
+   ],
+   "pages": null
+  },
+  {
+   "title": "12 Days of Christmas Activities Pre-K, Christmas Countdown & Crafts Preschool",
+   "price": 36,
+   "reviews": 33,
+   "url": "https://www.teacherspayteachers.com/Product/12-Days-of-Christmas-Activities-Pre-K-Christmas-Countdown-Crafts-Preschool-7397915",
+   "snippet": "This is the original 12 Days of Christmas Countdown with Christmas Activities and Christmas Crafts now specially designed for preschool! These activities will save your sanity during the weeks leading up to Winter Break. Our TPT best-seller is packed full of pre-K Christmas themed activities to engage your preschool students in meaningful learning mixed with fun! What's included? An OverviewEach d",
+   "tags": [
+    "activities",
+    "christmas-chanukah-kwanzaa",
+    "holidays-seasonal",
+    "math",
+    "pdf",
+    "preschool",
+    "printables",
+    "seasonal",
+    "thematic-unit-plans"
+   ],
+   "skills": [
+    "visual discrimination"
+   ],
+   "formats": [
+    "worksheets",
+    "craft"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Christmas Literacy - Gingerbread Letter Trace - Preschool, Pre-k, Kindergarten",
+   "price": 3,
+   "reviews": 129,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-Literacy-Gingerbread-Letter-Trace-Preschool-Pre-k-Kindergarten-8769061",
+   "snippet": "Gingerbread Letter Trace is a FUN resource to use to work on alphabet recognition and writing with your gingerbread or Christmas theme! What’s Included:-Capital Letter Gingerbread Cards -Lower Case Gingerbread Cards -Upper Case Tracing Mat -Lower Case Tracing Mat ***All come in color and black and white To Play:Choose from capital or lower case letters. Place letters in a sensory bin or hang them ",
+   "tags": [
+    "activities",
+    "centers",
+    "christmas-chanukah-kwanzaa",
+    "english-language-arts",
+    "games",
+    "kindergarten",
+    "pdf",
+    "preschool"
+   ],
+   "skills": [
+    "letters",
+    "writing"
+   ],
+   "formats": [
+    "game",
+    "centers"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Christmas Tree Life Cycle | Science | Preschool Pre-K",
+   "price": 3,
+   "reviews": 118,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-Tree-Life-Cycle-Science-Preschool-Pre-K-4247363",
+   "snippet": "This Christmas Tree Life Cycle set will show children how a Christmas tree (or conifer tree) grows from a seedling to a grown tree. Perfect for your Science Center in the Winter or at Christmas. Centers: Set up your Science Center with the posters, photo cards, sequencing cards, puzzle, and books. Small Group: Use the cut and glue sequencing sheet as a small group activity. Circle Time: Read the f",
+   "tags": [
+    "centers",
+    "christmas-chanukah-kwanzaa",
+    "kindergarten",
+    "pdf",
+    "preschool",
+    "printables",
+    "science",
+    "unit-plans",
+    "winter"
+   ],
+   "skills": [
+    "sequencing"
+   ],
+   "formats": [
+    "worksheets",
+    "cut and paste",
     "centers"
    ],
    "pages": null
@@ -299,31 +352,6 @@
    "pages": null
   },
   {
-   "title": "Christmas Activities | Read Aloud Days for K-2 | Google Slides PLUS Worksheets",
-   "price": 22.5,
-   "reviews": 57,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-Activities-Read-Aloud-Days-for-K-2-Google-Slides-PLUS-Worksheets-6331690",
-   "snippet": "Christmas Theme Days coming up? These Christmas activities and worksheets are for you! This product contains 5 interactive Google Slides presentations with accompanying printable worksheets for each presentation. These Google Slides and worksheets coordinate well with the following winter read-alouds: The Gingerbread Baby, by Jan Brett.The Mitten, by Jan BrettThe Grinch, by Dr. SeussSanta's Stuck,",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "3rd-grade",
-    "activities",
-    "google-apps",
-    "holiday",
-    "holidays-seasonal",
-    "kindergarten",
-    "literature",
-    "reading"
-   ],
-   "skills": [],
-   "formats": [
-    "worksheets",
-    "digital"
-   ],
-   "pages": null
-  },
-  {
    "title": "Christmas Literacy - Ornament Letter Trace - Preschool, Pre-K, Kindergarten",
    "price": 3,
    "reviews": 100,
@@ -351,56 +379,27 @@
    "pages": null
   },
   {
-   "title": "Christmas Literacy - Gingerbread Letter Trace - Preschool, Pre-k, Kindergarten",
-   "price": 3,
-   "reviews": 129,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-Literacy-Gingerbread-Letter-Trace-Preschool-Pre-k-Kindergarten-8769061",
-   "snippet": "Gingerbread Letter Trace is a FUN resource to use to work on alphabet recognition and writing with your gingerbread or Christmas theme! What’s Included:-Capital Letter Gingerbread Cards -Lower Case Gingerbread Cards -Upper Case Tracing Mat -Lower Case Tracing Mat ***All come in color and black and white To Play:Choose from capital or lower case letters. Place letters in a sensory bin or hang them ",
-   "tags": [
-    "activities",
-    "centers",
-    "christmas-chanukah-kwanzaa",
-    "english-language-arts",
-    "games",
-    "kindergarten",
-    "pdf",
-    "preschool"
-   ],
-   "skills": [
-    "letters",
-    "writing"
-   ],
-   "formats": [
-    "game",
-    "centers"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Elf Crafts & Writing Activities | Christmas Craft & Printables K-2",
-   "price": 6.5,
-   "reviews": 2358,
-   "url": "https://www.teacherspayteachers.com/Product/Elf-Crafts-Writing-Activities-Christmas-Craft-Printables-K-2-414028",
-   "snippet": "Bring a little elf magic to your classroom with these adorable Christmas elf crafts and activities! This unit includes TWO elf crafts, creative writing prompts, an elf job application, and more! This pack is also great for those classroom with elf visitors. The finished crafts make the cutest December bulletin board or skyline display! Included:Elf Feet craft, pics, & directionsElf Kids craft, pic",
+   "title": "Christmas Activities | Read Aloud Days for K-2 | Google Slides PLUS Worksheets",
+   "price": 22.5,
+   "reviews": 57,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-Activities-Read-Aloud-Days-for-K-2-Google-Slides-PLUS-Worksheets-6331690",
+   "snippet": "Christmas Theme Days coming up? These Christmas activities and worksheets are for you! This product contains 5 interactive Google Slides presentations with accompanying printable worksheets for each presentation. These Google Slides and worksheets coordinate well with the following winter read-alouds: The Gingerbread Baby, by Jan Brett.The Mitten, by Jan BrettThe Grinch, by Dr. SeussSanta's Stuck,",
    "tags": [
     "1st-grade",
     "2nd-grade",
     "3rd-grade",
-    "bulletin-board-ideas",
-    "christmas-chanukah-kwanzaa",
+    "activities",
+    "google-apps",
+    "holiday",
     "holidays-seasonal",
     "kindergarten",
-    "pdf",
-    "printables",
-    "seasonal",
-    "writing"
+    "literature",
+    "reading"
    ],
-   "skills": [
-    "writing"
-   ],
+   "skills": [],
    "formats": [
     "worksheets",
-    "craft"
+    "digital"
    ],
    "pages": null
   },
@@ -463,28 +462,60 @@
    "pages": null
   },
   {
-   "title": "Christmas Tree Letters and Numbers - Preschool, Pre-K, Kindergarten",
-   "price": 2,
-   "reviews": 54,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-Tree-Letters-and-Numbers-Preschool-Pre-K-Kindergarten-6288102",
-   "snippet": "Grab these Christmas Tree letters and numbers for a variety of hands-on activities to use this holiday season. What's included:-Upper case letters -Lowercase letters -Numbers 1-20 Here are some ideas:Make letters/numbers with wired garland ties Matching games Writing Trays Make letters/numbers with play doh Matching quantity to number Number/Letter Hunt Linking upper case to lower case Pull a card",
+   "title": "Elf Crafts & Writing Activities | Christmas Craft & Printables K-2",
+   "price": 6.5,
+   "reviews": 2358,
+   "url": "https://www.teacherspayteachers.com/Product/Elf-Crafts-Writing-Activities-Christmas-Craft-Printables-K-2-414028",
+   "snippet": "Bring a little elf magic to your classroom with these adorable Christmas elf crafts and activities! This unit includes TWO elf crafts, creative writing prompts, an elf job application, and more! This pack is also great for those classroom with elf visitors. The finished crafts make the cutest December bulletin board or skyline display! Included:Elf Feet craft, pics, & directionsElf Kids craft, pic",
    "tags": [
-    "english-language-arts",
-    "games",
+    "1st-grade",
+    "2nd-grade",
+    "3rd-grade",
+    "bulletin-board-ideas",
+    "christmas-chanukah-kwanzaa",
+    "holidays-seasonal",
     "kindergarten",
-    "math",
     "pdf",
-    "preschool",
-    "printables"
+    "printables",
+    "seasonal",
+    "writing"
    ],
    "skills": [
-    "letters",
-    "writing",
-    "visual discrimination"
+    "writing"
    ],
    "formats": [
     "worksheets",
-    "game"
+    "craft"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Gingerbread Editable Name Puzzles | Christmas Name Craft | Preschool PreK TK K",
+   "price": 2,
+   "reviews": 5,
+   "url": "https://www.teacherspayteachers.com/Product/Gingerbread-Editable-Name-Puzzles-Christmas-Name-Craft-Preschool-PreK-TK-K-14821870",
+   "snippet": "Editable Gingerbread Name Puzzles | Christmas Name Craft | Preschool & Kindergarten Your students will love building their names with these Gingerbread Editable Name Puzzles! This hands-on, festive activity helps young learners practice name recognition, letter order, and fine motor skills—all while having fun with a cute Christmas theme. Perfect for literacy centers, morning tubs, or a cozy holid",
+   "tags": [
+    "centers",
+    "christmas-chanukah-kwanzaa",
+    "kindergarten",
+    "microsoft-powerpoint",
+    "other-art",
+    "other-arts",
+    "other-ela",
+    "preschool",
+    "printables",
+    "spelling"
+   ],
+   "skills": [
+    "letters",
+    "fine motor"
+   ],
+   "formats": [
+    "worksheets",
+    "craft",
+    "centers",
+    "digital"
    ],
    "pages": null
   },
@@ -515,28 +546,82 @@
    "pages": null
   },
   {
-   "title": "Christmas Tree Life Cycle | Science | Preschool Pre-K",
-   "price": 3,
-   "reviews": 118,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-Tree-Life-Cycle-Science-Preschool-Pre-K-4247363",
-   "snippet": "This Christmas Tree Life Cycle set will show children how a Christmas tree (or conifer tree) grows from a seedling to a grown tree. Perfect for your Science Center in the Winter or at Christmas. Centers: Set up your Science Center with the posters, photo cards, sequencing cards, puzzle, and books. Small Group: Use the cut and glue sequencing sheet as a small group activity. Circle Time: Read the f",
+   "title": "Christmas activity booklet for Pre-K and Kindergarten",
+   "price": 4.2,
+   "reviews": 15,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-activity-booklet-for-Pre-K-and-Kindergarten-7460962",
+   "snippet": "This Christmas activity booklet is made by 42 pages of literacy and maths activities. Your children will work on different contents like: Number order, missing numbers, counting, beginning sounds, alphabet, writing, reading, tracing words, nouns and much more! 1. Christmas beginning sounds (write them) 2. Christmas ending sounds 3. Word search (mitten, gift, wreath, santa, elf and sled. 4. Missing",
    "tags": [
-    "centers",
+    "1st-grade",
     "christmas-chanukah-kwanzaa",
+    "english-language-arts",
     "kindergarten",
+    "math",
     "pdf",
     "preschool",
     "printables",
-    "science",
-    "unit-plans",
-    "winter"
+    "worksheets"
    ],
    "skills": [
-    "sequencing"
+    "counting",
+    "number order",
+    "letters",
+    "beginning sounds",
+    "writing",
+    "word search"
+   ],
+   "formats": [
+    "worksheets"
+   ],
+   "pages": 42
+  },
+  {
+   "title": "Christmas Tree Letters and Numbers - Preschool, Pre-K, Kindergarten",
+   "price": 2,
+   "reviews": 54,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-Tree-Letters-and-Numbers-Preschool-Pre-K-Kindergarten-6288102",
+   "snippet": "Grab these Christmas Tree letters and numbers for a variety of hands-on activities to use this holiday season. What's included:-Upper case letters -Lowercase letters -Numbers 1-20 Here are some ideas:Make letters/numbers with wired garland ties Matching games Writing Trays Make letters/numbers with play doh Matching quantity to number Number/Letter Hunt Linking upper case to lower case Pull a card",
+   "tags": [
+    "english-language-arts",
+    "games",
+    "kindergarten",
+    "math",
+    "pdf",
+    "preschool",
+    "printables"
+   ],
+   "skills": [
+    "letters",
+    "writing",
+    "visual discrimination"
    ],
    "formats": [
     "worksheets",
-    "cut and paste",
+    "game"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Christmas Graphing Practice Worksheets - K-2 Data & Graphing Standards",
+   "price": 3.2,
+   "reviews": 19,
+   "url": "https://www.teacherspayteachers.com/Product/Christmas-Graphing-Practice-Worksheets-K-2-Data-Graphing-Standards-2866523",
+   "snippet": "My first graders are always needing extra data and graphing practice. These 26 December Christmas graphing practice worksheets are ready-to-go, ready-to-teach K-2 data and graphing standards in Kindergarten, first grade and second grade! What Graph Types Are Included in the Christmas Graphing Practice Worksheets?Vertical Bar GraphHorizontal Bar GraphData TableTallyTOPICS INCLUDED IN THESE CHRISTMA",
+   "tags": [
+    "1st-grade",
+    "2nd-grade",
+    "centers",
+    "graphing",
+    "kindergarten",
+    "math",
+    "pdf",
+    "printables"
+   ],
+   "skills": [
+    "graphing"
+   ],
+   "formats": [
+    "worksheets",
     "centers"
    ],
    "pages": null
@@ -570,123 +655,40 @@
     "coloring pages"
    ],
    "pages": null
-  },
-  {
-   "title": "Christmas December Craft Pre-K Kindergarten 1st Grade 3D House Activity",
-   "price": 3.5,
-   "reviews": 26,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-December-Craft-Pre-K-Kindergarten-1st-Grade-3D-House-Activity-6304228",
-   "snippet": "Your students will love this little craft activity. Students can work together to build this cute Christmas village- or quite possibly a whole city! With 5 cute houses, your students will certainly enjoy! These houses are tried and tested and super easy even for first graders to make! Full instructions are included but all you need to do is color, cut, make a couple of basic folds, glue and you’re",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "3rd-grade",
-    "4th-grade",
-    "5th-grade",
-    "activities",
-    "christmas-chanukah-kwanzaa",
-    "end-of-year",
-    "english-language-arts",
-    "games",
-    "kindergarten",
-    "pdf"
-   ],
-   "skills": [
-    "shapes"
-   ],
-   "formats": [
-    "craft",
-    "cut and paste",
-    "game"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Christmas Graphing Practice Worksheets - K-2 Data & Graphing Standards",
-   "price": 3.2,
-   "reviews": 19,
-   "url": "https://www.teacherspayteachers.com/Product/Christmas-Graphing-Practice-Worksheets-K-2-Data-Graphing-Standards-2866523",
-   "snippet": "My first graders are always needing extra data and graphing practice. These 26 December Christmas graphing practice worksheets are ready-to-go, ready-to-teach K-2 data and graphing standards in Kindergarten, first grade and second grade! What Graph Types Are Included in the Christmas Graphing Practice Worksheets?Vertical Bar GraphHorizontal Bar GraphData TableTallyTOPICS INCLUDED IN THESE CHRISTMA",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "centers",
-    "graphing",
-    "kindergarten",
-    "math",
-    "pdf",
-    "printables"
-   ],
-   "skills": [
-    "graphing"
-   ],
-   "formats": [
-    "worksheets",
-    "centers"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Gingerbread Editable Name Puzzles | Christmas Name Craft | Preschool PreK TK K",
-   "price": 2,
-   "reviews": 5,
-   "url": "https://www.teacherspayteachers.com/Product/Gingerbread-Editable-Name-Puzzles-Christmas-Name-Craft-Preschool-PreK-TK-K-14821870",
-   "snippet": "Editable Gingerbread Name Puzzles | Christmas Name Craft | Preschool & Kindergarten Your students will love building their names with these Gingerbread Editable Name Puzzles! This hands-on, festive activity helps young learners practice name recognition, letter order, and fine motor skills—all while having fun with a cute Christmas theme. Perfect for literacy centers, morning tubs, or a cozy holid",
-   "tags": [
-    "centers",
-    "christmas-chanukah-kwanzaa",
-    "kindergarten",
-    "microsoft-powerpoint",
-    "other-art",
-    "other-arts",
-    "other-ela",
-    "preschool",
-    "printables",
-    "spelling"
-   ],
-   "skills": [
-    "letters",
-    "fine motor"
-   ],
-   "formats": [
-    "worksheets",
-    "craft",
-    "centers",
-    "digital"
-   ],
-   "pages": null
   }
  ],
  "summary": {
   "skills": {
-   "writing": 9,
-   "letters": 6,
+   "writing": 10,
+   "letters": 7,
    "fine motor": 4,
    "visual discrimination": 3,
    "reading": 2,
+   "counting": 2,
    "patterns": 2,
-   "shapes": 2,
-   "counting": 1,
+   "beginning sounds": 2,
    "measurement": 1,
+   "shapes": 1,
    "sight words": 1,
    "rhyming": 1,
-   "digraphs": 1,
-   "beginning sounds": 1,
    "sequencing": 1,
+   "digraphs": 1,
+   "number order": 1,
+   "word search": 1,
    "graphing": 1
   },
   "formats": {
-   "worksheets": 16,
-   "centers": 13,
-   "craft": 8,
-   "game": 4,
+   "worksheets": 17,
+   "centers": 12,
+   "craft": 7,
+   "game": 3,
    "digital": 2,
-   "cut and paste": 2,
+   "cut and paste": 1,
    "bundle": 1,
    "coloring pages": 1
   },
-  "median_price": 3.5,
-  "median_pages": null,
+  "median_price": 3.85,
+  "median_pages": 42,
   "median_reviews": 81,
   "crowded": [
    "writing",
@@ -698,58 +700,57 @@
    "addition",
    "subtraction",
    "number bonds",
-   "number order",
    "comparing",
    "cvc words",
    "syllables",
-   "vocabulary"
+   "vocabulary",
+   "position words"
   ],
-  "not_no_prep": 20,
+  "not_no_prep": 18,
   "sample": 24,
   "page_types": {
-   "writing": [
-    "sentence_starter",
-    "list_writing",
-    "trace_sentences"
-   ],
-   "number bonds": [
-    "number_bonds"
-   ],
-   "vocabulary": [
-    "label_picture",
-    "trace_and_copy_words"
-   ],
-   "number order": [
-    "missing_numbers",
-    "number_line_jumps"
-   ],
    "comparing": [
     "compare_quantities",
     "bigger_smaller"
-   ],
-   "syllables": [
-    "syllable_clap"
-   ],
-   "subtraction": [
-    "subtraction_crossout"
-   ],
-   "ten frames": [
-    "ten_frames"
    ],
    "cvc words": [
     "letter_sound_write",
     "read_and_match"
    ],
-   "addition": [
-    "addition_pictures",
-    "number_line_jumps"
+   "position words": [
+    "position_words"
    ],
    "number tracing": [
     "trace_numbers"
    ],
+   "ten frames": [
+    "ten_frames"
+   ],
+   "writing": [
+    "sentence_starter",
+    "list_writing",
+    "trace_sentences"
+   ],
+   "syllables": [
+    "syllable_clap"
+   ],
+   "addition": [
+    "addition_pictures",
+    "number_line_jumps"
+   ],
    "letters": [
     "trace_words",
     "letter_sound_write"
+   ],
+   "vocabulary": [
+    "label_picture",
+    "trace_and_copy_words"
+   ],
+   "subtraction": [
+    "subtraction_crossout"
+   ],
+   "number bonds": [
+    "number_bonds"
    ]
   }
  },

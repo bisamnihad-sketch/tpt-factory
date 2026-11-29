@@ -50,16 +50,17 @@ def _theme(C: dict, meta: dict) -> str:
 
 
 def _phrase(theme: str) -> str:
-    """Theme + "ACTIVITIES", without doubling the word when the term already ends in it.
+    """Theme + "ACTIVITIES", with the word appearing exactly once.
 
     An order term like "thanksgiving activities preschool" makes _theme return
     "THANKSGIVING ACTIVITIES"; the asset strings then appended ACTIVITIES again,
     rendering the cover as "THANKSGIVING ACTIVITIES|ACTIVITIES" and the pill as
-    "12 THANKSGIVING ACTIVITIES ACTIVITIES + ANSWER KEYS". Keep the phrase intact
-    when it already reads correctly instead of truncating the theme.
+    "12 THANKSGIVING ACTIVITIES ACTIVITIES + ANSWER KEYS". A term with the word in the
+    middle (gratitude activities sel) slipped past the ends-with check and produced
+    "GRATITUDE ACTIVITIES SEL ACTIVITIES". Drop every copy, then add one at the end.
     """
-    t = (theme or "").strip()
-    return t if _ends_with_activity(t) else (t + " ACTIVITIES").strip()
+    t = " ".join(w for w in (theme or "").split() if w.lower() not in ("activities", "activity"))
+    return (t + " ACTIVITIES").strip()
 
 
 def _ends_with_activity(s: str) -> bool:

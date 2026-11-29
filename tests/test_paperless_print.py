@@ -22,10 +22,12 @@ PACKS = ROOT / "shared" / "scenes" / "packs"
 
 
 class PaperlessStandIn(unittest.TestCase):
-    def test_known_slot_maps_to_the_empty_desk(self):
+    def test_known_slot_maps_to_the_bare_desk(self):
+        # Owner rule (2026-11-29): the page prints on a bare desk. desk-empty keeps notebooks at
+        # its edges, so a themed scene now maps to desk-bare.
         alt = layouts._paperless_scene(PACKS / "neutral" / "hero.jpg")
         self.assertIsNotNone(alt)
-        self.assertEqual(alt.parent.name, "desk-empty")
+        self.assertEqual(alt.parent.name, "desk-bare")
         self.assertFalse(pageprint.has_paper(Image.open(alt)))
 
     def test_slots_without_their_own_scene_borrow_one(self):
@@ -89,7 +91,7 @@ class PhotoUsesTheStandIn(unittest.TestCase):
         out = layouts.photo(asset, self.tmp, 960, 640)
         self.assertEqual(out.size, (960, 640))
         self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/two-d.jpg")
-        self.assertTrue(asset["_paperless_scene"].endswith("desk-empty/hero.png"))
+        self.assertTrue(asset["_paperless_scene"].endswith("desk-bare/hero.png"))
 
     def test_bank_scene_without_a_clean_desk_is_refused(self):
         shutil.rmtree(self.tmp / "scenes" / "packs" / "desk-empty")

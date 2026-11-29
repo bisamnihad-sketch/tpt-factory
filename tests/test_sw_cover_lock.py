@@ -23,7 +23,9 @@ class SimplyWonderCoverLock(unittest.TestCase):
         page = (json.loads(SW_BRAND.read_text()).get("signature") or {}).get("page") or {}
         self.assertEqual(page.get("mode"), "print")
         self.assertEqual(page.get("cover_desk"), "desk-wood")
-        self.assertEqual(page.get("desk"), "desk-empty")
+        # the thumbs print on the plain desk; since 2026-11-29 the plain desk is the bare one
+        # (desk-empty's edges hold notebooks, which read as page-on-page)
+        self.assertEqual(page.get("desk"), "desk-bare")
         self.assertAlmostEqual(float(page.get("cover_scale")), 1.872, places=3)
         # thumbs are locked separately: two interiors at +30% of the base placement
         self.assertAlmostEqual(float(page.get("thumb_scale")), 1.30, places=3)
@@ -66,7 +68,7 @@ class SimplyWonderCoverLock(unittest.TestCase):
         layouts.photo(thumb, base, 500, 700, S=S)
         self.assertTrue(cover["_paperless_scene"].endswith("desk-wood/hero.png"))
         # the thumb already points at the plain desk, so there is nothing to swap
-        self.assertTrue(thumb.get("_paperless_scene", "desk-empty/hero.png").endswith("desk-empty/hero.png"))
+        self.assertTrue(thumb.get("_paperless_scene", "desk-bare/hero.png").endswith("desk-bare/hero.png"))
 
 
 if __name__ == "__main__":

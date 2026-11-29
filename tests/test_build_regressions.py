@@ -98,6 +98,35 @@ class TextFitsItsBox(unittest.TestCase):
         self.assertEqual(pagecheck.text_overflow(P.svg(_b, 99)), [])
 
 
+class TitleNamesAPictureThatIsNotDrawn(unittest.TestCase):
+    """A page titled "...Boat Shapes" must show the boat (owner: names must match the art)."""
+
+    def test_declared_art_on_a_page_with_no_picture_is_flagged(self):
+        from oakwonder import pagecheck as PC
+        act = {"type": "trace_shapes", "params": {"shapes": ["circle"], "art": "boat"}}
+        bare = packet.svg(packet.box(60, 182, 336, 252) + packet.T(114, 216, "circle", 20, bold=True), 13)
+        self.assertIn("shows no picture", PC.declared_picture_missing(bare, act))
+        drawn = packet.svg(packet.box(60, 182, 336, 252) + packet.T(114, 216, "circle", 20, bold=True)
+                           + "<image x='76' y='368' width='52' height='52' href='data:image/png;base64,AA'/>", 13)
+        self.assertEqual(PC.declared_picture_missing(drawn, act), "")
+        self.assertEqual(PC.declared_picture_missing(bare, {"type": "trace_words", "params": {"words": []}}), "")
+
+    def test_trace_shapes_draws_its_theme_picture(self):
+        from oakwonder import packet as P
+        art = self._art()
+
+        b, _ = P.TYPES["trace_shapes"](art, {"shapes": ["circle", "square"], "art": "pie"})(False)
+        self.assertIn("data:image", b, "trace_shapes used to ignore params.art, so 'Trace the Boat Shapes' drew no boat")
+
+    @staticmethod
+    def _art():
+        import tempfile
+        from PIL import Image
+        d = Path(tempfile.mkdtemp(prefix="shapes-art-"))
+        Image.new("RGBA", (64, 64), (255, 255, 255, 0)).save(d / "pie.png")
+        return packet.Art(d)
+
+
 class ThemeDedupe(unittest.TestCase):
     """The theme is pasted into titles, so ACTIVITIES must never appear twice."""
 

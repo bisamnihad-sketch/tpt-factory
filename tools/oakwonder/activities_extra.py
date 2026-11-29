@@ -100,10 +100,13 @@ def shape(kind, cx, cy, s, stroke="#000", sw=3.0, dash=None, fill="none", rot=0)
 # ================================================================== PreK
 def act_trace_shapes(art, p):
     """Trace the shapes: a small solid model, then a big dotted shape to trace (two per row).
-    params: shapes [circle|square|triangle|rectangle|oval|star|heart|diamond|hexagon] (up to 6)."""
+    params: shapes [circle|square|triangle|rectangle|oval|star|heart|diamond|hexagon] (up to 6),
+            art - optional theme picture drawn in the first card, because pages get titled
+            "Trace the Boat Shapes" and a title that names a picture must show it."""
     shapes = [str(s).lower() for s in (p.get("shapes") or ["circle", "square", "triangle", "star"])][:6]
     for s in shapes:
         _need(s in SHAPES_2D, f"trace_shapes: '{s}' is not a shape ({', '.join(SHAPES_2D)})")
+    theme = str(p.get("art") or "")
 
     def fn(k):
         b = o = ""
@@ -116,6 +119,8 @@ def act_trace_shapes(art, p):
             big = min(196, h * 0.74)
             b += shape(s, x + 214, y + h / 2, big, stroke=GRAY, sw=4, dash="2 9")
             o += shape(s, x + 214, y + h / 2, big, stroke=ANSWER, sw=6)
+            if theme and i == 0:
+                b += art.img(x + 16, y + h - 66, 52, 52, theme)     # under the dotted shape, clear of it
         return b, o
     return fn
 

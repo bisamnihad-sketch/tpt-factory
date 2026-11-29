@@ -980,8 +980,7 @@ def act_pattern_ab(art, p):
 def act_category_sort(art, p):
     """Direct-on-page category classification (no cutting/gluing): circle the matching category pill.
     params: categories [catA, catB], items [{art, label?, category}] (up to 6 cards in 2x3 grid),
-            cue_art [artA, artB] - optional picture cue drawn in each category pill so a
-            non-reader can tell the groups apart without reading the words.
+            cue_art is accepted but ignored: the choice pills are text only (owner rule).
     """
     cats = (p.get("categories") or ["Group A", "Group B"])[:2]
     items = (p.get("items") or [])[:6]
@@ -1001,13 +1000,11 @@ def act_category_sort(art, p):
             for ci, cat in enumerate(cats):
                 px = x + 22 + ci * 150; py = y + h - ph - 22
                 b += box(px, py, 142, ph, 12, 2)
-                cue = cues[ci] if ci < len(cues) else ""
-                if cue:
-                    # picture cue inside the pill, word beside it: a pre-reader can sort by icon
-                    b += art.img(px + 6, py + ph * 0.12, ph * 0.72, ph * 0.72, cue)
-                    b += T(px + 86, py + ph * 0.65, str(cat), int(min(17, ph * 0.32)), bold=True)
-                else:
-                    b += T(px + 71, py + ph * 0.65, str(cat), int(min(20, ph * 0.37)), bold=True)
+                # Text only. The old icon cue repeated the card art inside the choice ("Food" with a
+                # pie icon on a pie card) and read as if the answer were given away; the owner wants
+                # the option to be the word alone (2026-11-29).
+                lbl, fs = _fit_lines(str(cat), 118, int(min(20, ph * 0.37)), 12, max_lines=1)
+                b += T(px + 71, py + ph * 0.65, lbl[0], fs, "middle", True)
                 if str(cat).lower() == ans.lower():
                     # the oval must fit INSIDE its pill: 74 px radius on a 142 px pill bled over
                     # the divider and into the other choice, which is what the owner saw on p-24

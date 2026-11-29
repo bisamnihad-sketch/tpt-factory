@@ -111,6 +111,19 @@ def text_overflow(svg: str, margin: float = 6.0):
     return bad
 
 
+def declared_picture_missing(svg: str, act: dict | None) -> str:
+    """'' when fine, else why a page that names a theme picture does not draw one.
+
+    trace_shapes ignored params.art, so "Trace the Boat Shapes" printed four bare shapes and no
+    boat (owner, 2026-11-29: the instruction names an illustration that is not on the page).
+    """
+    prm = (act or {}).get("params") or {}
+    decl = [v for k, v in prm.items() if k in ("art", "target") and isinstance(v, str) and v.strip()]
+    if decl and "data:image" not in svg:
+        return f"declares art '{decl[0]}' but the page shows no picture"
+    return ""
+
+
 def collisions(svg: str, answer="#d62828"):
     T = [t for t in text_boxes(svg) if t["fill"] not in (answer, "#fff", "#ffffff", "white")]   # red answers sit on purpose
     bad = []
@@ -173,6 +186,10 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         frac = _count(ink) / (W * H); ok("not near-empty", frac > 0.012 or kind == "divider" and frac > 0.004, f"ink covers {frac:.1%} of the page")
         col = collisions(svg); ok("no text collisions", not col, "; ".join(col[:4]))
         ovf = text_overflow(svg); ok("text fits its box", not ovf, "; ".join(ovf[:4]))
+        # a title may promise a picture ("Trace the Boat Shapes"): the page must actually draw it
+        miss = declared_picture_missing(svg, acts_by_page.get(n))
+        if miss:
+            ok("declared picture is drawn", False, miss)
     if kind == "activity" and (acts_by_page.get(n) or {}).get("type") == "color_by_code":
         from . import colorsense as CS
         prm = (acts_by_page.get(n) or {}).get("params") or {}

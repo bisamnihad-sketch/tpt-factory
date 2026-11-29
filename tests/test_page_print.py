@@ -40,9 +40,16 @@ class PrintDefaults(unittest.TestCase):
                                            "shadow": 0.6, "cover_scale": 1.35}})
         self.assertEqual(sig["page"]["w_frac"], 0.41)
         self.assertAlmostEqual(sig["page"]["cover_scale"], 1.35, places=3)
-        wild = BP.clean_signature({"template": "band-top", "page": {"w_frac": 9, "cover_scale": 9}})
+        wild = BP.clean_signature({"template": "band-top",
+                                   "page": {"w_frac": 9, "cover_scale": 9, "thumb_scale": 9}})
         self.assertLessEqual(wild["page"]["w_frac"], 0.60)
-        self.assertLessEqual(wild["page"]["cover_scale"], 1.80)
+        self.assertLessEqual(wild["page"]["cover_scale"], 2.10)   # raised for Simply Wonder's +20%
+        self.assertLessEqual(wild["page"]["thumb_scale"], 1.60)
+        # desk packs are store-pinnable, but only as a slug
+        ok = BP.clean_signature({"template": "band-top", "page": {"mode": "print", "desk": "desk-wood"}})
+        self.assertEqual(ok["page"]["desk"], "desk-wood")
+        bad = BP.clean_signature({"template": "band-top", "page": {"mode": "print", "desk": "../etc/passwd"}})
+        self.assertNotIn("desk", bad["page"])
         self.assertGreaterEqual(wild["page"]["cover_scale"], 1.0)
 
     def test_overlay_is_retired(self):

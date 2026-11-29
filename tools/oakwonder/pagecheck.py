@@ -17,7 +17,7 @@ Results: build/<slug>/qa/pages.json  (also copied to products/<slug>/qa/ in step
   tools/ow pagecheck show build/<slug>        # what is still failing or waiting for a verdict
 """
 from __future__ import annotations
-import argparse, datetime, hashlib, json, re, sys
+import argparse, datetime, hashlib, html, json, re, sys
 from pathlib import Path
 from .common import STUDIO
 
@@ -69,17 +69,47 @@ ATTR = lambda a, k: (re.search(rf"\b{k}='([^']*)'", a) or re.search(rf'\b{k}="([
 def text_boxes(svg: str):
     out = []
     for m in TEXT_RX.finditer(svg):
-        a, s = m.group(1), re.sub(r"<[^>]+>", "", m.group(2)).strip()
+        a, s = m.group(1), html.unescape(re.sub(r"<[^>]+>", "", m.group(2))).strip()
         if not s: continue
         g = lambda k, d=None: (ATTR(a, k).group(1) if ATTR(a, k) else d)
         try: x, y, size = float(g("x", 0)), float(g("y", 0)), float(g("font-size", 16))
         except ValueError: continue
         fill = (g("fill", "#000") or "#000").lower(); op = float(g("opacity", 1) or 1)
         if op < 0.2 or size < 4: continue                                        # invisible helper text
-        bold = "bold" in (g("font-weight", "") or ""); w = float(g("textLength", 0) or 0) or len(s) * size * (0.54 if bold else 0.48)
+        bold = "bold" in (g("font-weight", "") or ""); w = float(g("textLength", 0) or 0) or len(s) * size * (0.58 if bold else 0.46)
         anc = g("text-anchor", "start"); x0 = x - (w / 2 if anc == "middle" else w if anc == "end" else 0)
         out.append({"s": s[:40], "x0": x0, "x1": x0 + w, "y0": y - size * 0.72, "y1": y + size * 0.2, "size": size, "fill": fill})
     return out
+
+def text_overflow(svg: str, margin: float = 6.0):
+    """Text that starts inside a drawn box but runs past the box edge.
+
+    collisions() only compares text with other text, so a long sentence spilling out of its box
+    and onto the next column passed every gate (owner: "ai slop"). Containers are the wide
+    rects the page draws for rows/cards; chips, swatches and answer boxes stay below 120px.
+    Widths use the same 0.46/0.58 em advance the renderers use, so text packed by fit_size is
+    measured as fitting; the printed sheet edges are the "inside margins" check's job.
+    """
+    rects = []
+    for m in re.finditer(r"<rect x='([-\d.]+)' y='([-\d.]+)' width='([\d.]+)' height='([\d.]+)'", svg):
+        x, y, w, h = (float(g) for g in m.groups())
+        if w >= 120 and h >= 30:
+            rects.append((x, y, x + w, y + h))
+    bad = []
+    for t in text_boxes(svg):
+        if t["fill"] in ("#fff", "#ffffff", "white"):
+            continue
+        cy = (t["y0"] + t["y1"]) / 2
+        for x0, y0, x1, y1 in rects:
+            if not (y0 - 2 <= cy <= y1 + 2):
+                continue
+            if x0 - 2 <= t["x0"] <= x1 and t["x1"] > x1 + 4:
+                bad.append(f"'{t['s']}' runs {t['x1'] - x1:.0f}px past its box"); break
+            # only an actual overhang of a text that lives in this box, never a text in a sibling box
+            if t["x1"] > x0 + 6 and t["x0"] < x0 - 4 and t["x1"] <= x1 + 2:
+                bad.append(f"'{t['s']}' starts {x0 - t['x0']:.0f}px left of its box"); break
+    return bad
+
 
 def collisions(svg: str, answer="#d62828"):
     T = [t for t in text_boxes(svg) if t["fill"] not in (answer, "#fff", "#ffffff", "white")]   # red answers sit on purpose
@@ -142,6 +172,7 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         ok("inside margins", out < 40, f"{out} px of ink within 0.25in of the edge" if out >= 40 else "")
         frac = _count(ink) / (W * H); ok("not near-empty", frac > 0.012 or kind == "divider" and frac > 0.004, f"ink covers {frac:.1%} of the page")
         col = collisions(svg); ok("no text collisions", not col, "; ".join(col[:4]))
+        ovf = text_overflow(svg); ok("text fits its box", not ovf, "; ".join(ovf[:4]))
     if kind == "activity" and (acts_by_page.get(n) or {}).get("type") == "color_by_code":
         from . import colorsense as CS
         prm = (acts_by_page.get(n) or {}).get("params") or {}

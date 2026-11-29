@@ -38,7 +38,7 @@
     const retyped = (b.retyped || []).length ? `<p class="hint muted">${esc(b.retyped.length)} page type(s) corrected to ones the builder has.</p>` : "";
     const on = chosen === b.key;
     return `<div class="bp-card${on ? " is-chosen" : ""}">
-      <div class="bp-head"><b>${esc(b.key)} · ${esc(b.name)}</b>${on ? ` <span class="gtag">chosen</span>` : ""}</div>
+      <div class="bp-head"><b>${esc(b.key)} · ${esc(b.name)}</b>${on ? ` <span class="gtag">chosen</span>` : ""}${b.competitiveness ? ` <span class="gtag" title="planner's chance to compete (1-10)">score ${esc(b.competitiveness)}/10</span>` : ""}</div>
       <p class="small">${esc(b.focus || "")}</p>
       <p class="small muted">${esc(b.why_it_wins || "")}</p>
       <p class="small">${esc((b.types || []).length)} page types · pictures: ${esc((b.theme_art || []).join(", "))}</p>

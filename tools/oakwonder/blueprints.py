@@ -88,19 +88,25 @@ Rules for every packet:
   (one sentence on why it fits {grade} and not the grade above or below), art (one theme picture,
   a single lowercase noun like "pumpkin").
 
-The three packets must differ in FOCUS, not just titles:
-- Blueprint A: the skill area competitors sell most for this term, done better (no prep, more practice).
-- Blueprint B: a different subject area from A (if A is math, B is literacy or writing, and so on).
-- Blueprint C: built around on-grade skills competitors do NOT sell (the gaps above).
+The three packets must differ in FOCUS, not just titles. Cover these three angles:
+- the skill area competitors sell most for this term, done better (no prep, more practice);
+- a different subject area from that one (if it is math, this is literacy or writing, and so on);
+- on-grade skills competitors do NOT sell (the gaps above).
 Each blueprint shares at most 3 page types with each of the other two.
 Only build a blueprint around a subject when the type list has at least 4 page types for it: if this
-grade has few literacy types, make B a readiness / fine-motor / visual-skills packet instead.
+grade has few literacy types, make that one a readiness / fine-motor / visual-skills packet instead.
+
+Then RANK the three by real chance to compete on this search: give each a "competitiveness" integer
+from 1 to 10 (demand x how clearly it differs from the crowded products above x how well it covers
+the gaps x teachability at this grade), scores distinct, and return the blueprints STRONGEST FIRST
+so the best-scoring one is A. Each why_it_wins must cite the market evidence behind its score.
 A title must describe what its page type does (see the list): never put "letters", "sounds",
 "rhyming" or "position" on a page type that does not teach that.
 
 Return ONLY this JSON, no prose, no code fences:
 {{"blueprints": [{{"key": "A", "name": "short product name, no grade words", "focus": "one line",
   "why_it_wins": "one sentence comparing it with the competitors above",
+  "competitiveness": 9,
   "theme_art": ["4-8 picture nouns used across the packet"],
   "activities": [{{"type": "...", "title": "...", "skill": "...", "kind": "...", "standard": "...",
                    "why_this_level": "...", "art": "..."}}]}}, ...]}}"""
@@ -387,13 +393,13 @@ def repair(bp: dict, band: str, pages: int) -> list[str]:
     # 3. no picture on more than two pages
     arts = [a.get("art") for a in acts]
     pool = [x for x in bp.get("theme_art") or [] if x]
-    for a in acts:
-        if arts.count(a.get("art")) > 2:
+    for i, a in enumerate(acts):
+        if a.get("art") and arts.count(a["art"]) > 2:
             spare = [x for x in pool if arts.count(x) < 2]
             if spare:
-                arts[arts.index(a["art"])] = None
+                arts[i] = spare[0]
                 notes.append(f"'{a['title']}' picture {a['art']} -> {spare[0]} (picture on too many pages)")
-                a["art"] = spare[0]; arts.append(spare[0])
+                a["art"] = spare[0]
     return notes
 
 
@@ -443,6 +449,13 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
                            distinct=want_distinct(pages, band))
     out = _ask(prompt, ask)
     bps = [b for b in (out.get("blueprints") or []) if isinstance(b, dict)][:3]
+    # strongest first so plan A is always the variant with the best chance to compete (owner rule)
+    def _score(b):
+        try:
+            return float(b.get("competitiveness") or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    bps.sort(key=lambda b: -_score(b))
     if len(bps) < 3:
         # the only thing a model round is good for: missing blueprints
         try:
@@ -457,6 +470,9 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
     for b in bps:
         fixed[b.get("key")] = fix_types(b, band) + repair(b, band, pages)
     probs = {b.get("key"): validate(b, term, grade, pages) for b in bps}
+    # an invalid plan cannot compete: passing plans rank first, then by competitive score,
+    # so A is always the strongest plan that would actually build (owner rule)
+    bps.sort(key=lambda b: (1 if probs.get(b.get("key")) else 0, -_score(b)))
     shared = _overlap(bps)
     for i, b in enumerate(bps):
         b["retyped"] = fixed.get(b.get("key")) or []

@@ -849,7 +849,7 @@ BP_SEM = threading.BoundedSemaphore(2)        # each run is one long text-model 
 BP_RUNS = {}                                  # (user id, order id) -> started epoch
 BP_HITS = {}                                  # user id -> [epoch, ...]  (hourly cap)
 BP_PER_HOUR = 6
-BP_AUTO_AFTER = 240                           # auto-build the preferred plan only after this wait
+BP_AUTO_AFTER = 0                             # 0: auto-build fires the moment plans are ready (owner rule, no review delay)
 BP_TIMERS = {}                                # (user id, order id) -> Timer
 
 
@@ -890,7 +890,7 @@ def bp_cancel(user, oid):
 
 
 def bp_autobuild(user, oid):
-    """Choose the preferred plan and queue Hermes. No-op before the 4-minute mark or when auto is off."""
+    """Choose the preferred plan and queue Hermes. No-op when auto is off or plans are not ready."""
     _, _, o = order_get(oid, user)
     if not o or not bp_auto_on(o) or o.get("chosen_blueprint"):
         return {"skipped": True}
@@ -927,7 +927,7 @@ def bp_autobuild(user, oid):
 
 
 def bp_schedule(user, oid):
-    """Fire the preferred-plan build once 4 minutes have passed and the plans are ready."""
+    """Fire the preferred-plan build as soon as the plans are ready (no review delay)."""
     key = ((user or {}).get("id") or "", oid)
     bp_cancel(user, oid)
     o = next((x for x in orders_of(user) if x["id"] == oid), None)

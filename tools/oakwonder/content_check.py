@@ -57,6 +57,15 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             custom_count += 1
             if not allow_custom_svg and not is_rebuild and not legacy:
                 errors.append(f"activity p{i} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
+        prm = a.get("params") or {}
+        if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
+            errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
+        if t == "read_and_match":
+            raw = prm.get("items") or prm.get("sentences") or prm.get("pairs") or []
+            sents = [((x.get("sentence") or x.get("text") or "") if isinstance(x, dict) else str(x)) for x in raw]
+            for s in sents:
+                if len(" ".join(str(s).split())) > 90:
+                    errors.append(f"activity p{i} '{title}': a {len(s)}-character sentence will not fit its box (max 90); shorten it")
 
     if custom_count > 0:
         warnings.append(f"{custom_count}/{len(acts)} activities use custom_svg (prefer built-in packet.TYPES to avoid layout/key drift)")

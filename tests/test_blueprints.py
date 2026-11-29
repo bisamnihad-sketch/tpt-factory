@@ -63,6 +63,51 @@ class Generate(unittest.TestCase):
         self.assertIn("APPROVED BLUEPRINT A", txt)
         self.assertEqual(sum(1 for line in txt.splitlines() if line[:2].rstrip(".").isdigit()), 6)
 
+    def test_strongest_competitive_plan_becomes_plan_a(self):
+        """Owner rule: A is the variant with the best chance to compete, ordered by the planner's score."""
+        plan = json.loads(json.dumps(PLAN))
+        for bp, score in zip(plan["blueprints"], (4, 9, 7)):
+            bp["competitiveness"] = score
+        def ask(prompt):
+            return json.dumps(plan)
+        def fetch(url):
+            raise RuntimeError("offline in tests")
+        g = BPL.generate("thanksgiving activities", "PreK", 6, ask=ask, fetch=fetch)
+        self.assertEqual([b["key"] for b in g["blueprints"]], ["A", "B", "C"])
+        self.assertEqual([b["name"] for b in g["blueprints"]], ["Plan B", "Plan C", "Plan A"])
+
+    def test_invalid_plan_never_becomes_plan_a(self):
+        """A high score cannot outrank a plan that would fail the build checks."""
+        plan = json.loads(json.dumps(PLAN))
+        for bp, score in zip(plan["blueprints"], (10, 9, 8)):
+            bp["competitiveness"] = score
+        # make the top scorer build-invalid in a way the retyper/repair cannot fix: no standard
+        plan["blueprints"][0]["activities"][0]["standard"] = ""
+        def ask(prompt):
+            return json.dumps(plan)
+        def fetch(url):
+            raise RuntimeError("offline in tests")
+        g = BPL.generate("thanksgiving activities", "PreK", 6, ask=ask, fetch=fetch)
+        self.assertTrue(g["blueprints"][0]["ok"], g["blueprints"][0]["problems"])
+        self.assertNotEqual(g["blueprints"][0]["name"], "Plan A")
+
+    def test_plan_with_missing_or_repeated_art_does_not_crash_repair(self):
+        """A model that drops an 'art' key or repeats one picture must be repaired, never crash planning."""
+        plan = json.loads(json.dumps(PLAN))
+        acts = plan["blueprints"][0]["activities"]
+        acts[0].pop("art")                                  # missing picture
+        for a in acts[1:5]:
+            a["art"] = "pie"                                # four pages on one picture (max 2)
+        plan["blueprints"][0]["theme_art"] = ["pie", "corn", "leaf", "hat"]
+        def ask(prompt):
+            return json.dumps(plan)
+        def fetch(url):
+            raise RuntimeError("offline in tests")
+        g = BPL.generate("thanksgiving activities", "PreK", 6, ask=ask, fetch=fetch)
+        arts = [a.get("art") for a in g["blueprints"][0]["activities"]]
+        self.assertGreaterEqual(sum(1 for x in arts if x), 4)
+        self.assertTrue(all(arts.count(x) <= 2 for x in arts if x))
+
 
 class Server(unittest.TestCase):
     @classmethod
@@ -111,7 +156,8 @@ class Server(unittest.TestCase):
         self.assertEqual(self.S._pages(5000), 30); self.assertEqual(self.S._pages(0), 20)
         self.assertEqual(self.S._pages(-4), 1)
 
-    def test_auto_build_uses_preferred_only_after_four_minutes(self):
+    def test_auto_build_fires_immediately_and_uses_preferred(self):
+        """Owner rule (2026-11-29): no review delay — auto-build goes to the preferred plan as soon as it is ready."""
         import time
         o = self._order(bp_auto=True, bp_preferred="B", bp_started=time.time() - 300)
         g, _ = _gen()
@@ -120,20 +166,22 @@ class Server(unittest.TestCase):
         orig = self.S.BU.enqueue
         self.S.BU.enqueue = lambda user, order, **kw: calls.append(order.get("chosen_blueprint")) or (200, {"ok": True})
         try:
-            early = self._order(bp_auto=True, bp_preferred="A", bp_started=time.time())
-            self.S.wj(self.S.bp_path(self.u, early["id"]), dict(g, state="ready"))
-            self.assertTrue(self.S.bp_autobuild(self.u, early["id"]).get("wait"))
-            self.assertEqual(calls, [])
+            fresh = self._order(bp_auto=True, bp_preferred="A", bp_started=time.time())
+            self.S.wj(self.S.bp_path(self.u, fresh["id"]), dict(g, state="ready"))
+            r0 = self.S.bp_autobuild(self.u, fresh["id"])
+            self.assertTrue(r0.get("ok"), r0)          # ready plans build at once, no wait flag
+            self.assertFalse(r0.get("wait"))
+            self.assertEqual(calls, ["A"])
             off = self._order(bp_auto=False, bp_preferred="A", bp_started=time.time() - 300)
             self.S.wj(self.S.bp_path(self.u, off["id"]), dict(g, state="ready"))
             self.assertTrue(self.S.bp_autobuild(self.u, off["id"]).get("skipped"))
-            self.assertEqual(calls, [])
+            self.assertEqual(calls, ["A"])
             r = self.S.bp_autobuild(self.u, o["id"])
         finally:
             self.S.BU.enqueue = orig
             self.S.bp_cancel(self.u, o["id"])
         self.assertTrue(r.get("ok"))
-        self.assertEqual(calls, ["B"])
+        self.assertEqual(calls, ["A", "B"])
         saved = next(x for x in self.S.orders_of(self.u) if x["id"] == o["id"])
         self.assertEqual(saved["chosen_blueprint"], "B")
         self.assertEqual(saved["status"], "Queued for build")

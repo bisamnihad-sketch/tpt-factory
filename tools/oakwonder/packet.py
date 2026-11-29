@@ -322,15 +322,24 @@ def act_color_by_code(art, p, workdir: Path):
     name = p["art"]; code = p["code"]; regs = p["regions"]
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
     from PIL import Image
-    iw, ih = Image.open(art.path(name)).size; bw, bh = 640, 640; s = min(bw / iw, bh / ih); dw, dh = iw * s, ih * s
-    ox, oy = 88 + (bw - dw) / 2, 300 + (bh - dh) / 2
+    iw, ih = Image.open(art.path(name)).size; bw = 640
+    # legend: one entry per line - "(1) red" - small regular type, left-aligned at the page
+    # margin (NOT centred); only the art is centred in the band below it
+    fs = 18; pitch = 32; r = 12
+    le = 88                                   # same left margin the art box uses
+    legend_y = 198
+    art_y = legend_y + len(code) * pitch + 14
+    bh = 990 - art_y - 8
+    s = min(bw / iw, bh / ih); dw, dh = iw * s, ih * s
+    ox, oy = 88 + (bw - dw) / 2, art_y + (bh - dh) / 2
     def fn(k):
         b = ""
         for i, (num, (word, hx)) in enumerate(sorted(code.items())):
-            x = 90 + (i % 4) * 160; y = 190 + (i // 4) * 50
-            b += f"<circle cx='{x}' cy='{y+12}' r='18' fill='{hx if k else 'white'}' stroke='#000' stroke-width='2.5'/>" + T(x, y + 20, num, 22, bold=True) + T(x + 28, y + 22, f"= {word}", 22, "start")
-        b += art.img(88, 300, bw, bh, name, colored if k else None)
-        for x, y, c in regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True, fill="#000" if not k else "#000")
+            y = legend_y + i * pitch
+            b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx if k else 'white'}' stroke='#000' stroke-width='2.5'/>"
+            b += T(le + 2 * r + 14, y + 6, f"({num}) {word}", fs, "start")
+        b += art.img(88, art_y, bw, bh, name, colored if k else None)
+        for x, y, c in regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True)
         return b, ""
     return fn
 
@@ -602,7 +611,13 @@ def act_read_and_match(art, p):
         slots = fill_rows(n, 176)
         for i, it in enumerate(items):
             y, h = slots[i]
-            b += box(60, y, 420, h) + T(80, y + h * 0.55, it["sentence"], int(min(24, h * 0.14)), "start", True) + dot(502, y + h / 2)
+            b += box(60, y, 420, h) + dot(502, y + h / 2)
+            # a long sentence must stay inside its box: shrink to fit, then wrap to two lines
+            lines, fs = _fit_lines(it["sentence"], 380, 24, 12, max_lines=2)
+            if len(lines) == 1:
+                b += T(80, y + h * 0.55, lines[0], fs, "start", True)
+            else:
+                b += T(80, y + h * 0.40, lines[0], fs, "start", True) + T(80, y + h * 0.40 + fs + 8, lines[1], fs, "start", True)
         for i, j in enumerate(order):
             y, h = slots[i]
             b += dot(574, y + h / 2) + box(596, y, 160, h) + art.img(608, y + 8, 136, h - 16, items[j]["art"])
@@ -616,8 +631,9 @@ def act_fill_in_the_blank(art, p):
     items = (p.get("items") or [])[:4]          # [{before, after, answer, art?}]
     bank = p.get("bank") or [it["answer"] for it in items]
     def fn(k):
+        bank_txt = "   \u2022   ".join(str(w) for w in bank)
         b = box(60, 182, 696, 68) + T(80, 224, "Word Bank", 22, "start", True)
-        b += T(448, 224, "   \u2022   ".join(str(w) for w in bank), 24, bold=True)
+        b += T(448, 224, bank_txt, fit_size(bank_txt, 300, 24, floor=12), bold=True)
         o = ""
         slots = fill_rows(len(items), 160, top=268)
         for i, it in enumerate(items):
@@ -1032,7 +1048,13 @@ def act_word_search(art, p):
     gx = (W - N * cs) // 2; gy = 270
     def fn(k):
         b = box(60, 182, 696, 68) + T(84, 224, "Word Bank", 22, "start", True)
-        b += T(440, 224, "   •   ".join(words), 24, bold=True)
+        # the bank lives between the label and the corner art; a long bank shrinks, then wraps
+        bank_txt = "   \u2022   ".join(words)
+        lines, fs = _fit_lines(bank_txt, 452, 24, 12, max_lines=2)
+        if len(lines) == 1:
+            b += T(214, 224, lines[0], fs, "start", True)
+        else:
+            b += T(214, 212, lines[0], fs, "start", True) + T(214, 212 + fs + 4, lines[1], fs, "start", True)
         if p.get("art"):
             b += art.img(684, 186, 60, 60, p["art"])
         for r in range(N):

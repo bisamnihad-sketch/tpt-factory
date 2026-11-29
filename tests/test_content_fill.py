@@ -161,6 +161,25 @@ class SparseContentIsRefused(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertTrue(any("print blank" in e for e in res["errors"]), res["errors"])
 
+    def test_overlong_sentence_and_missing_sequence_rows_are_caught_before_render(self):
+        """A sentence that cannot fit its box, or a sequence page with no rows, must fail in
+        content_check with a clear message - not crash the renderer with a KeyError or overflow."""
+        from oakwonder import content_check as CC
+        c = self._content(
+            read_and_match={"items": [{"sentence": "The big brown squirrel carries a heavy acorn up the tall "
+                                                   "tree and then looks for another one to hide.", "art": "pie"}]},
+            sequence_123={},
+        )
+        c["activity_pages"] = 2
+        for a in c["activities"]:
+            a.update({"skill": "reading", "standard": "K.RF.1", "why_this_level": "Fits PreK."})
+        p = Path(_support.tmpdir("reps-overflow")) / "content.json"
+        p.write_text(json.dumps(c), encoding="utf-8")
+        res = CC.check_content(p)
+        self.assertFalse(res["ok"])
+        self.assertTrue(any("will not fit its box" in e for e in res["errors"]), res["errors"])
+        self.assertTrue(any("needs params.rows" in e for e in res["errors"]), res["errors"])
+
 
 if __name__ == "__main__":
     unittest.main()

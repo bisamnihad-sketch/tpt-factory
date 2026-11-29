@@ -27,10 +27,15 @@ def ask(prompt: str, model: str | None = None) -> str:
         args = [binary, "chat", "--oneshot", "-Q", "--ignore-user-config", "--ignore-rules",
                 "--provider", PROVIDER, "-m", MODEL, "--reasoning", REASONING,
                 "--max-turns", "1", "-t", "", "--query-file", str(source)]
-        try:
-            result = subprocess.run(args, cwd=td, capture_output=True, text=True, timeout=300)
-        except subprocess.TimeoutExpired as exc:
-            raise RuntimeError("planning request timed out; no fallback model was used") from exc
+        result: subprocess.CompletedProcess | None = None
+        for attempt in range(2):  # one bounded retry: glm tail latency sometimes exceeds the cap
+            try:
+                result = subprocess.run(args, cwd=td, capture_output=True, text=True, timeout=600)
+                break
+            except subprocess.TimeoutExpired:
+                if attempt == 1:
+                    raise RuntimeError("planning request timed out twice (2x600s); no fallback model was used")
+        assert result is not None  # attempt 2 either returns a result or raises
     if result.returncode:
         raise RuntimeError(f"planning request failed ({MODEL}/{REASONING}): "
                            + (result.stderr or result.stdout)[-1600:])

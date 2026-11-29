@@ -10,7 +10,7 @@ from pathlib import Path
 
 import _support  # noqa: F401
 
-from oakwonder import autobuild, brand_profile, pagecheck, qa, thumbs
+from oakwonder import autobuild, brand_profile, pagecheck, packet, qa, thumbs
 
 
 class KeymapFlavours(unittest.TestCase):
@@ -41,6 +41,61 @@ class KeymapFlavours(unittest.TestCase):
         # when the report has no awaiting pages, so assert on the keymap arithmetic.
         km = {int(k): int(v) for k, v in self._meta(True)["KEYMAP"].items()}
         self.assertEqual(km, {4: 20, 5: 21})
+
+
+class TextFitsItsBox(unittest.TestCase):
+    """Owner rule: a printable never ships text spilling out of its box (that is ai slop)."""
+
+    @staticmethod
+    def _art():
+        import tempfile
+        from PIL import Image
+        d = Path(tempfile.mkdtemp(prefix="ovf-art-"))
+        for n in ("turkey", "pie"):
+            Image.new("RGBA", (64, 64), (255, 255, 255, 0)).save(d / f"{n}.png")
+        return packet.Art(d)
+
+    def _page(self, sentence):
+        inner = packet.box(60, 200, 420, 180) + packet.T(80, 290, sentence, 24, "start", True)
+        return packet.svg(inner, 99)
+
+    def test_a_long_sentence_past_the_box_edge_is_caught(self):
+        long = "The big brown squirrel carries a heavy acorn up the tall tree."
+        bad = pagecheck.text_overflow(self._page(long))
+        self.assertTrue(bad, "a sentence overflowing its 420px box must be flagged")
+
+    def test_text_inside_its_box_passes(self):
+        self.assertEqual(pagecheck.text_overflow(self._page("I see a pie.")), [])
+
+    def test_escaped_entities_are_measured_by_printed_glyphs(self):
+        """'&amp;' is one printed character. Measuring the raw SVG text made the fixed
+        '© Oak & Wonder Studio' bullet trip text_overflow on every 1st-grade build (6af23a72)."""
+        line = "&#169; All content is copyright Oak &amp; Wonder Studio. All rights reserved."
+        svg = f"<svg width='816' height='1056'><text x='408' y='900' font-size='18' " \
+              f"text-anchor='middle' fill='#000'>{line}</text></svg>"
+        self.assertEqual(pagecheck.text_overflow(svg), [])
+        s = pagecheck.text_boxes(svg)[0]["s"]
+        self.assertNotIn("&amp;", s, "entities must be decoded before measuring")
+        self.assertNotIn("&#169;", s)
+
+    def test_measurement_agrees_with_fit_size(self):
+        """Whatever fit_size packs into a width must measure as fitting - the gate and the
+        renderers must share one advance model or every full-width line becomes a false fail."""
+        max_w, text = 300, "PARADE   \u2022   FLOAT   \u2022   DRUM   \u2022   BAND"
+        size = packet.fit_size(text, max_w, 24)
+        self.assertLessEqual(len(text) * size * 0.58, max_w)
+        svg = packet.svg(packet.box(60, 182, 320, 68) + packet.T(74, 224, text, size, "start", True), 99)
+        self.assertEqual(pagecheck.text_overflow(svg), [])
+
+    def test_read_and_match_fits_a_long_sentence(self):
+        """The renderer itself must fit and wrap, not rely on the QA gate to save the page."""
+        from oakwonder import packet as P
+        art = self._art()
+        p = {"items": [{"sentence": "The big brown squirrel carries a heavy acorn up the tall tree.", "art": "turkey"},
+                       {"sentence": "We see three red apples on the table near the window.", "art": "pie"}],
+             "order": [1, 0]}
+        _b, _ = P.act_read_and_match(art, p)(False)
+        self.assertEqual(pagecheck.text_overflow(P.svg(_b, 99)), [])
 
 
 class ThemeDedupe(unittest.TestCase):

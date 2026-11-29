@@ -116,9 +116,9 @@ def act_trace_shapes(art, p):
             b += box(x, y, 336, h)
             b += T(x + 54, y + 34, s, 20, bold=True)
             b += shape(s, x + 54, y + 34 + h * 0.22, min(56, h * 0.26), sw=3, fill="#000")
-            big = min(196, h * 0.74)
-            b += shape(s, x + 214, y + h / 2, big, stroke=GRAY, sw=4, dash="2 9")
-            o += shape(s, x + 214, y + h / 2, big, stroke=ANSWER, sw=6)
+            big = min(230, h * 0.55)          # a 196px shape in a 398px card left the cards looking empty
+            b += shape(s, x + 200, y + h * 0.58, big, stroke=GRAY, sw=4, dash="2 9")
+            o += shape(s, x + 200, y + h * 0.58, big, stroke=ANSWER, sw=6)
             if theme:
                 # the same small picture in every card reads as a theme, not a stray icon; one
                 # card only looked like a mistake to the page reviewer (p5, gratitude preschool)

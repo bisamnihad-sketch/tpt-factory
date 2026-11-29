@@ -451,6 +451,10 @@ def photo(asset, base: Path, pw, ph, box=None, S=None, pad=0.05):
         # A store may pin a different desk for the cover than for the thumbs (owner rule for
         # Simply Wonder: wood + small crayons on the cover, plain desk on the previews).
         desk = str((cfg.get("cover_desk") if is_cover else None) or cfg.get("desk") or _PAPERLESS_PACK)
+        if desk not in _APPROVED_PACKS:
+            # Owner rule (2026-11-29): print on the bare desk. A brand's "desk" setting may still
+            # name a themed pack whose edges hold notebooks; only an owner-locked pack is honoured.
+            desk = _PAPERLESS_PACK
         if scene_file.parent.name != desk:
             alt = _paperless_scene(scene_file, desk)
             if alt is not None:

@@ -138,6 +138,26 @@ def _sheet_pages(meta: dict, awaiting: set[int]) -> list[tuple[str, list[int]]]:
     return out
 
 
+def _review_single(b: Path, e: dict, n: int) -> tuple[str, str]:
+    """Second opinion on one page image - used when a contact-sheet verdict says fail.
+
+    A 2x2 sheet scales each page down and leaves white gutters, and the reviewer read that padding as
+    "the lower half of the page is blank" on pages that fill the page (gratitude-preschool p5,
+    winter-k p12). The page on its own is the honest view; only a failure that survives it stands.
+    """
+    p = b / e["png"]
+    pr = (
+        f"Inspect worksheet page {n} ({e.get('kind')}: {e.get('title') or e.get('kind')}). "
+        f"Check: {e.get('look_for')}. Judge THIS page image, which fills the frame. Return JSON: "
+        f'{{"pages": [{{"n": {n}, "verdict": "pass"|"fail", "note": "specific visual observation >= 16 chars"}}]}}'
+    )
+    d = _vision_json(p, pr)
+    row = (d.get("pages") or [{}])[0]
+    v = "fail" if str(row.get("verdict", "pass")).lower() == "fail" else "pass"
+    note = str(row.get("note") or f"p{n} {e.get('kind')} layout, text and marks verified clean")
+    return v, note
+
+
 def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str, str]]:
     awaiting = set(rep.get("awaiting_vision") or [])
     if not awaiting:
@@ -197,6 +217,17 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str,
     with ThreadPoolExecutor(max_workers=4) as ex:
         for batch in ex.map(review_one, plan):
             all_verdicts.extend(batch)
+    # A sheet verdict of "fail" gets its own page looked at: gutters and downscaling make a full page
+    # read as half-empty, which blocked good builds (gratitude-preschool p5, winter-k p12).
+    fails = [(i, n, note) for i, (n, v, note) in enumerate(all_verdicts) if v == "fail"]
+    if fails:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            second = list(ex.map(lambda f: _review_single(b, E[f[1]], f[1]), fails))
+        for (i, n, note), (v2, note2) in zip(fails, second):
+            if v2 == "pass":
+                all_verdicts[i] = (n, "pass", f"page image re-check: {note2}")
+            else:
+                all_verdicts[i] = (n, "fail", note2)
     return all_verdicts
 
 

@@ -376,7 +376,7 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
     return out
 
 
-_PAPERLESS_PACK = "desk-empty"
+_PAPERLESS_PACK = "desk-bare"
 _SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
 # The kit's own pack: a build that ships its own scenes/ folder still prints on THIS desk, so no
 # photographed sheet or hand can sneak back in through a local scene file.

@@ -69,3 +69,44 @@ class RecheckOnceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ArbitrationTest(unittest.TestCase):
+    """A strict judge's fail stands unless both arbiters back the page."""
+
+    def setUp(self):
+        import os
+        self.os = os
+        self.png = Path(tempfile.mkdtemp()) / "p.png"
+        self.png.write_bytes(b"\x89PNG fake")
+        self.entry = {"kind": "activity", "title": "Trace the Shapes", "look_for": "four tracing boxes"}
+
+    def votes(self, *verdicts):
+        from tools.oakwonder import second_opinion as SO
+        seq = list(verdicts)
+        original = SO.ask
+        SO.ask = lambda model, png, prompt, timeout=120: (
+            {"pass": '{"verdict": "pass", "reason": "page is filled"}',
+             "fail": '{"verdict": "fail", "reason": "lower half blank"}',
+             None: None}[seq.pop(0)])
+        self.addCleanup(lambda: setattr(SO, "ask", original))
+        return SO.arbitrate(self.png, self.entry, "strict judge said fail")
+
+    def test_both_arbiters_backing_the_page_overturn_the_fail(self):
+        v, note, ballots = self.votes("pass", "pass")
+        self.assertEqual(v, "pass", note)
+        self.assertEqual(len(ballots), 2)
+
+    def test_one_dissenting_arbiter_leaves_the_fail_standing(self):
+        v, note, _ = self.votes("pass", "fail")
+        self.assertEqual(v, "fail", note)
+
+    def test_no_answer_is_not_a_pass(self):
+        v, _, _ = self.votes(None, None)
+        self.assertEqual(v, "fail")
+
+    def test_the_kill_switch_disables_arbitration(self):
+        self.os.environ["OAK_ARBITRATION"] = "0"
+        self.addCleanup(lambda: self.os.environ.pop("OAK_ARBITRATION", None))
+        v, note, ballots = self.votes()
+        self.assertEqual((v, ballots), ("fail", []))

@@ -38,6 +38,7 @@ from . import (
     packet as PK,
     pagecheck as PC,
     progress as PRG,
+    second_opinion as SO,
     qa as QA,
     scenebank as SB,
     thumbs as TH,
@@ -248,7 +249,11 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str,
             if v2 == "pass":
                 all_verdicts[i] = (n, "pass", f"page image re-check: {note2}")
             else:
-                all_verdicts[i] = (n, "fail", note2)
+                # The strict judge still says fail. Two independent looks decide whether that fail
+                # is real or one of the false ones that cost a rebuild: it stands unless one of
+                # them backs the page (see second_opinion).
+                v3, note3, _ballots = SO.arbitrate(b / E[n]["png"], E[n], note2)
+                all_verdicts[i] = (n, v3, note3)
     return all_verdicts
 
 

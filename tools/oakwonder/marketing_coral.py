@@ -618,11 +618,32 @@ def frame_check(quads, w, h, box=None):
         res.append(round(1 - ix*iy/a, 4))
     return res
 
+BARE_PACK = "desk-bare-sheets"
+
+
+def _bare_page_scene(asset: dict) -> bool:
+    """Do this asset's pages print on the bare-desk pack?
+
+    Every themed pack frames the shot with supplies - desk-empty keeps purple and green notebooks at
+    its edges - so a page laid near an edge lands on a notebook and reads as page-on-page (owner
+    rule). Page composites therefore always use the bare desk, whatever pack the spec names.
+    """
+    return bool(asset.get("pages")) and _SB.get(BARE_PACK, "hero") is not None
+
+
+def _bare_slot(asset: dict) -> str:
+    return (asset.get("scene") or "").rstrip("/").rsplit("/", 1)[-1] or "hero"
+
+
 def _bank_corners(asset: dict):
     """Corners for this asset: a bank scene's calibrated ones win over a spec's hand-set corners.
 
     A spec written for an older photo keeps its own corners; if the scene is swapped to a bank slot
     those corners point at the wrong sheets and the second page is silently dropped."""
+    if (asset.get("scene") or "").startswith("@bank/") and _bare_page_scene(asset):
+        m = _SB.slot_meta(BARE_PACK, _bare_slot(asset)) or {}
+        if m.get("corners"):
+            return m["corners"]
     return _SB.corners(asset.get("scene"), asset.get("_pack")) or asset.get("corners")
 
 
@@ -630,6 +651,10 @@ def _scene_file(base, asset):
     """Where this asset's desk photo lives: a local `scenes/x.png` or a bank slot `@bank/<slot>`."""
     sc = asset.get("scene") or ""
     if sc.startswith("@bank/"):
+        if _bare_page_scene(asset):
+            p = _SB.get(BARE_PACK, _bare_slot(asset))
+            if p:
+                return p
         return _SB.resolve(sc, asset.get("_pack"))
     return Path(base) / sc
 

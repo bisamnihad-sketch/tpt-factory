@@ -48,6 +48,23 @@
     const all = m.length === 5;
     return `<span class="badge badge-warn mbadge" title="Missing: ${esc(m.join(", "))}">${all ? "Marketing missing" : "Marketing missing: " + m.length + " of 5"}</span>`;
   }
+  function tptBadge(p) {
+    const t = p.tpt || {};
+    const at = t.at ? " · " + shortDate(t.at) : "";
+    if (t.running) return `<span class="badge badge-active" title="uploader is running">TpT: uploading…</span>`;
+    const st = t.state || "";
+    if (st === "draft_verified_inactive" || st === "draft_saved_inactive") {
+      const label = `TpT: draft${t.item_id ? " #" + t.item_id : ""}${at}`;
+      const tip = "Saved on TpT as a private inactive draft" +
+        ((t.skipped || []).length ? " · skipped: " + esc((t.skipped || []).join(", ")) : "");
+      return t.url
+        ? `<a class="badge badge-ok badge-link" href="${esc(t.url)}" target="_blank" rel="noopener" title="${tip}">${esc(label)}</a>`
+        : `<span class="badge badge-ok" title="${tip}">${esc(label)}</span>`;
+    }
+    if (st === "submit_problem" || st === "form_filled_not_submitted")
+      return `<span class="badge badge-warn" title="The last run did not come back clean${(t.skipped || []).length ? ": " + esc((t.skipped || []).join(", ")) : ""}">TpT: check${at}</span>`;
+    return `<span class="badge" title="No upload run recorded for this product">TpT: not uploaded</span>`;
+  }
   function prodRow(p) {
     const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 160) : purl(p, p.thumb)) : "";
     const img = p.thumb
@@ -60,7 +77,7 @@
     return `<div class="prow" data-detail="${esc(p.id)}" tabindex="0" role="button" aria-label="Open details for ${esc(p.title)}">
       <div class="pthumb-cell">${img}</div>
       <div class="p-main">
-        <div class="p-title">${esc(p.title)}${mkBadge(p)}</div>
+        <div class="p-title">${esc(p.title)}${mkBadge(p)}${tptBadge(p)}</div>
         <div class="p-sub">products/${esc(p.id)}${p.rebuild_of ? " · rebuild of " + esc(p.rebuild_of) : ""}</div>
         ${p.review ? `<div class="p-links"><a href="${purl(p, p.review)}" target="_blank" rel="noopener">REVIEW.md</a>${p.notes ? " · " + esc(p.notes) : ""}</div>`
           : p.notes ? `<div class="p-links">${esc(p.notes)}</div>` : ""}

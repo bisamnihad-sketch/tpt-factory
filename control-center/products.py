@@ -118,6 +118,20 @@ def meta_index(ctx):
         if isinstance(m, dict) and m.get("id"): idx[m.get("folder") or ALIASES.get(m["id"], m["id"])] = m
     return idx
 
+def _tpt_state(d):
+    """Where this product stands on TpT, from what the uploader last wrote to the folder."""
+    st = _rj(os.path.join(d, "upload-status.json"), None) or {}
+    job = _rj(_job_path(d), {}) or {}
+    running = bool(job.get("pid") and _alive(job["pid"]))
+    saved = (st.get("saved_check") or {}).get("url") or st.get("url") or ""
+    m = re.search(r"editNext/(\d+)", saved)
+    item = m.group(1) if m else (st.get("item_id") or None)
+    skipped = [x for x in (st.get("skipped") or []) if not str(x).startswith("PDF file already")]
+    return {"state": st.get("status") or ("running" if running else None),
+            "at": st.get("at"), "running": running, "item_id": item,
+            "url": ("https://www.teacherspayteachers.com/itemsDigital/editNext/%s" % item) if item else None,
+            "skipped": skipped, "title": st.get("title")}
+
 def scan(ctx, orders):
     os.makedirs(ctx.products, exist_ok=True)
     meta, links = meta_index(ctx), order_links(ctx, orders)
@@ -159,6 +173,7 @@ def scan(ctx, orders):
             "rebuild": {"term": ln.get("term") or pj.get("term"), "grades": ln.get("grades") or grades, "pages": ln.get("pages") or pj.get("activity_pages") or acts},
             "notes": m.get("missing") if m.get("missing") not in (None, "Nothing") else None,
             "rebuild_of": pj.get("rebuild_of"), "marketing_missing": marketing_missing(d),
+            "tpt": _tpt_state(d),
             "page_check": (_rj(os.path.join(d, "qa", "pages.json"), {}) or {}).get("status"),
             "marketing_check": (_rj(os.path.join(d, "qa", "marketing.json"), {}) or {}).get("status")})
     return rows

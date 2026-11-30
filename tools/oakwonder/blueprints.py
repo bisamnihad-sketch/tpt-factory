@@ -487,7 +487,8 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "market": {k: market.get(k) for k in ("query", "total", "fetched_at", "error") if k in market}
                       | {"summary": market.get("summary"),
-                         "top": [{k: p.get(k) for k in ("title", "price", "reviews", "url", "skills", "formats")}
+                         "top": [{k: p.get(k) for k in ("title", "price", "reviews", "url", "skills",
+                                                      "formats", "subjects", "tag_names")}
                                  for p in (market.get("products") or [])[:8]]},
             "blueprints": bps, "overlap": shared}
 

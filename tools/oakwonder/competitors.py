@@ -103,6 +103,25 @@ def _tags(o: dict, x: dict) -> list[str]:
     return out
 
 
+def classify(slugs) -> dict:
+    """Split rival taxonomy slugs into the buckets TpT's own form uses.
+
+    The subject areas a product is filed under are right there in the search cache
+    ('basic-operations', 'numbers', 'place-value'), so the blueprint can plan against the
+    subjects the winners actually claim instead of guessing from the title.
+    """
+    from . import tpt_vocab as TV
+    subs, grades, tags = [], [], []
+    for s in slugs or ():
+        if s in TV.SUBJECT_SLUGS and TV.SUBJECT_SLUGS[s] not in subs:
+            subs.append(TV.SUBJECT_SLUGS[s])
+        elif s in TV.GRADE_SLUGS and TV.GRADE_SLUGS[s] not in grades:
+            grades.append(TV.GRADE_SLUGS[s])
+        if s in TV.TAG_SLUGS and TV.TAG_SLUGS[s] not in tags:
+            tags.append(TV.TAG_SLUGS[s])
+    return {"subjects": subs, "grades_claimed": grades, "tag_names": tags}
+
+
 def _pages(text: str) -> int | None:
     m = re.search(r"\b(\d{1,3})\s*(?:total\s+)?(?:printable\s+)?(?:pages|worksheets|activities|printables)\b", text, re.I)
     if m and 3 <= int(m.group(1)) <= 300:
@@ -137,10 +156,13 @@ def parse_search(html: str) -> tuple[int | None, list[dict]]:
         snip = re.sub(r"\s+", " ", str(x.get("descriptionSnippet") or "")).strip()
         tags = _tags(o, x)
         a = analyse(x.get("title") or "", snip, tags)
+        mx = classify(tags)
         slug = x.get("canonicalSlug") or ""
         out.append({"title": x.get("title") or "", "price": price, "reviews": x.get("totalEvaluations") or 0,
                     "url": ("https://www.teacherspayteachers.com/Product/" + slug) if slug else "",
-                    "snippet": snip[:400], "tags": tags, **a})
+                    "snippet": snip[:400], "tags": tags,
+                    "subjects": mx["subjects"], "tag_names": mx["tag_names"],
+                    "grades_claimed": mx["grades_claimed"], **a})
     return r.get("totalCount"), out
 
 
@@ -157,9 +179,12 @@ def summarise(products: list[dict], grade: str | None = None) -> dict:
     top = products[:24]
     n = max(1, len(top))
     sk: dict[str, int] = {}; fm: dict[str, int] = {}
+    sj: dict[str, int] = {}; tg: dict[str, int] = {}
     for p in top:
         for s in p["skills"]: sk[s] = sk.get(s, 0) + 1
         for f in p["formats"]: fm[f] = fm.get(f, 0) + 1
+        for s in p.get("subjects") or []: sj[s] = sj.get(s, 0) + 1
+        for t in p.get("tag_names") or []: tg[t] = tg.get(t, 0) + 1
     band = _band(grade)
     on_grade = [k for k, v in SKILLS.items() if band in v[3].split()]
     prices = [float(p["price"]) for p in top if isinstance(p.get("price"), (int, float)) and p["price"] > 0]
@@ -171,6 +196,9 @@ def summarise(products: list[dict], grade: str | None = None) -> dict:
     return {
         "skills": dict(sorted(sk.items(), key=lambda kv: -kv[1])),
         "formats": dict(sorted(fm.items(), key=lambda kv: -kv[1])),
+        "subjects": dict(sorted(sj.items(), key=lambda kv: -kv[1])),
+        "subject_areas": [k for k, _ in sorted(sj.items(), key=lambda kv: -kv[1])][:3],
+        "tag_names": dict(sorted(tg.items(), key=lambda kv: -kv[1])),
         "median_price": round(st.median(prices), 2) if prices else None,
         "median_pages": round(st.median(pages)) if pages else None,
         "median_reviews": round(st.median(revs)) if revs else None,
@@ -197,7 +225,9 @@ def scan(term: str, grade: str | None = None, refresh: bool = False, fetch=None)
         try:
             d = json.loads(cp.read_text(encoding="utf-8"))
             age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(d["fetched_at"])
-            if age.days < TTL_DAYS:
+            # older cache entries predate subject/tag extraction: refetch them once
+            fresh_schema = "subject_areas" in (d.get("summary") or {})
+            if age.days < TTL_DAYS and fresh_schema:
                 d["cached"] = True
                 return d
         except Exception:
@@ -225,12 +255,17 @@ def brief(d: dict, n: int = 8) -> str:
              f"Median price ${s['median_price']}, median pages {s['median_pages']}, median reviews {s['median_reviews']}.",
              "Skills the top products cover (count of products): " + ", ".join(f"{k} {v}" for k, v in list(s["skills"].items())[:12]),
              "Formats: " + ", ".join(f"{k} {v}" for k, v in s["formats"].items()),
+             "Subject areas the top products file under: " +
+             (", ".join(f"{k} {v}" for k, v in list(s.get("subjects", {}).items())[:8]) or "none recorded"),
+             "Tag vocabulary they use: " +
+             (", ".join(f"{k} {v}" for k, v in list(s.get("tag_names", {}).items())[:10]) or "none recorded"),
              f"{s['not_no_prep']} of {s['sample']} are crafts, games, centers or digital without a no-prep claim.",
              "Crowded (sold by 25%+ of the top products): " + (", ".join(s["crowded"]) or "none"),
              "On-grade skills almost nobody in the top results sells: " + (", ".join(s["gaps"]) or "none"),
              "Top products:"]
     for p in d["products"][:n]:
         lines.append(f"- {p['title'][:90]} | ${p.get('price')} | {p.get('reviews')} reviews | "
+                     f"subjects: {', '.join(p.get('subjects') or []) or '-'} | "
                      f"skills: {', '.join(p['skills'][:6]) or '-'} | formats: {', '.join(p['formats'][:4]) or '-'}")
     return "\n".join(lines)
 

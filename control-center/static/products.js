@@ -81,6 +81,7 @@
             <button type="button" role="menuitem" data-open="pdf" data-p="${esc(p.id)}"${p.pdf ? "" : " disabled"}>Open PDF</button>
             <div class="menu-sep" role="separator"></div>
             <button type="button" role="menuitem" data-rb="${esc(p.id)}">Rebuild…</button>
+            <button type="button" role="menuitem" data-tpt="${esc(p.id)}">Upload to TpT…</button>
             <button type="button" role="menuitem" class="danger" data-rm="${esc(p.id)}">Remove…</button>
           </div>
         </div>
@@ -358,6 +359,50 @@
   }
 
   /* ------------------------------------------------------------ row actions */
+  /* Upload to TpT: the browser on this box is signed in; the script fills the Digital
+     Download form with the files in the product folder and saves a PRIVATE INACTIVE draft. */
+  const TPT_POLL_MS = 4000;
+  async function tptUpload(p) {
+    if (!p) return;
+    const url = "/api/products/" + encodeURIComponent(p.id) + "/tpt-upload";
+    let st = {};
+    try { st = await api(url); } catch (x) { toast(x.message, "error"); return; }
+    const busy = st.running
+      ? `<p class="note">Already running (pid ${esc(String(st.pid || "?"))}). I'll watch it and report when it ends.</p>`
+      : "";
+    const last = !st.running && st.state
+      ? `<p class="muted small">Last run: ${esc(st.state)}${st.at ? " · " + esc(fmt(st.at)) : ""}` +
+        `${(st.skipped || []).length ? " · skipped: " + esc((st.skipped || []).join(", ")) : ""}</p>`
+      : "";
+    const go = await OW.confirm({
+      title: "Upload to TpT",
+      body: `<b>${esc(p.title)}</b>
+        <p class="muted small">Uses the files in <code>products/${esc(p.id)}</code> — the PDF plus cover and thumbnails — to fill the Digital Download form.</p>
+        <p class="muted small">Saves a <b>private inactive draft</b>: “Make Listing Active” is verified OFF, the copyright statement and Publish stay yours.</p>${busy}${last}`,
+      ok: st.running ? "Watch progress" : "Upload now",
+    });
+    if (!go) return;
+    if (!st.running) {
+      try { await api(url, "POST", { submit: true }); }
+      catch (x) { toast(x.message, "error"); return; }
+      toast("Filling the TpT form — 4 to 8 minutes", "ok");
+    }
+    const t0 = Date.now();
+    const tick = async () => {
+      let s;
+      try { s = await api(url); }
+      catch (x) { return setTimeout(tick, 8000); }
+      if (s.running && Date.now() - t0 < 900000) return setTimeout(tick, TPT_POLL_MS);
+      if (s.state === "draft_saved_inactive") toast("Saved as a private inactive draft", "ok");
+      else if ((s.skipped || []).length) toast("Filled with " + s.skipped.length + " field(s) skipped — open the TpT tab", "error");
+      else if (s.state === "form_filled_not_submitted") toast("Form filled, not submitted", "info");
+      else if (s.state) toast("Upload finished: " + s.state, "error");
+      else toast("Upload stopped — see tpt-upload.log", "error");
+      try { await loadProducts(); } catch (x) { /* noop */ }
+    };
+    setTimeout(tick, 5000);
+  }
+
   async function rebuild(p) {
     const rb = p.rebuild || {};
     let det = null;
@@ -531,6 +576,8 @@
       }
       const rbBtn = e.target.closest("[data-rb]");
       if (rbBtn) { closeMenus(); return rebuild(prod(rbBtn.dataset.rb)); }
+      const tptBtn = e.target.closest("[data-tpt]");
+      if (tptBtn) { closeMenus(); return tptUpload(prod(tptBtn.dataset.tpt)); }
       const rmBtn = e.target.closest("[data-rm]");
       if (rmBtn) {
         closeMenus();

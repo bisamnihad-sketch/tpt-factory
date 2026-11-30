@@ -2593,6 +2593,9 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/api/products/([\w.-]+)/detail$", p)
         if m:
             code, obj = PR.detail(pctx(user), m.group(1), orders_of(user)); return self.send(code, obj)
+        m = re.match(r"^/api/products/([\w.-]+)/tpt-upload$", p)
+        if m:
+            return self.send(200, PR.tpt_upload_status(pctx(user), m.group(1)))
         m = re.match(r"^/asset/([\w.-]+)/(.+)$", p)
         if m:
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
@@ -2722,6 +2725,14 @@ class H(BaseHTTPRequestHandler):
             m = re.match(r"^/api/products/([\w.-]+)/(rebuild|remove|restore)$", p)
             if m:
                 code, out = product_post(user, m.group(1), m.group(2), d); return self.send(code, out)
+            m = re.match(r"^/api/products/([\w.-]+)/tpt-upload$", p)
+            if m:
+                if not user: return self.send(401, {"error": "sign in first"})
+                code, out = PR.tpt_upload_start(pctx(user), m.group(1),
+                                                submit=bool((d or {}).get("submit", True)))
+                SA.audit("tpt_upload_started", (user or {}).get("id"), m.group(1),
+                         str((d or {}).get("submit", True)), AW.client_ip(self))
+                return self.send(code, out)
             if p in ("/api/explore", "/api/explore/grades", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
                 if not user: return self.send(401, {"error": "sign in first"})
                 owner = is_local(self)              # the *role* is the gate, not the TCP peer

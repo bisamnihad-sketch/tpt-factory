@@ -109,45 +109,79 @@ def _map_grades(raw_grades: list, slug: str, title: str) -> list[str]:
 
 
 def _derive_subjects(content: dict, slug: str, title: str) -> list[str]:
+    """Exactly three TpT *leaf* subjects.
+
+    Order of evidence: what the top competitors file their listings under (stage-01 scan),
+    then what our own activities teach. Parent names ("Math", "English Language Arts") are
+    disabled headers on TpT's form and can never be selected, so they are never emitted.
+    """
+    from . import competitors as CP, tpt_vocab as TV
     hay = f"{slug} {title} {content.get('term', '')}".lower()
     acts = content.get("activities") or []
+    dom: set[str] = set()
     has_math = any(mqa._is_math(a) for a in acts) or bool(re.search(mqa.MATH_WORDS_RX, hay))
     has_writing = any(mqa._is_writing(a) for a in acts) or "writing" in hay
-    has_reading = any(mqa._is_reading_comp(a) for a in acts) or bool(re.search(r"reading|comprehension", hay))
-    has_ela = any(mqa._is_ela(a) for a in acts) or bool(re.search(mqa.ELA_WORDS_RX, hay))
-    if "life cycle" in hay or "science" in hay or "plant" in hay:
-        return ["Science", "English Language Arts", "Math"][:3]
-    subs = []
-    if has_writing:
-        subs.append("Writing")
-    if has_reading:
-        subs.append("Reading")
-    if has_ela and "English Language Arts" not in subs and len(subs) < 2:
-        subs.append("English Language Arts")
+    has_ela = any(mqa._is_ela(a) or mqa._is_reading_comp(a) for a in acts) or bool(re.search(mqa.ELA_WORDS_RX, hay))
     if has_math:
-        subs.append("Math")
-    if not subs:
-        subs = ["English Language Arts", "Math"]
-    return subs[:3]
+        dom.add("math")
+    if has_ela or has_writing:
+        dom.add("english language arts")
+    if "life cycle" in hay or "science" in hay or "plant" in hay:
+        dom.add("science")
+
+    valid = set(TV.SUBJECT_SLUGS.values())
+    out: list[str] = []
+    try:
+        scan = CP.scan(content.get("term") or title, content.get("grade"))
+        areas = (scan.get("summary") or {}).get("subject_areas") or []
+    except Exception:                      # no research: plan from our own activities
+        areas = []
+    for a in areas:
+        if a in valid and (not dom or TV.SUBJECT_GROUP.get(a) in dom) and a not in out:
+            out.append(a)
+
+    fallbacks: list[str] = []
+    if "math" in dom:
+        fallbacks += ["Numbers", "Basic Operations", "Other (Math)"]
+    if "english language arts" in dom:
+        fallbacks += ["Writing" if has_writing else "Reading", "Balanced Literacy", "Other (ELA)"]
+    if "science" in dom:
+        fallbacks += ["Other (Science)", "General Science"]
+    for f in fallbacks + ["Other (Math)", "Other (ELA)"]:
+        if len(out) >= 3:
+            break
+        if f in valid and f not in out:
+            out.append(f)
+    if "science" in dom and not any(TV.SUBJECT_GROUP.get(s) == "science" for s in out):
+        sci = next((a for a in areas if TV.SUBJECT_GROUP.get(a) == "science"), "Other (Science)")
+        out = ([sci] + out)[:3]        # a life-cycle packet must be filed under Science
+    return out[:3]
 
 
 def _derive_tpt_tags(slug: str, title: str, keywords: list[str]) -> list[str]:
+    """TpT tag names, validated against the tag vocabulary the picker actually offers.
+
+    "No Prep" is not a tag and "Christmas / Chanukah / Kwanzaa" is the wrong string: the
+    form's tag is "Christmas-Chanukah-Kwanzaa". Emitting either wastes a tag slot.
+    """
+    from . import tpt_vocab as TV
     hay = f"{slug} {title} {' '.join(keywords)}".lower()
+    valid = set(TV.TAG_SLUGS.values())
     tags = []
     for rx, label in (
         (r"thanksgiving", "Thanksgiving"),
         (r"november|\bfall\b|autumn|pumpkin|harvest", "Autumn"),
         (r"veterans", "Veterans Day"),
-        (r"christmas|gingerbread|december", "Christmas / Chanukah / Kwanzaa"),
+        (r"christmas|gingerbread|december", "Christmas-Chanukah-Kwanzaa"),
         (r"winter|snow|january", "Winter"),
         (r"halloween|october", "Halloween"),
         (r"spring|easter|april", "Spring"),
         (r"back to school|september", "Back to School"),
     ):
-        if re.search(rx, hay) and label not in tags:
+        if re.search(rx, hay) and label in valid and label not in tags:
             tags.append(label)
-    for fallback in ("No Prep", "Printables", "Worksheets", "Centers"):
-        if len(tags) < 4 and fallback not in tags:
+    for fallback in ("Printables", "Worksheets", "Centers", "Activities"):
+        if len(tags) < 4 and fallback in valid and fallback not in tags:
             tags.append(fallback)
     return tags[:6]
 
@@ -267,12 +301,15 @@ def compile_listing(target_dir: Path) -> dict:
         return fname
 
     price = float(existing.get("price") or 5.99)
+    subj = existing.get("tpt_subjects") or existing.get("subjects") or _derive_subjects(content, slug, title)
+    tags_ = existing.get("tpt_tags") or _derive_tpt_tags(slug, title, keywords)
     listing_obj = {
         "title": title,
         "description": desc,
         "grades": grades,
-        "subjects": existing.get("subjects") or _derive_subjects(content, slug, title),
-        "tpt_tags": existing.get("tpt_tags") or _derive_tpt_tags(slug, title, keywords),
+        "subjects": subj,
+        "tpt_subjects": subj,
+        "tpt_tags": tags_,
         "formats": ["PDF"],
         "resource_type": existing.get("resource_type") or "Worksheets",
         "keywords": keywords[:20],

@@ -2,13 +2,13 @@
  "term": "thanksgiving math",
  "grade": "K",
  "query": "thanksgiving math K",
- "total": 11568,
- "fetched_at": "2026-11-21T11:55:56+00:00",
+ "total": 10887,
+ "fetched_at": "2026-11-30T14:57:30+00:00",
  "products": [
   {
    "title": "Thanksgiving Math and Literacy Centers for Preschool, Pre-K, and Kindergarten",
    "price": 7.5,
-   "reviews": 1993,
+   "reviews": 1994,
    "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-and-Literacy-Centers-for-Preschool-Pre-K-and-Kindergarten-2162224",
    "snippet": "Thanksgiving centers are loaded with fun, fall, turkey day activities to help your students build math and literacy concepts! Now includes two fine motor activities, one writing center, six literacy activities, and eight math activities. Literacy skills covered are letter identification, syllables, beginning sounds, retelling, vocabulary words, pre-writing skills, rhymes, and writing/journaling. M",
    "tags": [
@@ -20,6 +20,16 @@
     "pdf",
     "preschool",
     "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
    ],
    "skills": [
     "counting",
@@ -42,7 +52,7 @@
   {
    "title": "Thanksgiving Turkey Pumpkin Pie  Math Literacy Preschool Pre-K Kindergarten",
    "price": 10.5,
-   "reviews": 87,
+   "reviews": 91,
    "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Turkey-Pumpkin-Pie-Math-Literacy-Preschool-Pre-K-Kindergarten-12521305",
    "snippet": "Make math fun and engaging this November with these Thanksgiving Math and Literacy Centers for Preschool, Pre-K, and Kindergarten! These hands-on activities include counting, patterning, sequencing, letter recognition, rhyming words, syllables, fine motor skills, and more. These activities are perfect for centers, small groups, or independent work in your preschool, pre-k, kindergarten, or special",
    "tags": [
@@ -55,6 +65,17 @@
     "preschool",
     "printables",
     "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
    ],
    "skills": [
     "counting",
@@ -74,7 +95,7 @@
   {
    "title": "Thanksgiving Turkey Day Party Stations Math Science Preschool Pre-K Kindergarten",
    "price": 10,
-   "reviews": 15,
+   "reviews": 17,
    "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Turkey-Day-Party-Stations-Math-Science-Preschool-Pre-K-Kindergarten-14800239",
    "snippet": "🦃 Turkey Day Stations - Thanksgiving Centers & Activities for Preschool, Pre-K, and Kindergarten. Make your classroom Thanksgiving celebration simple, organized, and full of hands-on learning! These Turkey Day Stations were created in collaboration with Up & Away in Pre-K and include 10 interactive activities that are perfect for your Thanksgiving party, classroom centers, or small group rotations",
    "tags": [
@@ -87,40 +108,24 @@
     "printables",
     "thanksgiving"
    ],
+   "subjects": [
+    "General Science",
+    "Numbers"
+   ],
+   "tag_names": [
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [],
    "formats": [
     "worksheets",
     "centers",
     "bundle"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Fine Motor Math Mats for Preschool, Pre-K, and Kindergarten",
-   "price": 3,
-   "reviews": 128,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Fine-Motor-Math-Mats-for-Preschool-Pre-K-and-Kindergarten-6755054",
-   "snippet": "Thanksgiving Fine Motor Math Mats are a FUN, engaging way to strengthen those fine motor muscles and build spatial sense, visual discrimination skills, and problem-solving skills. These are perfect for morning tubs, fine motor tubs, small group, early finishers, table time, arrival activity, or a center activity. Get the Holiday Fine Motor Math Mat Bundle and Save BIG! Included are: (all have a Th",
-   "tags": [
-    "centers",
-    "kindergarten",
-    "math",
-    "occupational-therapy",
-    "pdf",
-    "preschool",
-    "printables",
-    "thanksgiving"
-   ],
-   "skills": [
-    "patterns",
-    "fine motor",
-    "visual discrimination"
-   ],
-   "formats": [
-    "worksheets",
-    "centers",
-    "bundle",
-    "differentiated"
    ],
    "pages": null
   },
@@ -141,6 +146,16 @@
     "seasonal",
     "thanksgiving"
    ],
+   "subjects": [],
+   "tag_names": [
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [
     "counting"
    ],
@@ -148,6 +163,46 @@
     "worksheets",
     "game",
     "centers"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Fine Motor Math Mats for Preschool, Pre-K, and Kindergarten",
+   "price": 3,
+   "reviews": 128,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Fine-Motor-Math-Mats-for-Preschool-Pre-K-and-Kindergarten-6755054",
+   "snippet": "Thanksgiving Fine Motor Math Mats are a FUN, engaging way to strengthen those fine motor muscles and build spatial sense, visual discrimination skills, and problem-solving skills. These are perfect for morning tubs, fine motor tubs, small group, early finishers, table time, arrival activity, or a center activity. Get the Holiday Fine Motor Math Mat Bundle and Save BIG! Included are: (all have a Th",
+   "tags": [
+    "centers",
+    "kindergarten",
+    "math",
+    "occupational-therapy",
+    "pdf",
+    "preschool",
+    "printables",
+    "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Centers",
+    "Occupational Therapy",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
+   "skills": [
+    "patterns",
+    "fine motor",
+    "visual discrimination"
+   ],
+   "formats": [
+    "worksheets",
+    "centers",
+    "bundle",
+    "differentiated"
    ],
    "pages": null
   },
@@ -166,6 +221,16 @@
     "pdf",
     "preschool"
    ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Games"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [
     "counting",
     "vocabulary"
@@ -179,7 +244,7 @@
   {
    "title": "Thanksgiving Math - Counting -Pumpkin Pie Smash - Preschool, Pre-K, Kindergarten",
    "price": 3,
-   "reviews": 77,
+   "reviews": 78,
    "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Counting-Pumpkin-Pie-Smash-Preschool-Pre-K-Kindergarten-7416144",
    "snippet": "Need a fun activity to work on counting and recognition this November/Thanksgiving? Your students will LOVE this pumpkin pie SMASH game! What’s Included:-Number cards 1-20 -Quantity cards 1-20 -Smash Mats - 1-10, 11-20, & 1-20 ***Everything comes in color and black/white To Play:Students choose a slice of pumpkin pie, count the quantity/identify the number, and then SMASH the corresponding number ",
    "tags": [
@@ -194,6 +259,17 @@
     "seasonal",
     "thanksgiving"
    ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [
     "counting"
    ],
@@ -201,6 +277,47 @@
     "worksheets",
     "game",
     "centers"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Bulletin Board Kit & Math Craft Preschool Pre-K Kindergarten 1st",
+   "price": 5,
+   "reviews": 31,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Bulletin-Board-Kit-Math-Craft-Preschool-Pre-K-Kindergarten-1st-12441563",
+   "snippet": "Create a cute Thanksgiving bulletin board for your preschool, pre-k, kindergarten, or first-grade classroom! It's the perfect thoughtful display for the hallway, door, or classroom bulletin board for the Thanksgiving season. Students can create a simple turkey number order math craft to be displayed on the bulletin board! Ideas for differentiation are included with the student craft. This is inclu",
+   "tags": [
+    "1st-grade",
+    "activities",
+    "bulletin-board-ideas",
+    "holidays-seasonal",
+    "kindergarten",
+    "math",
+    "preschool",
+    "printables",
+    "seasonal",
+    "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Bulletin Board Ideas",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "Kindergarten",
+    "Preschool"
+   ],
+   "skills": [
+    "number order"
+   ],
+   "formats": [
+    "worksheets",
+    "craft",
+    "bundle",
+    "differentiated"
    ],
    "pages": null
   },
@@ -220,6 +337,19 @@
     "printables",
     "thanksgiving"
    ],
+   "subjects": [
+    "Balanced Literacy"
+   ],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [
     "letters",
     "syllables",
@@ -230,92 +360,6 @@
     "worksheets",
     "centers",
     "bundle"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Bulletin Board Kit & Math Craft Preschool Pre-K Kindergarten 1st",
-   "price": 5,
-   "reviews": 30,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Bulletin-Board-Kit-Math-Craft-Preschool-Pre-K-Kindergarten-1st-12441563",
-   "snippet": "Create a cute Thanksgiving bulletin board for your preschool, pre-k, kindergarten, or first-grade classroom! It's the perfect thoughtful display for the hallway, door, or classroom bulletin board for the Thanksgiving season. Students can create a simple turkey number order math craft to be displayed on the bulletin board! Ideas for differentiation are included with the student craft. This is inclu",
-   "tags": [
-    "1st-grade",
-    "activities",
-    "bulletin-board-ideas",
-    "holidays-seasonal",
-    "kindergarten",
-    "math",
-    "preschool",
-    "printables",
-    "seasonal",
-    "thanksgiving"
-   ],
-   "skills": [
-    "number order"
-   ],
-   "formats": [
-    "worksheets",
-    "craft",
-    "bundle",
-    "differentiated"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Turkey Place Value Math Craft | Thanksgiving Math Craft K-2",
-   "price": 2.5,
-   "reviews": 9,
-   "url": "https://www.teacherspayteachers.com/Product/Turkey-Place-Value-Math-Craft-Thanksgiving-Math-Craft-K-2-12441493",
-   "snippet": "Get ready for Thanksgiving with this turkey place value math craft! Directions for use: Print the turkey template! Comes in color or black and white options. Print the tens and ones for each student. Print a recording page for each student. Students get to choose how many tens and ones to add to the turkey and fill out the recording sheet. The highest number is 99 Glue everything on construction p",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "activities",
-    "bulletin-board-ideas",
-    "kindergarten",
-    "math",
-    "pdf",
-    "place-value",
-    "printables",
-    "thanksgiving"
-   ],
-   "skills": [
-    "counting",
-    "addition",
-    "place value"
-   ],
-   "formats": [
-    "worksheets",
-    "craft",
-    "cut and paste"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Math Turkey Number Detective Preschool Pre-K Kindergarten",
-   "price": 3,
-   "reviews": 4,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Turkey-Number-Detective-Preschool-Pre-K-Kindergarten-14802786",
-   "snippet": "🦃 Number Detective Turkey Edition – Thanksgiving Math Center for Preschool, Pre-K, and Kindergarten Bring math and holiday fun together with this Thanksgiving-themed Number Detective game! 🕵️‍♀️ Students use a magnifying glass to search for hidden numbers on each turkey card — the perfect mix of fine-motor play and early math learning! This hands-on activity helps young learners build number recog",
-   "tags": [
-    "activities",
-    "centers",
-    "handwriting",
-    "kindergarten",
-    "numbers",
-    "pdf",
-    "preschool",
-    "printables"
-   ],
-   "skills": [
-    "counting",
-    "visual discrimination"
-   ],
-   "formats": [
-    "worksheets",
-    "game",
-    "centers"
    ],
    "pages": null
   },
@@ -340,6 +384,21 @@
     "thanksgiving",
     "worksheets"
    ],
+   "subjects": [
+    "Alphabet"
+   ],
+   "tag_names": [
+    "Centers",
+    "Homeschool",
+    "Homework",
+    "Printables",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
    "skills": [
     "counting",
     "letters",
@@ -355,28 +414,85 @@
    "pages": null
   },
   {
-   "title": "Turkey Number Hunt | Thanksgiving Math Centers | Number Recognition PreK Tk K",
-   "price": 1.75,
-   "reviews": 2,
-   "url": "https://www.teacherspayteachers.com/Product/Turkey-Number-Hunt-Thanksgiving-Math-Centers-Number-Recognition-PreK-Tk-K-14829687",
-   "snippet": "Turkey Number Hunt | Thanksgiving Math Centers | Number Recognition Activities for Preschool & Kindergarten Make math time extra fun this November with this hands-on Turkey Number Hunt! This Thanksgiving math activity is perfect for preschool, pre-k, and kindergarten students learning to recognize numbers 0–10. Students will love searching for colorful turkey number cards, tracing numbers, and cou",
+   "title": "Turkey Place Value Math Craft | Thanksgiving Math Craft K-2",
+   "price": 2.5,
+   "reviews": 9,
+   "url": "https://www.teacherspayteachers.com/Product/Turkey-Place-Value-Math-Craft-Thanksgiving-Math-Craft-K-2-12441493",
+   "snippet": "Get ready for Thanksgiving with this turkey place value math craft! Directions for use: Print the turkey template! Comes in color or black and white options. Print the tens and ones for each student. Print a recording page for each student. Students get to choose how many tens and ones to add to the turkey and fill out the recording sheet. The highest number is 99 Glue everything on construction p",
    "tags": [
-    "centers",
+    "1st-grade",
+    "2nd-grade",
+    "activities",
+    "bulletin-board-ideas",
     "kindergarten",
-    "numbers",
-    "other-math",
+    "math",
     "pdf",
-    "preschool",
+    "place-value",
     "printables",
     "thanksgiving"
    ],
+   "subjects": [
+    "Place Value"
+   ],
+   "tag_names": [
+    "Activities",
+    "Bulletin Board Ideas",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "counting",
-    "number tracing",
-    "fine motor"
+    "addition",
+    "place value"
    ],
    "formats": [
     "worksheets",
+    "craft",
+    "cut and paste"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Math Turkey Number Detective Preschool Pre-K Kindergarten",
+   "price": 3,
+   "reviews": 5,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Turkey-Number-Detective-Preschool-Pre-K-Kindergarten-14802786",
+   "snippet": "🦃 Number Detective Turkey Edition – Thanksgiving Math Center for Preschool, Pre-K, and Kindergarten Bring math and holiday fun together with this Thanksgiving-themed Number Detective game! 🕵️‍♀️ Students use a magnifying glass to search for hidden numbers on each turkey card — the perfect mix of fine-motor play and early math learning! This hands-on activity helps young learners build number recog",
+   "tags": [
+    "activities",
+    "centers",
+    "handwriting",
+    "kindergarten",
+    "numbers",
+    "pdf",
+    "preschool",
+    "printables"
+   ],
+   "subjects": [
+    "Handwriting",
+    "Numbers"
+   ],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Printables"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
+   "skills": [
+    "counting",
+    "visual discrimination"
+   ],
+   "formats": [
+    "worksheets",
+    "game",
     "centers"
    ],
    "pages": null
@@ -401,6 +517,21 @@
     "printables",
     "visual-arts"
    ],
+   "subjects": [
+    "Mental Math"
+   ],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Printables"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "addition",
     "subtraction",
@@ -409,82 +540,6 @@
    "formats": [
     "worksheets",
     "centers"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Turkey Fact Families Math Craft | Addition & Subtraction K-2",
-   "price": 3.5,
-   "reviews": 0,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Turkey-Fact-Families-Math-Craft-Addition-Subtraction-K-2-18010798",
-   "snippet": "Looking for a fun, hands-on Thanksgiving math craft that helps students understand addition and subtraction fact families while creating an adorable turkey display? This differentiated Turkey Fact Families Craft combines meaningful math practice with a creative cut-and-paste activity! Designed for Kindergarten, 1st Grade, and 2nd Grade, this resource helps students build number sense, explore part",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "activities",
-    "arithmetic",
-    "autumn",
-    "basic-operations",
-    "centers",
-    "kindergarten",
-    "microsoft-powerpoint",
-    "numbers",
-    "pdf",
-    "printables",
-    "thanksgiving",
-    "worksheets"
-   ],
-   "skills": [
-    "addition",
-    "subtraction",
-    "number bonds",
-    "number order"
-   ],
-   "formats": [
-    "worksheets",
-    "craft",
-    "centers",
-    "digital",
-    "differentiated"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Mega Bundle | Math, Phonics & Crafts | Pre-K to Grade 4",
-   "price": 87.99,
-   "reviews": 0,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Mega-Bundle-Math-Phonics-Crafts-Pre-K-to-Grade-4-18307871",
-   "snippet": "DESCRIPTION :Plan Thanksgiving and fall lessons with 425 printable resource pages across eight themed bundles and 22 grade-level packs. The collection spans Pre-K through 4th Grade, with activities suited to the grades in each bundle. Use the pages for morning work, math and literacy centers, small groups, or seasonal classroom crafts. The math bundles cover counting to 20 with pictures and ten-fr",
-   "tags": [
-    "1st-grade",
-    "2nd-grade",
-    "3rd-grade",
-    "4th-grade",
-    "activities",
-    "clip-art",
-    "coloring-pages",
-    "kindergarten",
-    "numbers",
-    "pdf",
-    "phonics-and-phonemic-awareness",
-    "phonics-and-phonological-awareness",
-    "preschool",
-    "printables",
-    "thanksgiving",
-    "worksheets"
-   ],
-   "skills": [
-    "counting",
-    "ten frames",
-    "addition",
-    "subtraction",
-    "beginning sounds"
-   ],
-   "formats": [
-    "worksheets",
-    "craft",
-    "centers",
-    "bundle"
    ],
    "pages": null
   },
@@ -511,6 +566,26 @@
     "thanksgiving",
     "worksheets"
    ],
+   "subjects": [
+    "Basic Operations",
+    "Numbers",
+    "Reading"
+   ],
+   "tag_names": [
+    "Activities",
+    "Autumn",
+    "Homeschool",
+    "Printables",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "counting"
    ],
@@ -522,35 +597,117 @@
    "pages": null
   },
   {
-   "title": "Thanksgiving Math Activities for Preschool and Pre-K",
-   "price": 4,
-   "reviews": 57,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Activities-for-Preschool-and-Pre-K-960618",
-   "snippet": "67 pages of fun, hands-on Thanksgiving math activities to prepare your pre-k and kindergarten students to meet early learning math standards. Skills Addressed CountingNumeral RecognitionOne-to-One CorrespondenceGraphingPatterningSubitizing✅WHAT YOU GETNumeral Identification Game (color + b/w)Board Game (color)Races Game (color)Graphing Activity (color + b/w)Patterning Activity (color + b/w)Countin",
+   "title": "Thanksgiving Activities Math and Literacy Bundle for K-2 Thanksgiving Crafts",
+   "price": 25,
+   "reviews": 1,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Activities-Math-and-Literacy-Bundle-for-K-2-Thanksgiving-Crafts-14866606",
+   "snippet": "Are you looking for fun, engaging November literacy and math activities that help students practice essential skills without a ton of prep? This bundle is packed with hands-on activities your students will love! Perfect for practicing CVC words, writing, addition, subtraction, listening comprehension, and more! With OVER 200 pages of interactive resources, you’ll have everything you need for the e",
    "tags": [
+    "1st-grade",
+    "2nd-grade",
     "activities",
-    "autumn",
+    "bulletin-board-ideas",
     "centers",
-    "early-intervention",
     "kindergarten",
     "math",
+    "microsoft-powerpoint",
     "pdf",
+    "phonics-and-phonemic-awareness",
+    "phonics-and-phonological-awareness",
     "preschool",
     "printables",
-    "thanksgiving"
+    "thanksgiving",
+    "writing"
+   ],
+   "subjects": [
+    "Writing"
+   ],
+   "tag_names": [
+    "Activities",
+    "Bulletin Board Ideas",
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "Kindergarten",
+    "Preschool"
    ],
    "skills": [
-    "counting",
-    "number tracing",
-    "patterns",
-    "graphing"
+    "addition",
+    "subtraction",
+    "beginning sounds",
+    "cvc words",
+    "reading",
+    "writing"
    ],
    "formats": [
     "worksheets",
-    "game",
-    "centers"
+    "craft",
+    "centers",
+    "digital",
+    "bundle"
    ],
-   "pages": 67
+   "pages": 200
+  },
+  {
+   "title": "Thanksgiving Mega Bundle | Math, Phonics & Crafts | Pre-K to Grade 4",
+   "price": 84.99,
+   "reviews": 0,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Mega-Bundle-Math-Phonics-Crafts-Pre-K-to-Grade-4-18307871",
+   "snippet": "DESCRIPTION :Plan Thanksgiving and fall lessons with 425 printable resource pages across eight themed bundles and 22 grade-level packs. The collection spans Pre-K through 4th Grade, with activities suited to the grades in each bundle. Use the pages for morning work, math and literacy centers, small groups, or seasonal classroom crafts. The math bundles cover counting to 20 with pictures and ten-fr",
+   "tags": [
+    "1st-grade",
+    "2nd-grade",
+    "3rd-grade",
+    "4th-grade",
+    "activities",
+    "clip-art",
+    "coloring-pages",
+    "kindergarten",
+    "numbers",
+    "pdf",
+    "phonics-and-phonemic-awareness",
+    "phonics-and-phonological-awareness",
+    "preschool",
+    "printables",
+    "thanksgiving",
+    "worksheets"
+   ],
+   "subjects": [
+    "Numbers"
+   ],
+   "tag_names": [
+    "Activities",
+    "Clip Art",
+    "Printables",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "Kindergarten",
+    "Preschool"
+   ],
+   "skills": [
+    "counting",
+    "ten frames",
+    "addition",
+    "subtraction",
+    "beginning sounds"
+   ],
+   "formats": [
+    "worksheets",
+    "craft",
+    "centers",
+    "bundle"
+   ],
+   "pages": null
   },
   {
    "title": "Thanksgiving Worksheets Math Mega Bundle K–4 | Kindergarten–4th Grade",
@@ -573,6 +730,26 @@
     "kindergarten",
     "measurement",
     "thanksgiving"
+   ],
+   "subjects": [
+    "Basic Operations",
+    "Fractions",
+    "Measurement"
+   ],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Homeschool",
+    "Homework",
+    "Independent Work Packet",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "Kindergarten"
    ],
    "skills": [
     "counting",
@@ -611,6 +788,24 @@
     "worksheets",
     "writing"
    ],
+   "subjects": [
+    "Basic Operations",
+    "Reading",
+    "Writing"
+   ],
+   "tag_names": [
+    "Activities",
+    "Escape Rooms",
+    "Printables",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "color by number",
     "reading",
@@ -619,35 +814,6 @@
    "formats": [
     "worksheets",
     "bundle"
-   ],
-   "pages": null
-  },
-  {
-   "title": "K-1st Thanksgiving Making 10 Math Craft FREEBIE",
-   "price": 0,
-   "reviews": 10,
-   "url": "https://www.teacherspayteachers.com/Product/K-1st-Thanksgiving-Making-10-Math-Craft-FREEBIE-12430019",
-   "snippet": "Enjoy this awesome Thanksgiving freebie! This Thanksgiving turkey craftivity will help your kindergarten and first grade students practice or review making ten with addition. Finding friends of ten is an important skill that will help your students with math fluency for years to come! These cutie turkeys will look amazing in a hallway or on a bulletin board display this November! Check out these a",
-   "tags": [
-    "1st-grade",
-    "activities",
-    "bulletin-board-ideas",
-    "holidays-seasonal",
-    "homeschool",
-    "kindergarten",
-    "math",
-    "pdf",
-    "printables",
-    "seasonal",
-    "thanksgiving"
-   ],
-   "skills": [
-    "addition",
-    "subtraction"
-   ],
-   "formats": [
-    "worksheets",
-    "craft"
    ],
    "pages": null
   },
@@ -673,6 +839,25 @@
     "thanksgiving",
     "worksheets"
    ],
+   "subjects": [
+    "Basic Operations",
+    "Reading"
+   ],
+   "tag_names": [
+    "Activities",
+    "Printables",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "5th Grade",
+    "6th Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "graphing",
     "reading"
@@ -681,38 +866,6 @@
     "worksheets",
     "answer keys",
     "bundle"
-   ],
-   "pages": null
-  },
-  {
-   "title": "Thanksgiving Turkey Counting Playdough Mats  November Math Center for PreK–K",
-   "price": 3,
-   "reviews": 3,
-   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Turkey-Counting-Playdough-Mats-November-Math-Center-for-PreKK-12388877",
-   "snippet": "Make learning numbers fun this fall with my Counting Turkey Feathers Play Dough Mats! 🦃 These are perfect for math centers, small‑group work, or independent play at home or in the classroom.What’s Included:Printable turkey‑themed mats (color & black & white) with a number on each turkey.Space for students to roll and place play‑dough feathers to match the number.Engaging visuals and easy‑to‑use la",
-   "tags": [
-    "1st-grade",
-    "activities",
-    "autumn",
-    "centers",
-    "early-intervention",
-    "homeschool",
-    "kindergarten",
-    "math",
-    "numbers",
-    "pdf",
-    "preschool",
-    "thanksgiving"
-   ],
-   "skills": [
-    "counting",
-    "addition",
-    "number order",
-    "visual discrimination"
-   ],
-   "formats": [
-    "worksheets",
-    "centers"
    ],
    "pages": null
   },
@@ -737,6 +890,24 @@
     "thematic-unit-plans",
     "writing"
    ],
+   "subjects": [
+    "Basic Operations",
+    "Literature",
+    "Writing"
+   ],
+   "tag_names": [
+    "Activities",
+    "Centers",
+    "Games",
+    "Task Cards",
+    "Thanksgiving",
+    "Thematic Unit Plans"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "Kindergarten"
+   ],
    "skills": [
     "writing"
    ],
@@ -746,48 +917,287 @@
     "bundle"
    ],
    "pages": null
+  },
+  {
+   "title": "Thanksgiving Math Activities for Preschool and Pre-K",
+   "price": 4,
+   "reviews": 57,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Activities-for-Preschool-and-Pre-K-960618",
+   "snippet": "67 pages of fun, hands-on Thanksgiving math activities to prepare your pre-k and kindergarten students to meet early learning math standards. Skills Addressed CountingNumeral RecognitionOne-to-One CorrespondenceGraphingPatterningSubitizing✅WHAT YOU GETNumeral Identification Game (color + b/w)Board Game (color)Races Game (color)Graphing Activity (color + b/w)Patterning Activity (color + b/w)Countin",
+   "tags": [
+    "activities",
+    "autumn",
+    "centers",
+    "early-intervention",
+    "kindergarten",
+    "math",
+    "pdf",
+    "preschool",
+    "printables",
+    "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Autumn",
+    "Centers",
+    "Early Intervention",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "Kindergarten",
+    "Preschool"
+   ],
+   "skills": [
+    "counting",
+    "number tracing",
+    "patterns",
+    "graphing"
+   ],
+   "formats": [
+    "worksheets",
+    "game",
+    "centers"
+   ],
+   "pages": 67
+  },
+  {
+   "title": "Thanksgiving Activities Bundle | Phonics, Readers, Math, Puzzles + Bingo | K-3",
+   "price": 48,
+   "reviews": 0,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Activities-Bundle-Phonics-Readers-Math-Puzzles-Bingo-K-3-18085733",
+   "snippet": "Everything for Thanksgiving week in K-3 in one download: phonics, decodable readers, a 3-level decodable book, sight words, writing, math for two grade bands, puzzles and bingo. Save 25% compared with buying each set. WHAT'S INCLUDED (13 sets, 307 pages) Thanksgiving R-Controlled Vowel Sorts (1-2): ar, or, er, ir, ur sorts with Write It pages Thanksgiving -ED Endings (2-3): sort by sound and pract",
+   "tags": [
+    "1st-grade",
+    "2nd-grade",
+    "3rd-grade",
+    "activities",
+    "basic-operations",
+    "games",
+    "homeschool",
+    "kindergarten",
+    "other-special-education",
+    "pdf",
+    "phonics-and-phonemic-awareness",
+    "phonics-and-phonological-awareness",
+    "thanksgiving",
+    "worksheets",
+    "writing"
+   ],
+   "subjects": [
+    "Basic Operations",
+    "Writing"
+   ],
+   "tag_names": [
+    "Activities",
+    "Games",
+    "Homeschool",
+    "Other (Special education)",
+    "Thanksgiving",
+    "Worksheets"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "Kindergarten"
+   ],
+   "skills": [
+    "comparing",
+    "beginning sounds",
+    "cvc words",
+    "sight words",
+    "reading",
+    "writing",
+    "sorting"
+   ],
+   "formats": [
+    "worksheets",
+    "game",
+    "bundle"
+   ],
+   "pages": null
+  },
+  {
+   "title": "K-1st Thanksgiving Making 10 Math Craft FREEBIE",
+   "price": 0,
+   "reviews": 11,
+   "url": "https://www.teacherspayteachers.com/Product/K-1st-Thanksgiving-Making-10-Math-Craft-FREEBIE-12430019",
+   "snippet": "Enjoy this awesome Thanksgiving freebie! This Thanksgiving turkey craftivity will help your kindergarten and first grade students practice or review making ten with addition. Finding friends of ten is an important skill that will help your students with math fluency for years to come! These cutie turkeys will look amazing in a hallway or on a bulletin board display this November! Check out these a",
+   "tags": [
+    "1st-grade",
+    "activities",
+    "bulletin-board-ideas",
+    "holidays-seasonal",
+    "homeschool",
+    "kindergarten",
+    "math",
+    "pdf",
+    "printables",
+    "seasonal",
+    "thanksgiving"
+   ],
+   "subjects": [],
+   "tag_names": [
+    "Activities",
+    "Bulletin Board Ideas",
+    "Homeschool",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "Kindergarten"
+   ],
+   "skills": [
+    "addition",
+    "subtraction"
+   ],
+   "formats": [
+    "worksheets",
+    "craft"
+   ],
+   "pages": null
+  },
+  {
+   "title": "Thanksgiving Math Color by Code K–5 Bundle | 485 Worksheets",
+   "price": 44,
+   "reviews": 0,
+   "url": "https://www.teacherspayteachers.com/Product/Thanksgiving-Math-Color-by-Code-K5-Bundle-485-Worksheets-18486305",
+   "snippet": "🦃 One Thanksgiving collection. Six grade levels. Colorful math practice! The Thanksgiving Math Color by Code K–5 Bundle combines all six grade-level collections in one purchase, giving you options for November math centers, targeted practice, and review. Students solve math problems printed inside illustration sections, match their answers to the crayon-shaped color keys, and color each section to",
+   "tags": [
+    "1st-grade",
+    "2nd-grade",
+    "3rd-grade",
+    "4th-grade",
+    "5th-grade",
+    "activities",
+    "autumn",
+    "bell-ringers",
+    "centers",
+    "coloring-pages",
+    "kindergarten",
+    "other-math",
+    "pdf",
+    "printables",
+    "thanksgiving"
+   ],
+   "subjects": [
+    "Other (Math)"
+   ],
+   "tag_names": [
+    "Activities",
+    "Autumn",
+    "Bell Ringers",
+    "Centers",
+    "Printables",
+    "Thanksgiving"
+   ],
+   "grades_claimed": [
+    "1st Grade",
+    "2nd Grade",
+    "3rd Grade",
+    "4th Grade",
+    "5th Grade",
+    "Kindergarten"
+   ],
+   "skills": [
+    "color by number",
+    "visual discrimination"
+   ],
+   "formats": [
+    "worksheets",
+    "centers",
+    "bundle"
+   ],
+   "pages": null
   }
  ],
  "summary": {
   "skills": {
-   "counting": 14,
-   "addition": 8,
+   "counting": 12,
+   "addition": 7,
    "subtraction": 6,
-   "fine motor": 5,
+   "beginning sounds": 5,
+   "writing": 5,
    "visual discrimination": 5,
+   "reading": 5,
    "letters": 4,
+   "fine motor": 4,
    "patterns": 4,
-   "number order": 4,
-   "beginning sounds": 3,
    "syllables": 3,
-   "writing": 3,
-   "reading": 3,
+   "sorting": 3,
+   "color by number": 3,
    "rhyming": 2,
    "vocabulary": 2,
-   "sorting": 2,
+   "number order": 2,
    "place value": 2,
-   "number tracing": 2,
-   "color by number": 2,
+   "cvc words": 2,
    "graphing": 2,
    "sequencing": 1,
-   "number bonds": 1,
    "ten frames": 1,
    "measurement": 1,
-   "multiplication": 1
+   "multiplication": 1,
+   "number tracing": 1,
+   "comparing": 1,
+   "sight words": 1
   },
   "formats": {
    "worksheets": 21,
-   "centers": 19,
-   "bundle": 10,
-   "game": 6,
+   "centers": 18,
+   "bundle": 13,
+   "game": 7,
    "craft": 5,
-   "differentiated": 3,
+   "differentiated": 2,
    "cut and paste": 1,
    "digital": 1,
    "answer keys": 1
   },
-  "median_price": 4.75,
-  "median_pages": 67,
+  "subjects": {
+   "Basic Operations": 6,
+   "Numbers": 4,
+   "Writing": 4,
+   "Reading": 3,
+   "General Science": 1,
+   "Balanced Literacy": 1,
+   "Alphabet": 1,
+   "Place Value": 1,
+   "Handwriting": 1,
+   "Mental Math": 1,
+   "Fractions": 1,
+   "Measurement": 1,
+   "Literature": 1,
+   "Other (Math)": 1
+  },
+  "subject_areas": [
+   "Basic Operations",
+   "Numbers",
+   "Writing"
+  ],
+  "tag_names": {
+   "Thanksgiving": 21,
+   "Activities": 20,
+   "Printables": 19,
+   "Centers": 16,
+   "Worksheets": 6,
+   "Homeschool": 5,
+   "Bulletin Board Ideas": 4,
+   "Games": 3,
+   "Autumn": 3,
+   "Homework": 2,
+   "Occupational Therapy": 1,
+   "Clip Art": 1,
+   "Independent Work Packet": 1,
+   "Escape Rooms": 1,
+   "Task Cards": 1,
+   "Thematic Unit Plans": 1,
+   "Early Intervention": 1,
+   "Other (Special education)": 1,
+   "Bell Ringers": 1
+  },
+  "median_price": 9.75,
+  "median_pages": 134,
   "median_reviews": 10,
   "crowded": [
    "counting",
@@ -795,48 +1205,37 @@
    "subtraction"
   ],
   "gaps": [
-   "comparing",
+   "number bonds",
    "shapes",
-   "cvc words",
-   "sight words",
    "position words",
    "dot to dot"
   ],
   "not_no_prep": 22,
   "sample": 24,
   "page_types": {
-   "cvc words": [
-    "letter_sound_write",
-    "read_and_match"
-   ],
-   "sight words": [
-    "trace_words",
-    "fill_in_the_blank"
-   ],
    "dot to dot": [
     "dot_to_dot"
-   ],
-   "subtraction": [
-    "subtraction_crossout"
-   ],
-   "position words": [
-    "position_words"
-   ],
-   "shapes": [
-    "trace_shapes",
-    "shape_hunt"
    ],
    "addition": [
     "addition_pictures",
     "number_line_jumps"
    ],
-   "comparing": [
-    "compare_quantities",
-    "bigger_smaller"
+   "number bonds": [
+    "number_bonds"
    ],
    "counting": [
     "count_and_circle",
     "count_and_write"
+   ],
+   "shapes": [
+    "trace_shapes",
+    "shape_hunt"
+   ],
+   "position words": [
+    "position_words"
+   ],
+   "subtraction": [
+    "subtraction_crossout"
    ]
   }
  },

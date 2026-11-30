@@ -396,3 +396,67 @@ def bundle(ctx, slug, dest):
             z.write(os.path.join(d, f), arcname="%s/%s" % (slug, f))
         z.writestr("%s/listing.txt" % slug, text)
     return dest
+
+
+# ---------------------------------------------------------------- TPT upload (browser automation)
+# One Chromium on this box is signed in to the TpT seller account (CDP 127.0.0.1:9666).
+# The uploader fills the Digital Download form from the files in the product folder and, when
+# asked, submits ONCE as a private INACTIVE draft (Make Listing Active verified unticked).
+UPLOADER = os.environ.get("TPT_UPLOADER", "/root/tpt-vps/tpt_upload.py")
+
+
+def _alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except Exception:
+        return False
+
+
+def _job_path(d):
+    return os.path.join(d, "tpt-upload.job.json")
+
+
+def tpt_upload_status(ctx, slug):
+    """Live state of the TpT upload for one product (job pid + last upload-status.json)."""
+    d = folder(ctx, slug)
+    if not d:
+        return {"running": False, "error": "no such product folder"}
+    job = _rj(_job_path(d), {}) or {}
+    st = _rj(os.path.join(d, "upload-status.json"), {}) or {}
+    pid = job.get("pid")
+    return {"running": bool(pid and _alive(pid)), "pid": pid, "started": job.get("started"),
+            "submit": job.get("submit"), "log": os.path.join(d, "tpt-upload.log"),
+            "state": st.get("status") or ("running" if pid and _alive(pid) else None),
+            "filled": st.get("filled") or [], "skipped": st.get("skipped") or [],
+            "resolved": st.get("resolved") or [],
+            "make_listing_active": st.get("make_listing_active"), "at": st.get("at"),
+            "submit_result": st.get("submit"), "url": st.get("url")}
+
+
+def tpt_upload_start(ctx, slug, submit=True):
+    """Start the uploader for one product folder. Returns immediately; poll tpt_upload_status()."""
+    d = folder(ctx, slug)
+    if not d:
+        return 404, {"error": "no such product folder"}
+    cur = tpt_upload_status(ctx, slug)
+    if cur.get("running"):
+        return 409, dict(cur, error="an upload is already running for this product")
+    if not os.path.isfile(os.path.join(d, "listing.json")):
+        return 400, {"error": "listing.json is missing — nothing to fill the form from"}
+    if not os.path.isfile(UPLOADER):
+        return 500, {"error": "uploader script not found: " + UPLOADER}
+    args = [sys.executable, UPLOADER, "--slug", slug, "--product-dir", d]
+    if submit:
+        args.append("--submit")
+    log = os.path.join(d, "tpt-upload.log")
+    lf = open(log, "a", encoding="utf-8")
+    lf.write("\n=== %s upload start: %s\n" % (_now(), " ".join(args)))
+    lf.flush()
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
+    pr = subprocess.Popen(args, cwd=os.path.dirname(UPLOADER), stdin=subprocess.DEVNULL,
+                          stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    lf.close()
+    _wj(_job_path(d), {"pid": pr.pid, "started": _now(), "submit": bool(submit)})
+    return 200, {"ok": True, "pid": pr.pid, "submit": bool(submit)}

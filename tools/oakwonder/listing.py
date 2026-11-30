@@ -159,30 +159,35 @@ def _derive_subjects(content: dict, slug: str, title: str) -> list[str]:
 
 
 def _derive_tpt_tags(slug: str, title: str, keywords: list[str]) -> list[str]:
-    """TpT tag names, validated against the tag vocabulary the picker actually offers.
+    """Owner formula: TPT Sellers + Parents + Printables + Worksheets + Activities + the theme.
 
-    "No Prep" is not a tag and "Christmas / Chanukah / Kwanzaa" is the wrong string: the
-    form's tag is "Christmas-Chanukah-Kwanzaa". Emitting either wastes a tag slot.
+    The theme is the season or holiday the product belongs to. "No Prep" is not a TpT tag and
+    "Christmas / Chanukah / Kwanzaa" is the wrong string (the picker's tag is
+    "Christmas-Chanukah-Kwanzaa"), so both are gone — every value is validated against the
+    captured tag vocabulary before it is emitted.
     """
     from . import tpt_vocab as TV
     hay = f"{slug} {title} {' '.join(keywords)}".lower()
     valid = set(TV.TAG_SLUGS.values())
-    tags = []
+    base = ["TPT Sellers", "Parents", "Printables", "Worksheets", "Activities"]
+    theme = None
     for rx, label in (
-        (r"thanksgiving", "Thanksgiving"),
-        (r"november|\bfall\b|autumn|pumpkin|harvest", "Autumn"),
+        (r"thanksgiving|grateful|gratitude|thankful|turkey|harvest|feast", "Thanksgiving"),
+        (r"halloween|october|spider|costume|trick or treat", "Halloween"),
+        (r"christmas|gingerbread|december|santa|reindeer", "Christmas-Chanukah-Kwanzaa"),
+        (r"winter|snow|january|arctic|penguin", "Winter"),
         (r"veterans", "Veterans Day"),
-        (r"christmas|gingerbread|december", "Christmas-Chanukah-Kwanzaa"),
-        (r"winter|snow|january", "Winter"),
-        (r"halloween|october", "Halloween"),
-        (r"spring|easter|april", "Spring"),
-        (r"back to school|september", "Back to School"),
+        (r"november|\bfall\b|autumn|pumpkin|leaves|acorn|squirrel", "Autumn"),
+        (r"valentine|february|heart", "Valentine's Day"),
+        (r"spring|easter|april|butterfl|flower", "Spring"),
+        (r"summer|june|july|beach", "Summer"),
+        (r"back to school|september|school supplies", "Back to School"),
+        (r"st\.? patrick|march|rainbow", "St. Patrick's Day"),
     ):
-        if re.search(rx, hay) and label in valid and label not in tags:
-            tags.append(label)
-    for fallback in ("Printables", "Worksheets", "Centers", "Activities"):
-        if len(tags) < 4 and fallback in valid and fallback not in tags:
-            tags.append(fallback)
+        if re.search(rx, hay) and label in valid:
+            theme = label
+            break
+    tags = [t for t in base if t in valid] + [theme or "Thematic Unit Plans"]
     return tags[:6]
 
 

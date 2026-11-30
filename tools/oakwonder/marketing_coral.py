@@ -618,7 +618,7 @@ def frame_check(quads, w, h, box=None):
         res.append(round(1 - ix*iy/a, 4))
     return res
 
-BARE_PACK = "desk-bare-sheets"
+BARE_PACK = "desk-empty"
 
 
 def _bare_page_scene(asset: dict) -> bool:

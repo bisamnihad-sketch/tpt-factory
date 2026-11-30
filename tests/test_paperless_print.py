@@ -91,7 +91,9 @@ class PhotoUsesTheStandIn(unittest.TestCase):
         out = layouts.photo(asset, self.tmp, 960, 640)
         self.assertEqual(out.size, (960, 640))
         self.assertEqual(asset["_scene_swapped_from"], "scenes/packs/neutral/two-d.jpg")
-        self.assertTrue(asset["_paperless_scene"].endswith("desk-bare/hero.png"))
+        # the kit desk's hero is the one slot whose middle is clear, so the swap lands there
+        self.assertTrue(asset["_paperless_scene"].endswith("desk-empty/hero.png"),
+                        asset["_paperless_scene"])
 
     def test_bank_scene_without_a_clean_desk_is_refused(self):
         shutil.rmtree(self.tmp / "scenes" / "packs" / "desk-empty")

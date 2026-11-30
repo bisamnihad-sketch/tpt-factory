@@ -378,8 +378,11 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
 
 _PAPERLESS_PACK = "desk-bare"
 # Packs the owner has locked for a specific asset; they keep their own photo even though the rule is
-# "a page lies on the bare desk". The SW cover was approved on desk-wood at cover_scale 1.872.
-_APPROVED_PACKS = {"desk-wood"}
+# "a page lies on the bare desk". The SW cover was approved on desk-wood at cover_scale 1.872, and
+# the studio kit desk (desk-empty) is the Oak & Wonder look every listing is judged against: trying
+# to escape page-on-page by printing everything on an empty prop-less desk produced mockups the owner
+# rejected as "wrong background" (Nov 30).
+_APPROVED_PACKS = {"desk-wood", "desk-empty"}
 _SLOT_FALLBACK = {"two-b": "two-a", "two-c": "two-d", "one-a": "hero"}
 # The kit's own pack: a build that ships its own scenes/ folder still prints on THIS desk, so no
 # photographed sheet or hand can sneak back in through a local scene file.

@@ -1973,6 +1973,64 @@ def _done_status(result):
     return "Hermes done" if qa_ok(result) else REVIEW
 
 
+def _log_tail(path, limit=4000):
+    """The last few KB of a build log, control characters stripped."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - limit))
+            raw = f.read()
+    except Exception:
+        return ""
+    text = raw.decode("utf-8", "replace")
+    return " ".join(text.replace("\r", "\n").split())
+
+
+# A build that dies in seconds leaves the operator one useless line
+# ("process exited without a result file"). The provider said why in the log:
+# name that cause instead of making a human decode the transcript.
+LANE_CAUSES = (
+    (r"out of credits|spending-limit|insufficient (?:credits|quota)|payment required",
+     "the build agent's model lane is out of credits"),
+    (r"billing (?:disabled|not enabled)|BILLING_DISABLED",
+     "the image lane's Google Cloud project has billing disabled"),
+    (r"PERMISSION_DENIED|Access requires an eligible paid billing account",
+     "the image lane refused the call (PERMISSION_DENIED)"),
+    (r"\b401\b|invalid api key|unauthorized",
+     "the model lane rejected its credentials"),
+    (r"\b429\b|rate limit|too many requests",
+     "the model lane is rate limited"),
+)
+LANE_HINT = {
+    "the build agent's model lane is out of credits":
+        "top the provider up or switch the model in Settings, then rebuild",
+    "the image lane's Google Cloud project has billing disabled":
+        "enable billing on that project, then rebuild",
+    "the image lane refused the call (PERMISSION_DENIED)":
+        "check the image lane's service account and region, then rebuild",
+    "the model lane rejected its credentials":
+        "sign the provider in again, then rebuild",
+    "the model lane is rate limited": "rebuild in a few minutes",
+}
+
+
+def lane_cause(reason, log_path):
+    """A truthful failure line for a generic exit, or "" when the reason already says something.
+
+    Only a generic reason is re-read: a specific one (a QA gate, a content block) is the real
+    cause and the log's passing mention of a retried lane must never overwrite it.
+    """
+    reason = (reason or "").strip()
+    if reason not in ("", "build failed", "process exited without a result file"):
+        return ""
+    text = reason + " " + _log_tail(log_path)
+    for rx, cause in LANE_CAUSES:
+        if re.search(rx, text, re.I):
+            return f"{cause} — {LANE_HINT[cause]} (log: {os.path.basename(log_path or '') or 'n/a'})"
+    return ""
+
+
 def _finish_build(b, status=None, reason=""):
     """Close a build row, update the order and move the usage counter."""
     oid = b["id"]; user = SU.get(b["user_id"]) or {}
@@ -1993,6 +2051,8 @@ def _finish_build(b, status=None, reason=""):
         if os.path.exists(f):
             try: result = rj(f, {}) or {}
             except Exception: result = {}
+    if status == "failed":
+        reason = lane_cause(reason, b.get("log_path")) or reason
     BU.mark(oid, status=status, ended_at=now, error=(reason or "")[:500])
     # the counter moves on the day the build was CHARGED, not the day it ended:
     # a build that starts at 23:50 and dies at 00:10 paid for yesterday.

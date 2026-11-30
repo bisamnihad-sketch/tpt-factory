@@ -201,7 +201,13 @@ PREK_NOT_ON_GRADE = {
     "subtraction_crossout": "subtraction (K)",
     "trace_and_copy_words": "copying words with no dotted model",
     "letter_sound_write": "writing the letter for a sound with no dotted model",
+    "beginning_sound": "letter-sound work, which the PreK anchor leaves to Kindergarten "
+                       "(PreK is no reading beyond a name)",
 }
+
+# The on-grade page types per band, in one place: the planner's allowed list and this
+# checker disagreeing is how a PreK plan got approved for two beginning_sound pages and
+# died at the grade gate four steps into the build.
 K_MAX = 10              # matches ANCHORS["k"]: the reviewer judges against "numbers to 10"
 K_WORD_SEARCH = {"words": 8, "letters": 6, "size": 8}
 

@@ -34,7 +34,7 @@ from . import competitors as CP, corpus as CO, grade as GR, packet as PK, variet
 BAND_TYPES = {
     "prek": ["count_and_circle", "trace_numbers", "pattern_ab", "color_by_code", "match_same",
              "category_sort", "trace_words", "trace_shapes", "bigger_smaller", "dot_to_dot",
-             "find_and_color", "order_by_size", "sequence_123", "beginning_sound"],
+             "find_and_color", "order_by_size", "sequence_123"],
     "k": ["count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
           "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
           "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",

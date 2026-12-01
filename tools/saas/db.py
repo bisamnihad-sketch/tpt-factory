@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS users (
     store_name          TEXT NOT NULL DEFAULT '',
     tpt_url             TEXT NOT NULL DEFAULT '',
     daily_limit         INTEGER NOT NULL DEFAULT 2,     -- -1 = unlimited
+    plan                TEXT NOT NULL DEFAULT 'custom',
+    monthly_limit       INTEGER NOT NULL DEFAULT -1,    -- -1 = unlimited
+    bonus_credits       INTEGER NOT NULL DEFAULT 0,
     must_change_password INTEGER NOT NULL DEFAULT 1,
     look_setup_at       TEXT NOT NULL DEFAULT '',      -- '' until the seller finishes the look step
     notes               TEXT NOT NULL DEFAULT '',
@@ -110,6 +113,9 @@ def now_iso() -> str:
 # leaves every row exactly as it was. Keep the declarations in sync with SCHEMA.
 MIGRATIONS = (
     ("users", "look_setup_at", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "plan", "TEXT NOT NULL DEFAULT 'custom'"),
+    ("users", "monthly_limit", "INTEGER NOT NULL DEFAULT -1"),
+    ("users", "bonus_credits", "INTEGER NOT NULL DEFAULT 0"),
 )
 
 

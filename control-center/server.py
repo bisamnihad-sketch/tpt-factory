@@ -17,6 +17,7 @@ import authweb as AW                                    # noqa: E402
 SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS, BU, DV = AW.LIM, AW.SDB, AW.WS, AW.BU, AW.DV  # noqa: E402
 from saas import metering as MT                         # noqa: E402
+from saas import plans as PLANS                         # noqa: E402
 from saas import sandbox as SBX                         # noqa: E402
 from oakwonder import brand_profile as BP               # noqa: E402
 from oakwonder import corpus as CORPUS                  # noqa: E402
@@ -1108,10 +1109,10 @@ def bp_required(o):
 BP_REQUIRED_FROM = "2026-11-17T01:00"
 
 
-def batch_orders(items):
-    """Up to 5 orders, each with its own settings, auto Plan A, linked for the 10 min gap."""
-    if not isinstance(items, list) or not 1 <= len(items) <= 5:
-        raise _BadRequest("choose 1 to 5 terms")
+def batch_orders(items, max_items=5, max_pages=30):
+    """Up to max_items orders, each with its own settings, auto Plan A, linked for the 10 min gap."""
+    if not isinstance(items, list) or not 1 <= len(items) <= max_items:
+        raise _BadRequest("choose 1 to %d terms" % max_items)
     bid = uuid.uuid4().hex[:8]
     created = datetime.now().isoformat(timespec="seconds")
     out = []
@@ -1126,7 +1127,7 @@ def batch_orders(items):
         if not term or not grades:
             raise _BadRequest("each term needs a grade")
         out.append({"id": uuid.uuid4().hex[:8], "term": term, "grades": grades,
-                     "pages": _pages(d.get("pages")), "notes": str(d.get("notes") or "")[:1000],
+                     "pages": _pages(d.get("pages"), max_pages=max_pages), "notes": str(d.get("notes") or "")[:1000],
                      "status": "New", "blueprint_only": False, "bp_auto": True, "bp_preferred": "A",
                      "batch_id": bid, "batch_seq": i, "created": created})
     return out
@@ -2505,6 +2506,7 @@ class H(BaseHTTPRequestHandler):
         me = AW.public_user(user)
         me["products_today"] = LIM.used_today(user["id"])
         me["products_total"] = LIM.used_total(user["id"])
+        me["quota"] = LIM.quota_view(user)
         me["metrics"] = MT.user_metrics(user["id"])
         return self.send(200, {"ok": True, "user": me}, headers=AW.set_cookie(self, token))
 
@@ -2543,6 +2545,7 @@ class H(BaseHTTPRequestHandler):
     def admin_view(self, u):
         today = SDB.row("SELECT started, finished, failed FROM usage WHERE user_id = ? AND day = ?",
                         (u["id"], LIM.today_key())) or {}
+        q = LIM.quota_view(u)
         return {
             "id": u["id"],
             "email": u["email"],
@@ -2550,7 +2553,12 @@ class H(BaseHTTPRequestHandler):
             "status": u["status"],
             "store_name": u.get("store_name") or "",
             "tpt_url": u.get("tpt_url") or "",
+            "plan": q["plan"],
+            "plan_label": q["plan_label"],
             "daily_limit": u.get("daily_limit"),
+            "monthly_limit": q["monthly_limit"],
+            "bonus_credits": q["bonus_credits"],
+            "quota": q,
             "notes": u.get("notes") or "",
             "must_change_password": bool(u.get("must_change_password")),
             "created_at": u.get("created_at"),
@@ -2566,6 +2574,73 @@ class H(BaseHTTPRequestHandler):
             "drive_folder_id": u.get("drive_folder_id") or "",
             "metrics": MT.user_metrics(u["id"]),
         }
+
+    def admin_plans(self):
+        if not self.admin_guard(): return
+        return self.send(200, {"plans": PLANS.list_plans(), "settings": BU.settings()})
+
+    def admin_settings(self, d):
+        me = self.admin_guard()
+        if not me: return
+        d = d or {}
+        updates = {}
+        bounds = {
+            "max_concurrent_builds": (1, 4),
+            "max_daily_products": (1, 200),
+            "build_timeout_min": (30, 300),
+            "owner_unlimited": (0, 1),
+        }
+        for key, (lo, hi) in bounds.items():
+            if key in d and d[key] not in (None, ""):
+                try:
+                    val = int(d[key])
+                except (TypeError, ValueError):
+                    return self.send(400, {"error": f"{key} must be an integer"})
+                if not lo <= val <= hi:
+                    return self.send(400, {"error": f"{key} must be between {lo} and {hi}"})
+                updates[key] = val
+        for key, val in updates.items():
+            SDB.set_setting(key, val)
+        if updates:
+            SA.audit("settings_updated", me["id"], "queue", ", ".join(f"{k}={v}" for k, v in updates.items()), AW.client_ip(self))
+        return self.send(200, {"ok": True, "settings": BU.settings()})
+
+    def account_builds(self, user):
+        rows = SDB.rows(
+            "SELECT id, kind, order_json, status, created_at, started_at, ended_at, error, tokens, images"
+            " FROM builds WHERE user_id = ? ORDER BY created_at DESC LIMIT 40",
+            (user["id"],),
+        )
+        out = []
+        for r in rows:
+            try:
+                o = json.loads(r.get("order_json") or "{}")
+            except Exception:
+                o = {}
+            dur_min = None
+            if r.get("started_at") and r.get("ended_at"):
+                try:
+                    t0 = datetime.fromisoformat(r["started_at"])
+                    t1 = datetime.fromisoformat(r["ended_at"])
+                    dur_min = round(max(0.0, (t1 - t0).total_seconds() / 60.0), 1)
+                except Exception:
+                    dur_min = None
+            out.append({
+                "id": r["id"],
+                "kind": r.get("kind") or "build",
+                "term": o.get("term") or "",
+                "grades": o.get("grades") or [],
+                "pages": o.get("pages"),
+                "status": r.get("status") or "",
+                "created_at": r.get("created_at"),
+                "started_at": r.get("started_at"),
+                "ended_at": r.get("ended_at"),
+                "duration_min": dur_min,
+                "images": r.get("images"),
+                "tokens": r.get("tokens"),
+                "error": r.get("error") or "",
+            })
+        return self.send(200, {"builds": out})
 
     def admin_health(self):
         if not self.admin_guard(): return
@@ -2648,6 +2723,16 @@ class H(BaseHTTPRequestHandler):
     def admin_create(self, d):
         me = self.admin_guard()
         if not me: return
+        plan_key = PLANS.normalize_plan(d.get("plan"))
+        pdef = PLANS.get_plan(plan_key)
+        raw_daily = d.get("daily_limit")
+        raw_monthly = d.get("monthly_limit")
+        try:
+            daily_lim = int(raw_daily) if raw_daily not in (None, "") else int(pdef["daily_limit"])
+            monthly_lim = int(raw_monthly) if raw_monthly not in (None, "") else int(pdef["monthly_limit"])
+            bonus = max(0, int(d.get("bonus_credits") or 0))
+        except (TypeError, ValueError):
+            return self.send(400, {"error": "limits and credits must be integers"})
         try:
             u = SU.create(
                 str(d.get("email") or ""),
@@ -2656,12 +2741,15 @@ class H(BaseHTTPRequestHandler):
                 role="user",
                 store_name=str(d.get("store_name") or ""),
                 tpt_url=str(d.get("tpt_url") or ""),
-                daily_limit=int(d.get("daily_limit") if d.get("daily_limit") not in (None, "") else 2),
+                daily_limit=daily_lim,
                 notes=str(d.get("notes") or ""),
                 must_change_password=True,
                 drive_folder_name=str(d.get("drive_folder_name") or d.get("store_name") or ""),
                 drive_email=str(d.get("drive_email") or ""),
                 drive_permission=str(d.get("drive_permission") or "viewer"),
+                plan=plan_key,
+                monthly_limit=monthly_lim,
+                bonus_credits=bonus,
             )
         except ValueError as e:
             return self.send(400, {"error": str(e)})
@@ -2679,8 +2767,18 @@ class H(BaseHTTPRequestHandler):
         if "drive_permission" in d:
             fields["drive_permission"] = ("writer" if str(d["drive_permission"]).lower()
                                           in ("writer", "editor", "edit") else "viewer")
+        if "plan" in d and d.get("plan") not in (None, ""):
+            pk = PLANS.normalize_plan(d["plan"])
+            fields["plan"] = pk
+            pdef = PLANS.get_plan(pk)
+            if "daily_limit" not in d or d.get("daily_limit") in (None, ""):
+                fields["daily_limit"] = pdef["daily_limit"]
+            if "monthly_limit" not in d or d.get("monthly_limit") in (None, ""):
+                fields["monthly_limit"] = pdef["monthly_limit"]
         if "daily_limit" in d and d.get("daily_limit") not in (None, ""):
             fields["daily_limit"] = int(d["daily_limit"])
+        if "monthly_limit" in d and d.get("monthly_limit") not in (None, ""):
+            fields["monthly_limit"] = int(d["monthly_limit"])
         try:
             if fields:
                 SU.update(uid, actor=me["id"], ip=AW.client_ip(self), **fields)
@@ -2700,6 +2798,12 @@ class H(BaseHTTPRequestHandler):
             if d.get("refund"):
                 LIM.refund(uid, int(d["refund"]))
                 AW.SA.audit("limit_refund", me["id"], uid, str(d["refund"]), AW.client_ip(self))
+            if d.get("grant_credits") not in (None, "", 0):
+                delta = int(d["grant_credits"])
+                if not -50 <= delta <= 500 or delta == 0:
+                    return self.send(400, {"error": "grant_credits must be between -50 and 500 (non-zero)"})
+                SU.grant_credits(uid, delta, actor=me["id"], ip=AW.client_ip(self),
+                                 reason=str(d.get("credit_reason") or "admin grant")[:120])
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         drive = drive_sync_account(SU.get(uid), me["id"], AW.client_ip(self)) if fields else None
@@ -2778,6 +2882,7 @@ class H(BaseHTTPRequestHandler):
             me = AW.public_user(user)
             me["products_today"] = LIM.used_today(user["id"])
             me["products_total"] = LIM.used_total(user["id"])
+            me["quota"] = LIM.quota_view(user)
             me["metrics"] = MT.user_metrics(user["id"])
             return self.send(200, me)
         if AW.enforce() and not user:
@@ -2785,9 +2890,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(401, {"error": "login required"})
             nxt = urllib.parse.quote(self.path or "/", safe="/")
             return AW.redirect(self, "/login?next=" + nxt)
+        if p == "/api/account/builds": return self.account_builds(user)
         if p == "/api/admin/users": return self.admin_users()
         if p == "/api/admin/audit": return self.admin_audit()
         if p == "/api/admin/health": return self.admin_health()
+        if p == "/api/admin/plans": return self.admin_plans()
         if p == "/api/admin/catalog": return self.admin_catalog()
         m = re.match(r"^/api/admin/catalog/([0-9a-f]{32})/([\w.-]+)/([\w.-]+)$", p)
         if m: return self.admin_catalog_thumb(m.group(1), urllib.parse.unquote(m.group(2)),
@@ -2978,6 +3085,7 @@ class H(BaseHTTPRequestHandler):
                 code, out = look_extract(u)
                 return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
+            if p == "/api/admin/settings": return self.admin_settings(d)
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/(ref|font|analyze|preview|import))?$", p)
             if m:
                 me = self.admin_guard()
@@ -3114,7 +3222,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/orders/batch":
                 if not user:
                     return self.send(401, {"error": "login required"})
-                orders = batch_orders((d or {}).get("items"))
+                eff = PLANS.effective_limits(user)
+                orders = batch_orders((d or {}).get("items"), max_items=eff["max_batch"], max_pages=eff["max_pages"])
                 with LOCK:
                     os_ = orders_of(user)
                     os_.extend(orders)
@@ -3129,10 +3238,11 @@ class H(BaseHTTPRequestHandler):
                                        "error": str((out or {}).get("error") or "blueprint did not start")[:200]})
                 return self.send(200, {"ok": True, "orders": orders, "started": started, "errors": errors})
             if p == "/api/orders":
+                eff = PLANS.effective_limits(user)
                 term = re.sub(r"[\r\n\t]+", " ", str(d.get("term", "")).strip())[:120]
                 grades = _clean_grades(d.get("grades", []))
                 bundle = _clean_bundle(user, d["bundle"]) if d.get("bundle") is not None else None
-                pages = _pages(d.get("pages"), max_pages=300 if bundle else 30)
+                pages = _pages(d.get("pages"), max_pages=300 if bundle else eff["max_pages"])
                 o = {"id": uuid.uuid4().hex[:8], "term": term, "grades": grades,
                      "pages": pages, "notes": str(d.get("notes", ""))[:1000], "status": "New",
                      "blueprint_only": bool(d.get("blueprint_only")),
@@ -3172,7 +3282,8 @@ class H(BaseHTTPRequestHandler):
                                 if k not in d:
                                     continue
                                 if k == "pages":
-                                    o[k] = _pages(d[k], max_pages=300 if o.get("bundle") else 30)
+                                    eff = PLANS.effective_limits(user)
+                                    o[k] = _pages(d[k], max_pages=300 if o.get("bundle") else eff["max_pages"])
                                 elif k == "term":
                                     t = re.sub(r"[\r\n\t]+", " ", str(d[k] or "").strip())[:120]
                                     if not t: return self.send(400, {"error": "term required"})

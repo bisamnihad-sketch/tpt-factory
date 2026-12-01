@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, plans
 
 TZ = ZoneInfo("Africa/Casablanca")
 
@@ -22,6 +22,33 @@ def next_reset_iso() -> str:
     now = datetime.now(TZ)
     nxt = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), tzinfo=TZ)
     return nxt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def month_key(day: str | None = None) -> str:
+    return (day or today_key())[:7]
+
+
+def next_month_reset_iso() -> str:
+    """When this month's quota resets (1st of next month midnight Casablanca)."""
+    now = datetime.now(TZ)
+    if now.month == 12:
+        nxt = datetime(now.year + 1, 1, 1, 0, 0, tzinfo=TZ)
+    else:
+        nxt = datetime(now.year, now.month + 1, 1, 0, 0, tzinfo=TZ)
+    return nxt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def used_month(user_id: str, month: str | None = None) -> int:
+    m = month or month_key()
+    r = db.row("SELECT COALESCE(SUM(started), 0) n FROM usage WHERE user_id = ? AND day LIKE ?",
+               (user_id, m + "-%"))
+    return int((r or {}).get("n") or 0)
+
+
+def monthly_limit_of(user: dict) -> int:
+    if (user or {}).get("monthly_limit") is not None:
+        return int(user["monthly_limit"])
+    return int(plans.effective_limits(user)["monthly_limit"])
 
 
 def _day_row(user_id: str, day: str | None = None) -> dict:
@@ -99,47 +126,78 @@ def charge_day(build: dict) -> str:
 
 
 def try_start(user: dict, day: str | None = None) -> tuple[bool, str]:
-    """Reserve one product for today in ONE statement.
-
-    check() + add_started() is a check-then-act pair: two threads both read
-    started < limit and both get through. The conditional UPDATE makes the
-    test and the increment the same atomic step.
-
-    `day` lets enqueue charge the exact day it is about to stamp on the build
-    row, so a build that lands a millisecond after midnight is charged to the
-    day its row records.
-    """
+    """Reserve one product for today atomically under db.LOCK (daily + monthly + bonus credits)."""
     uid = (user or {}).get("id") or ""
     if not uid:
         return False, "no account"
     day = day or today_key()
-    db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
-               " ON CONFLICT(user_id, day) DO NOTHING", (uid, day))
-    limit = limit_of(user)
-    if limit < 0:
-        db.execute("UPDATE usage SET started = started + 1 WHERE user_id = ? AND day = ?", (uid, day))
-        return True, ""
-    changed = db.execute("UPDATE usage SET started = started + 1"
-                         " WHERE user_id = ? AND day = ? AND started < ?", (uid, day, limit))
-    if changed:
-        return True, ""
-    noun = "product" if limit == 1 else "products"
+    with db.LOCK:
+        db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
+                   " ON CONFLICT(user_id, day) DO NOTHING", (uid, day))
+        u_row = db.row("SELECT daily_limit, monthly_limit, bonus_credits, plan, role FROM users WHERE id = ?", (uid,))
+        merged = dict(u_row or {})
+        merged.update({k: v for k, v in (user or {}).items() if v is not None})
+        dlim = limit_of(merged)
+        mlim = monthly_limit_of(merged)
+        used_d = int((db.row("SELECT started FROM usage WHERE user_id = ? AND day = ?", (uid, day)) or {}).get("started") or 0)
+        used_m = used_month(uid, month_key(day))
+        over_daily = dlim >= 0 and used_d >= dlim
+        over_monthly = mlim >= 0 and used_m >= mlim
+        if not over_daily and not over_monthly:
+            db.execute("UPDATE usage SET started = started + 1 WHERE user_id = ? AND day = ?", (uid, day))
+            return True, ""
+        bonus = int((u_row or {}).get("bonus_credits") if u_row and u_row.get("bonus_credits") is not None else (user or {}).get("bonus_credits") or 0)
+        if bonus > 0:
+            changed = db.execute("UPDATE users SET bonus_credits = bonus_credits - 1"
+                                 " WHERE id = ? AND bonus_credits > 0", (uid,))
+            if changed:
+                db.execute("UPDATE usage SET started = started + 1 WHERE user_id = ? AND day = ?", (uid, day))
+                return True, ""
+    if over_monthly:
+        noun = "product" if mlim == 1 else "products"
+        return False, ("You have used all %d %s for this month. Monthly quota resets on the 1st "
+                       "(Casablanca time)." % (mlim, noun))
+    noun = "product" if dlim == 1 else "products"
     return False, ("You have used all %d %s for today. The limit resets at midnight "
-                   "(Casablanca time)." % (limit, noun))
+                   "(Casablanca time)." % (dlim, noun))
 
 
 def limit_of(user: dict) -> int:
     return int((user or {}).get("daily_limit", 2))
 
 
+def quota_view(user: dict) -> dict:
+    eff = plans.effective_limits(user)
+    uid = (user or {}).get("id") or ""
+    return {
+        "plan": eff["plan"],
+        "plan_label": eff["plan_label"],
+        "daily_limit": eff["daily_limit"],
+        "used_today": used_today(uid) if uid else 0,
+        "monthly_limit": eff["monthly_limit"],
+        "used_month": used_month(uid) if uid else 0,
+        "bonus_credits": eff["bonus_credits"],
+        "max_pages": eff["max_pages"],
+        "max_batch": eff["max_batch"],
+        "reset_at": next_reset_iso(),
+        "month_reset_at": next_month_reset_iso(),
+    }
+
+
 def check(user: dict) -> tuple[bool, str]:
     """(allowed, message). The message is what a seller sees, word for word."""
     limit = limit_of(user)
-    if limit < 0:
-        return True, ""
-    used = used_today(user["id"])
-    if used >= limit:
+    if limit >= 0 and used_today(user["id"]) >= limit:
+        if int((user or {}).get("bonus_credits") or 0) > 0:
+            return True, ""
         noun = "product" if limit == 1 else "products"
         return False, ("You have used all %d %s for today. The limit resets at midnight "
                        "(Casablanca time)." % (limit, noun))
+    mlim = monthly_limit_of(user)
+    if mlim >= 0 and used_month(user["id"]) >= mlim:
+        if int((user or {}).get("bonus_credits") or 0) > 0:
+            return True, ""
+        noun = "product" if mlim == 1 else "products"
+        return False, ("You have used all %d %s for this month. Monthly quota resets on the 1st "
+                       "(Casablanca time)." % (mlim, noun))
     return True, ""

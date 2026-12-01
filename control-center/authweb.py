@@ -111,7 +111,13 @@ def public_user(u: dict) -> dict:
         "role": u["role"],
         "store_name": u.get("store_name") or "",
         "tpt_url": u.get("tpt_url") or "",
+        "plan": u.get("plan") or "custom",
         "daily_limit": u.get("daily_limit", 2),
+        "monthly_limit": u.get("monthly_limit", -1) if u.get("monthly_limit") is not None else -1,
+        "bonus_credits": int(u.get("bonus_credits") or 0),
+        "drive_folder_name": u.get("drive_folder_name") or "",
+        "drive_email": u.get("drive_email") or "",
+        "drive_permission": u.get("drive_permission") or "viewer",
         "must_change_password": bool(u.get("must_change_password")),
     }
 

@@ -9,11 +9,12 @@ import re
 import uuid
 from datetime import datetime, timezone
 
-from . import auth, db
+from . import auth, db, plans
 
 EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 
 EDITABLE = ("store_name", "tpt_url", "notes", "status", "role", "daily_limit",
+            "plan", "monthly_limit", "bonus_credits",
             "must_change_password", "drive_folder_name", "drive_email",
             "drive_folder_id", "drive_permission")
 
@@ -54,9 +55,10 @@ def list_all() -> list[dict]:
 
 def create(email: str, password: str, actor: str | None = None, ip: str = "",
            role: str = "user", store_name: str = "", tpt_url: str = "",
-           daily_limit: int = 2, notes: str = "", must_change_password: bool = True,
+           daily_limit: int | None = None, notes: str = "", must_change_password: bool = True,
            drive_folder_name: str = "", drive_email: str = "",
-           drive_permission: str = "viewer") -> dict:
+           drive_permission: str = "viewer", plan: str = "custom",
+           monthly_limit: int | None = None, bonus_credits: int = 0) -> dict:
     e = _clean_email(email)
     if by_email(e):
         raise ValueError("an account already exists for that email")
@@ -65,23 +67,29 @@ def create(email: str, password: str, actor: str | None = None, ip: str = "",
         raise ValueError("password needs " + ", ".join(problems))
     if role not in ("user", "owner"):
         role = "user"
+    plan_key = plans.normalize_plan(plan)
+    pdef = plans.get_plan(plan_key)
+    eff_daily = int(daily_limit) if daily_limit is not None else int(pdef["daily_limit"])
+    eff_monthly = int(monthly_limit) if monthly_limit is not None else int(pdef["monthly_limit"])
+    eff_bonus = max(0, int(bonus_credits or 0))
     uid = uuid.uuid4().hex[:32]
     t = _now()
     db.execute(
         "INSERT INTO users(id, email, password_hash, role, status, store_name, tpt_url,"
-        " daily_limit, must_change_password, notes, drive_folder_name, drive_email,"
-        " drive_permission, created_at, updated_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " daily_limit, plan, monthly_limit, bonus_credits, must_change_password, notes,"
+        " drive_folder_name, drive_email, drive_permission, created_at, updated_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (uid, e, auth.hash_password(password), role, "active", store_name.strip(),
-         tpt_url.strip(), int(daily_limit), 1 if must_change_password else 0,
-         notes.strip(), (drive_folder_name or store_name).strip(), drive_email.strip().lower(),
+         tpt_url.strip(), eff_daily, plan_key, eff_monthly, eff_bonus,
+         1 if must_change_password else 0, notes.strip(),
+         (drive_folder_name or store_name).strip(), drive_email.strip().lower(),
          drive_permission or "viewer", t, t),
     )
     db.execute("INSERT INTO usage(user_id, day, started, finished, failed) VALUES(?,?,0,0,0)"
                " ON CONFLICT(user_id, day) DO NOTHING",
                (uid, _day()))
     if actor:
-        auth.audit("user_created", actor, e, "role=%s limit=%s" % (role, daily_limit), ip)
+        auth.audit("user_created", actor, e, "role=%s plan=%s limit=%s" % (role, plan_key, eff_daily), ip)
     return get(uid)
 
 
@@ -98,8 +106,12 @@ def update(uid: str, actor: str | None = None, ip: str = "", **fields) -> dict:
     for k, v in fields.items():
         if k not in EDITABLE:
             continue
-        if k == "daily_limit":
+        if k in ("daily_limit", "monthly_limit"):
             v = int(v)
+        if k == "bonus_credits":
+            v = max(0, int(v))
+        if k == "plan":
+            v = plans.normalize_plan(v)
         if k == "must_change_password":
             v = 1 if v else 0
         if k == "role" and v not in ("user", "owner"):
@@ -118,6 +130,24 @@ def update(uid: str, actor: str | None = None, ip: str = "", **fields) -> dict:
     db.execute("UPDATE users SET %s WHERE id = ?" % ", ".join(sets), tuple(args))
     if actor:
         auth.audit("user_updated", actor, u["email"], ", ".join(sorted(fields)), ip)
+    return get(uid)
+
+
+def grant_credits(uid: str, delta: int, actor: str | None = None, ip: str = "", reason: str = "") -> dict:
+    """Atomically add or remove bonus build credits (clamped at 0)."""
+    delta = int(delta)
+    if delta == 0:
+        raise ValueError("credit change must be non-zero")
+    with db.LOCK:
+        u = get(uid)
+        if not u:
+            raise ValueError("no such account")
+        db.execute(
+            "UPDATE users SET bonus_credits = MAX(0, bonus_credits + ?), updated_at = ? WHERE id = ?",
+            (delta, _now(), uid),
+        )
+    if actor:
+        auth.audit("credits_updated", actor, u["email"], "delta=%d reason=%s" % (delta, reason), ip)
     return get(uid)
 
 

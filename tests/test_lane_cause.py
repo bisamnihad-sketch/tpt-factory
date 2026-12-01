@@ -34,6 +34,20 @@ class LaneCause(unittest.TestCase):
         got = self.S.lane_cause('build failed', path)
         self.assertIn('billing disabled', got)
 
+    def test_gateway_memory_loss_is_named(self):
+        # f226929b, 2026-12-01: two builds at once, host memory critical, the
+        # gateway lost the worker and the log closed on the disconnect line.
+        path = self.log(
+            'Managed worker lost: managed_worker_failed\n'
+            'ws send failed error_type=WebSocketDisconnect\n'
+            'kanban dispatch: system memory pressure is critical\n'
+            '\u2664 Hermes\n'
+            'Gateway disconnected; turn outcome is unknown. Resume the printed session ID\n'
+        )
+        got = self.S.lane_cause('process exited without a result file', path)
+        self.assertIn('ran out of memory', got)
+        self.assertIn('one at a time', got)
+
     def test_specific_reason_is_left_alone(self):
         path = self.log('Out of credits')
         self.assertEqual(self.S.lane_cause(

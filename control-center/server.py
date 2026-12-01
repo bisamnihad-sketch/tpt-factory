@@ -2001,6 +2001,8 @@ LANE_CAUSES = (
      "the model lane rejected its credentials"),
     (r"\b429\b|rate limit|too many requests",
      "the model lane is rate limited"),
+    (r"gateway disconnected|managed worker lost|memory pressure is (?:elevated|critical)",
+     "the host ran out of memory and the gateway lost the build agent"),
 )
 LANE_HINT = {
     "the build agent's model lane is out of credits":
@@ -2012,6 +2014,8 @@ LANE_HINT = {
     "the model lane rejected its credentials":
         "sign the provider in again, then rebuild",
     "the model lane is rate limited": "rebuild in a few minutes",
+    "the host ran out of memory and the gateway lost the build agent":
+        "builds now run one at a time (cap 1) — just rebuild the order",
 }
 
 

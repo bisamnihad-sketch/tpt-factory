@@ -22,6 +22,18 @@ class PrekBand(unittest.TestCase):
         self.assertNotIn("beginning_sound", BP.allowed_types("prek"))
         self.assertIn("beginning_sound", BP.allowed_types("k"))
 
+    def test_prek_writing_types_are_dotted_model_only(self):
+        # A "writing activities preschool" order needs >=50% writing pages, and the
+        # band is the ceiling for that: PreK writing is tracing a dotted model or
+        # labeling from a bank, never independent writing. Band and checker agree.
+        for t in ("trace_words", "trace_and_copy_words", "trace_sentences", "label_picture"):
+            self.assertIn(t, BP.allowed_types("prek"), t)
+            content = {"slug": "x", "term": "december writing activities preschool",
+                       "grade": "PreK",
+                       "activities": [{"type": t, "title": "Write It", "skill": "writing",
+                                       "kind": "writing", "params": {}}]}
+            self.assertEqual(GR.check_bands(content), [], (t, GR.check_bands(content)))
+
     def test_repair_retypes_it(self):
         bp = bp_with("beginning_sound")
         notes = BP.fix_types(bp, "prek")

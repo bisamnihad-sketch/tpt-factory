@@ -199,7 +199,6 @@ PREK_NOT_ON_GRADE = {
     "compare_quantities": "writing <, > or = symbols",
     "addition_pictures": "addition (K)",
     "subtraction_crossout": "subtraction (K)",
-    "trace_and_copy_words": "copying words with no dotted model",
     "letter_sound_write": "writing the letter for a sound with no dotted model",
     "beginning_sound": "letter-sound work, which the PreK anchor leaves to Kindergarten "
                        "(PreK is no reading beyond a name)",

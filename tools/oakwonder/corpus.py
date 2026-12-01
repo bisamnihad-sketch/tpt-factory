@@ -178,15 +178,44 @@ def for_term(term: str, grades, exclude: str | None = None) -> list[dict]:
     return out
 
 
-def repeats(content: dict, folder: Path | None = None) -> list[dict]:
+def _caller_workspace(folder: Path | None = None) -> str:
+    """Return the tenant workspace id when called from a seller workspace, else 'owner'."""
+    env = os.environ.get("TPT_CORPUS_ROOTS")
+    candidates = []
+    if folder is not None:
+        candidates.append(Path(folder).resolve())
+    oak_root = os.environ.get("OAK_ROOT")
+    if oak_root:
+        candidates.append(Path(oak_root).resolve())
+    if env:
+        roots = [Path(x).resolve() for x in env.split(os.pathsep) if x]
+        for cand in candidates:
+            for i, root in enumerate(roots):
+                if cand == root or root in cand.parents:
+                    return f"root{i}"
+        return "owner"
+    ws_base = WS_BASE.resolve()
+    for cand in candidates:
+        if ws_base in cand.parents:
+            rel = cand.relative_to(ws_base)
+            if rel.parts:
+                return rel.parts[0]
+    return "owner"
+
+
+def repeats(content: dict, folder: Path | None = None, caller_workspace: str | None = None) -> list[dict]:
     """Pages of `content` that repeat a page another packet already ships, with the product."""
     slug = content.get("slug") or (folder.name if folder else "")
     mine = {_base(slug), _base(content.get("rebuild_of") or "")} - {""}
     band = norm_band(content.get("grades") or content.get("grade"))
+    caller_ws = caller_workspace or _caller_workspace(folder)
     peers = [p for p in packets() if p["base"] not in mine and (not band or not p["band"] or band & p["band"])]
     titles: dict[str, str] = {}; typeart: dict[tuple[str, str], str] = {}
     for p in peers:
-        name = p["slug"] if p["workspace"] == "owner" else f"{p['slug']} (another store)"
+        if caller_ws != "owner" and p["workspace"] != caller_ws:
+            name = "another store in the catalogue"
+        else:
+            name = p["slug"] if p["workspace"] == "owner" else f"{p['slug']} (another store)"
         for pg in p["pages"]:
             if pg["ntitle"]:
                 titles.setdefault(pg["ntitle"], name)
@@ -217,16 +246,16 @@ def check(content: dict, folder: Path | None = None) -> dict:
     errs, warns = [], []
     for r in rep:
         if r["why"] == "title":
-            errs.append(f"p{r['i'] + 3} '{r['title']}': the title is already used by {r['same_as']} "
+            errs.append(f"activity #{r['i']} (p{r['i'] + 3}) '{r['title']}': the title is already used by {r['same_as']} "
                         f"(same grade band); give the page a title of its own")
     ta = [r for r in rep if r["why"] == "type+art"]
     if len(ta) > MAX_TYPE_ART_REPEATS:
         for r in ta:
-            errs.append(f"p{r['i'] + 3} '{r['title']}': {r['type']} with '{r['art']}' already ships in "
+            errs.append(f"activity #{r['i']} (p{r['i'] + 3}) '{r['title']}': {r['type']} with '{r['art']}' already ships in "
                         f"{r['same_as']}; {len(ta)} pages repeat a type+picture from the catalogue "
                         f"(max {MAX_TYPE_ART_REPEATS}) - use another page type or another picture")
     else:
-        warns += [f"p{r['i'] + 3} '{r['title']}': {r['type']} with '{r['art']}' also ships in {r['same_as']}"
+        warns += [f"activity #{r['i']} (p{r['i'] + 3}) '{r['title']}': {r['type']} with '{r['art']}' also ships in {r['same_as']}"
                   for r in ta]
     legacy = folder is not None and exempt(folder)
     if content.get("rebuild_of") or legacy:

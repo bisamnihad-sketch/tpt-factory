@@ -222,8 +222,86 @@
     const mail = $("#acctEmail");
     if (mail) { mail.textContent = me.email; mail.title = me.email; }
     if (me.store_name) { const n = $(".brand-name"); if (n) n.textContent = me.store_name; }
+    renderQuota(me);
 
     if (me.must_change_password) changePassword(true);
+  }
+
+  function renderQuota(me) {
+    const el = $("#useToday");
+    if (!el || !me) return;
+    const q = me.quota || {};
+    if (me.role === "owner" && (q.daily_limit ?? -1) < 0) {
+      el.textContent = `${q.plan_label || "Studio Owner"} · Unlimited`;
+      el.title = "Owner account (unlimited builds)";
+      el.hidden = false;
+      return;
+    }
+    const dCap = (q.daily_limit ?? me.daily_limit ?? 2);
+    const dStr = dCap < 0 ? "∞" : `${q.used_today ?? me.products_today ?? 0}/${dCap}`;
+    const mLim = q.monthly_limit ?? me.monthly_limit ?? -1;
+    const mStr = mLim >= 0 ? ` · ${q.used_month ?? 0}/${mLim} mo` : "";
+    const cr = q.bonus_credits ?? me.bonus_credits ?? 0;
+    const crStr = cr > 0 ? ` · +${cr} cr` : "";
+    el.textContent = `${q.plan_label || "Custom"} · ${dStr} today${mStr}${crStr}`;
+    el.title = q.reset_at ? ("Daily reset: " + new Date(q.reset_at).toLocaleString()) : "";
+    el.hidden = false;
+  }
+
+  async function refreshQuota() {
+    try {
+      const me = await api("/api/auth/me");
+      OW.me = me;
+      renderQuota(me);
+    } catch (e) { /* keep existing header */ }
+  }
+
+  async function openAccountModal() {
+    let me = OW.me || {};
+    let builds = [];
+    try {
+      const [m, b] = await Promise.all([
+        api("/api/auth/me"),
+        api("/api/account/builds").catch(() => ({ builds: [] })),
+      ]);
+      me = m; OW.me = m; renderQuota(m);
+      builds = b.builds || [];
+    } catch (e) {
+      toast(e.message || "Could not load account details.", "error");
+      return;
+    }
+    const q = me.quota || {};
+    const dLim = q.daily_limit < 0 ? "Unlimited" : `${q.used_today || 0} / ${q.daily_limit}`;
+    const mLim = q.monthly_limit < 0 ? "Unlimited" : `${q.used_month || 0} / ${q.monthly_limit}`;
+    const rowsHtml = builds.length
+      ? `<table class="adm acct-builds"><thead><tr><th>Term</th><th>Grade</th><th>Status</th><th class="r">Time</th><th class="r">Imgs</th></tr></thead><tbody>`
+        + builds.slice(0, 15).map(b => `<tr>
+            <td>${esc(b.term || b.id)}${b.error ? `<div class="muted small">${esc(b.error.slice(0, 90))}</div>` : ""}</td>
+            <td class="mono small">${esc((b.grades || []).join(", ") || "—")}</td>
+            <td><span class="pill">${esc(b.status || "—")}</span></td>
+            <td class="r mono small">${b.duration_min != null ? esc(b.duration_min + "m") : "—"}</td>
+            <td class="r mono small">${b.images != null ? esc(b.images) : "—"}</td>
+          </tr>`).join("")
+        + `</tbody></table>`
+      : '<p class="muted small">No builds yet.</p>';
+    await modal({
+      title: "Account & Usage",
+      wide: true,
+      body: `
+        <div class="cat-kpis" style="margin-bottom:14px">
+          <div class="cat-kpi"><span class="cat-kpi-n">${esc(q.plan_label || "Custom")}</span><span class="cat-kpi-l">Plan</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n">${esc(dLim)}</span><span class="cat-kpi-l">Used today</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n">${esc(mLim)}</span><span class="cat-kpi-l">Used this month</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n">${esc(q.bonus_credits || 0)}</span><span class="cat-kpi-l">Bonus credits</span></div>
+        </div>
+        <p class="small muted" style="margin-bottom:10px">
+          Store: <b>${esc(me.store_name || "—")}</b> · Drive: <b>${esc(me.drive_folder_name || me.store_name || "—")}</b> (${esc(me.drive_email || "not set")})
+          ${q.reset_at ? " · Daily reset " + esc(new Date(q.reset_at).toLocaleString()) : ""}
+        </p>
+        <h3 class="subhead" style="margin:10px 0 6px">Recent builds</h3>
+        <div class="tscroll" style="max-height:42vh;overflow:auto">${rowsHtml}</div>`,
+      actions: [{ label: "Close", value: "" }],
+    });
   }
 
   function changePassword(forced) {
@@ -263,6 +341,8 @@
   }
 
   function wireAccount() {
+    const info = $("#acctInfo");
+    if (info) info.addEventListener("click", openAccountModal);
     const pw = $("#acctPw");
     if (pw) pw.addEventListener("click", () => changePassword(false));
     const out = $("#acctOut");
@@ -291,6 +371,7 @@
     if (drawer && !drawer.hidden) { drawer.hidden = true; document.body.classList.remove("ex-open"); }
     const panel = document.getElementById(name);
     if (panel) panel.scrollIntoView({ block: "start" });
+    if (name === "orders" || name === "products") refreshQuota();
     document.dispatchEvent(new CustomEvent("ow:panel", { detail: name }));
   }
 
@@ -348,6 +429,7 @@
   Object.assign(OW, {
     $, $$, esc, api, toast, copy, modal, confirm: confirmOpts, btnClass,
     fmt, shortDate, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
+    refreshQuota, openAccountModal,
     state: OW.state || { terms: null, orders: [], products: null, webhook: null, queue: null },
     GRADES: ["PreK", "K", "1st", "2nd"],
   });

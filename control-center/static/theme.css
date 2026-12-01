@@ -935,5 +935,7 @@ select.field {
 .bp-table td { padding: 2px 4px; border-top: 1px solid var(--line); vertical-align: top; }
 .bp-table code { font-size: 11px; }
 .hint.ok { color: var(--ok, #5fbf7f); }
+.cat-kpi-n.bad { color: var(--danger); }
+.acct-builds th, .acct-builds td { padding: 7px 10px; }
 .spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line-3); border-top-color: var(--accent); border-radius: 50%; animation: bpspin .9s linear infinite; vertical-align: -1px; }
 @keyframes bpspin { to { transform: rotate(360deg); } }

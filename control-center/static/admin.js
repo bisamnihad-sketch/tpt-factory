@@ -7,6 +7,8 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   let USERS = [];
+  let PLANS = [];
+  let SETTINGS = {};
   let RESET = "";
 
   function toast(msg, kind) {
@@ -53,24 +55,53 @@
     catch (_) { return ts.slice(0, 10); }
   }
 
+  function formatQuota(used, lim, extra) {
+    const cap = lim < 0 ? "∞" : String(lim);
+    return `${used} / ${cap}${extra || ""}`;
+  }
+
+  function renderHealth(h, settings) {
+    if (!h) return;
+    const set = (id, v, warn) => {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = v;
+      el.classList.toggle("bad", Boolean(warn));
+    };
+    const conc = (settings && settings.max_concurrent_builds) || 1;
+    set("#ahQueue", `${h.running_builds ?? 0}/${conc} · ${h.queued_builds ?? 0} q`);
+    set("#ahUsers", String(h.active_users ?? "—"));
+    set("#ahDisk", h.disk_free_gb != null ? `${h.disk_free_gb} GB (${h.disk_used_pct}%)` : "—", (h.disk_used_pct || 0) >= 85);
+    set("#ahRam", h.mem_avail_mb != null ? `${Math.round(h.mem_avail_mb)} MB` : "—", (h.mem_avail_mb || 9999) < 700);
+    set("#ahBackup", h.latest_backup ? h.latest_backup.replace("app-", "").replace(".db", "") : "none", !h.latest_backup);
+  }
+
   function render() {
     const q = ($("#admQ") && $("#admQ").value || "").trim().toLowerCase();
-    const rows = USERS.filter(u => !q || (u.email + " " + (u.store_name || "")).toLowerCase().includes(q));
+    const rows = USERS.filter(u => !q || (u.email + " " + (u.store_name || "") + " " + (u.plan_label || u.plan || "")).toLowerCase().includes(q));
     $("#admCount").textContent = rows.length + " of " + USERS.length;
     if (!rows.length) {
       $("#admRows").innerHTML = '<tr><td colspan="9" class="muted">No accounts match.</td></tr>';
       return;
     }
-    $("#admRows").innerHTML = rows.map(u => `
+    $("#admRows").innerHTML = rows.map(u => {
+      const qu = u.quota || {};
+      const m = u.metrics || {};
+      const mUsed = qu.used_month ?? 0;
+      const mLim = qu.monthly_limit ?? u.monthly_limit ?? -1;
+      const cr = qu.bonus_credits ?? u.bonus_credits ?? 0;
+      const crTxt = cr > 0 ? ` (+${cr})` : "";
+      const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${m.total_images || 0} img${m.avg_duration_min ? ` · ${m.avg_duration_min}m` : ""}`;
+      return `
       <tr data-id="${esc(u.id)}">
         <td class="mono">${esc(u.email)}</td>
         <td>${esc(u.store_name || "—")}</td>
+        <td><span class="pill">${esc(qu.plan_label || u.plan || "Custom")}</span></td>
         <td>${pill(u)}</td>
-        <td class="r mono">${u.daily_limit < 0 ? "∞" : u.daily_limit}</td>
-        <td class="r mono">${u.products_today}</td>
-        <td class="r mono">${u.products_total}</td>
+        <td class="r mono">${formatQuota(u.products_today, u.daily_limit)}</td>
+        <td class="r mono">${formatQuota(mUsed, mLim, crTxt)}</td>
+        <td class="mono small">${esc(costTxt)}</td>
         <td class="mono small">${when(u.last_login)}</td>
-        <td class="mono small">${when(u.created_at)}</td>
         <td class="r">
           <button type="button" class="btn btn-sm" data-act="edit">Edit</button>
           <button type="button" class="btn btn-sm" data-act="catalog">Catalogue</button>
@@ -79,19 +110,27 @@
           ${u.role === "owner" ? "" : `<button type="button" class="btn btn-sm" data-act="toggle">${u.status === "active" ? "Disable" : "Enable"}</button>
           <button type="button" class="btn btn-sm btn-ghost" data-act="del">Delete</button>`}
         </td>
-      </tr>`).join("");
+      </tr>`;
+    }).join("");
   }
 
   async function load() {
     try {
-      const d = await api("/api/admin/users");
+      const [d, p, h] = await Promise.all([
+        api("/api/admin/users"),
+        api("/api/admin/plans").catch(() => ({ plans: [], settings: {} })),
+        api("/api/admin/health").catch(() => null),
+      ]);
       USERS = d.users || [];
+      PLANS = p.plans || [];
+      SETTINGS = p.settings || {};
       RESET = d.reset_at || "";
       if ($("#admReset")) {
         $("#admReset").textContent = RESET
           ? "Limits reset " + new Date(RESET).toLocaleString()
           : "";
       }
+      renderHealth(h, SETTINGS);
       render();
     } catch (e) {
       $("#admRows").innerHTML = `<tr><td colspan="9" class="muted">${esc(e.message)}</td></tr>`;
@@ -101,6 +140,14 @@
   const formHTML = u => {
     const isEdit = !!u;
     u = u || {};
+    const curPlan = u.plan || "custom";
+    const planOpts = (PLANS.length ? PLANS : [
+      { id: "starter", label: "Starter" },
+      { id: "pro", label: "Pro" },
+      { id: "studio", label: "Studio" },
+      { id: "unlimited", label: "Unlimited" },
+      { id: "custom", label: "Custom" },
+    ]).map(p => `<option value="${esc(p.id)}"${curPlan === p.id ? " selected" : ""}>${esc(p.label)}</option>`).join("");
     return `
       <label class="label" for="f-email">Email</label>
       <input id="f-email" class="field" type="email" value="${esc(u.email || "")}" ${isEdit ? "disabled" : ""} spellcheck="false" autocomplete="off">
@@ -108,8 +155,12 @@
       <input id="f-store" class="field" type="text" value="${esc(u.store_name || "")}" placeholder="Bright Sprouts Studio">
       <label class="label" for="f-url">TpT shop URL</label>
       <input id="f-url" class="field" type="url" value="${esc(u.tpt_url || "")}" placeholder="https://www.teacherspayteachers.com/store/...">
+      <label class="label" for="f-plan">Plan tier</label>
+      <select id="f-plan" class="field">${planOpts}</select>
       <label class="label" for="f-limit">Daily product limit <span class="muted">(-1 = unlimited)</span></label>
       <input id="f-limit" class="field" type="number" min="-1" step="1" value="${u.daily_limit ?? 2}">
+      <label class="label" for="f-mlimit">Monthly product limit <span class="muted">(-1 = unlimited)</span></label>
+      <input id="f-mlimit" class="field" type="number" min="-1" step="1" value="${u.monthly_limit ?? -1}">
       <label class="label" for="f-pw">${isEdit ? "New password <span class=\"muted\">(leave empty to keep)</span>" : "Temporary password"}</label>
       <input id="f-pw" class="field" type="password" autocomplete="new-password" placeholder="${isEdit ? "unchanged" : "at least 10 characters"}">
       <label class="label" for="f-drive">Google Drive store folder</label>
@@ -126,10 +177,23 @@
       <input id="f-notes" class="field" type="text" value="${esc(u.notes || "")}">`;
   };
 
+  function wirePlanAutofill() {
+    const sel = $("#f-plan");
+    if (!sel) return;
+    sel.addEventListener("change", () => {
+      const p = PLANS.find(x => x.id === sel.value);
+      if (!p || p.id === "custom") return;
+      if ($("#f-limit")) $("#f-limit").value = p.daily_limit;
+      if ($("#f-mlimit")) $("#f-mlimit").value = p.monthly_limit;
+    });
+  }
+
   const readForm = () => ({
     store_name: $("#f-store").value.trim(),
     tpt_url: $("#f-url").value.trim(),
+    plan: ($("#f-plan") || {}).value || "custom",
     daily_limit: $("#f-limit").value,
+    monthly_limit: ($("#f-mlimit") || {}).value ?? -1,
     notes: $("#f-notes").value.trim(),
     drive_folder_name: ($("#f-drive") || {}).value ? $("#f-drive").value.trim() : "",
     drive_email: ($("#f-gmail") || {}).value ? $("#f-gmail").value.trim() : "",
@@ -140,6 +204,7 @@
     modal("New user", formHTML(null),
       '<button type="button" class="btn" data-modal-close>Cancel</button>'
       + '<button type="button" class="btn btn-primary" id="f-save">Create account</button>');
+    wirePlanAutofill();
     $("#f-save").addEventListener("click", async () => {
       const email = $("#f-email").value.trim();
       const password = $("#f-pw").value;
@@ -157,15 +222,30 @@
   }
 
   function editUser(u) {
-    modal("Edit " + u.email, formHTML(u),
+    modal("Edit " + u.email, formHTML(u)
+      + `<p class="hint">Bonus credits available: <b class="mono">${u.bonus_credits || 0}</b></p>`,
       '<button type="button" class="btn" data-modal-close>Cancel</button>'
-      + '<button type="button" class="btn" id="f-refund">Refund 1 product</button>'
+      + '<button type="button" class="btn" id="f-refund">Refund 1</button>'
+      + '<button type="button" class="btn" id="f-credits">+5 credits</button>'
       + (u.role === "owner" ? "" : '<button type="button" class="btn" id="f-brand">Branding…</button>')
       + '<button type="button" class="btn btn-primary" id="f-save">Save</button>');
+    wirePlanAutofill();
     if ($("#f-brand")) $("#f-brand").addEventListener("click", () => brandUser(u));
     $("#f-refund").addEventListener("click", async () => {
       try { await api("/api/admin/users/" + u.id, "POST", { refund: 1 }); toast("One product given back."); load(); }
       catch (e) { toast(e.message, "error"); }
+    });
+    $("#f-credits").addEventListener("click", async () => {
+      const raw = prompt("Credits to add (use negative to deduct):", "5");
+      if (raw == null || !raw.trim()) return;
+      const n = parseInt(raw, 10);
+      if (!n) { toast("Enter a non-zero integer.", "error"); return; }
+      try {
+        await api("/api/admin/users/" + u.id, "POST", { grant_credits: n, credit_reason: "admin console" });
+        toast(`Updated bonus credits (${n > 0 ? "+" + n : n}).`);
+        closeModal();
+        load();
+      } catch (e) { toast(e.message, "error"); }
     });
     $("#f-save").addEventListener("click", async () => {
       const body = readForm();
@@ -176,6 +256,31 @@
         closeModal(); toast("Saved.");
         if (r.drive && r.drive.ok) toast("Drive folder linked and shared.");
         else if (r.drive && r.drive.error) toast("Drive: " + r.drive.error, "error");
+        load();
+      } catch (e) { toast(e.message, "error"); }
+    });
+  }
+
+  function openSettings() {
+    const s = SETTINGS || {};
+    modal("Queue settings",
+      `<label class="label" for="s-conc">Max concurrent builds (1–4)</label>
+       <input id="s-conc" class="field" type="number" min="1" max="4" value="${s.max_concurrent ?? s.max_concurrent_builds ?? 1}">
+       <label class="label" for="s-cap">Global daily build cap (1–200)</label>
+       <input id="s-cap" class="field" type="number" min="1" max="200" value="${s.daily_cap ?? s.max_daily_products ?? 20}">
+       <label class="label" for="s-to">Build timeout minutes (30–300)</label>
+       <input id="s-to" class="field" type="number" min="30" max="300" value="${s.timeout_min ?? s.build_timeout_min ?? 150}">`,
+      '<button type="button" class="btn" data-modal-close>Cancel</button>'
+      + '<button type="button" class="btn btn-primary" id="s-save">Save settings</button>');
+    $("#s-save").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/settings", "POST", {
+          max_concurrent_builds: parseInt($("#s-conc").value, 10),
+          max_daily_products: parseInt($("#s-cap").value, 10),
+          build_timeout_min: parseInt($("#s-to").value, 10),
+        });
+        closeModal();
+        toast("Queue settings saved.");
         load();
       } catch (e) { toast(e.message, "error"); }
     });
@@ -371,6 +476,7 @@
     if ($("#admNew")) $("#admNew").addEventListener("click", createUser);
     if ($("#admReload")) $("#admReload").addEventListener("click", load);
     if ($("#admAuditBtn")) $("#admAuditBtn").addEventListener("click", audit);
+    if ($("#admSettingsBtn")) $("#admSettingsBtn").addEventListener("click", openSettings);
     if ($("#admQ")) $("#admQ").addEventListener("input", render);
     const body = $("#admRows");
     body.addEventListener("click", e => {

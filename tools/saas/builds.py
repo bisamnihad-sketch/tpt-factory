@@ -163,6 +163,20 @@ def started_today_global() -> int:
     return int((r or {}).get("n") or 0)
 
 
+def dispatched_today_global() -> int:
+    """Builds dispatched today (building or finished), excluding still-queued rows."""
+    today = LIM.today_key()
+    rows = db.rows(
+        "SELECT status, created_at, started_at FROM builds"
+        " WHERE status IN ('building', 'done')"
+    )
+    n = 0
+    for r in rows:
+        if LIM.charge_day({"created_at": r.get("started_at") or r.get("created_at")}) == today:
+            n += 1
+    return n
+
+
 def mark(oid: str, **fields) -> None:
     if not fields:
         return
@@ -175,33 +189,38 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
     oid = (order or {}).get("id") or ""
     if not oid:
         return 400, {"error": "order id required"}
-    now = _now()
-    cday = LIM.charge_day({"created_at": now})   # one day for the row AND the charge
-    have = _row(oid)
-    # an id that belongs to another account must never be re-queued under this one
-    if have and have.get("user_id") and have["user_id"] != (user or {}).get("id"):
-        return 409, {"error": "this order id is already in use"}
-    if have and have["status"] in ("queued", "building"):
-        return 409, {"error": "this order is already %s" % have["status"],
-                     "build": get(oid)}
-    if limit_check:
-        allowed, msg = limit_check(user)
-        if not allowed:
-            return 429, {"error": msg}
-        LIM.add_started(user["id"], day=cday)
-    else:
-        allowed, msg = LIM.try_start(user, day=cday)   # atomic: check and charge together
-        if not allowed:
-            return 429, {"error": msg}
-    if have:
-        db.execute("UPDATE builds SET status = 'queued', created_at = ?, started_at = NULL,"
-                   " ended_at = NULL, error = '', pid = NULL, order_json = ?, kind = ?"
-                   " WHERE id = ?", (now, json.dumps(order), kind, oid))
-    else:
-        db.execute("INSERT INTO builds(id, user_id, kind, order_json, status, created_at)"
-                   " VALUES(?,?,?,?, 'queued', ?)",
-                   (oid, user["id"], kind, json.dumps(order), now))
-    return 200, {"ok": True, "queued": True, "position": position(oid), "build": get(oid)}
+    with BUILD_LOCK:
+        now = _now()
+        cday = LIM.charge_day({"created_at": now})   # one day for the row AND the charge
+        have = _row(oid)
+        # an id that belongs to another account must never be re-queued under this one
+        if have and have.get("user_id") and have["user_id"] != (user or {}).get("id"):
+            return 409, {"error": "this order id is already in use"}
+        if have and have["status"] in ("queued", "building"):
+            return 409, {"error": "this order is already %s" % have["status"],
+                         "build": get(oid)}
+        st = settings()
+        is_owner = bool(user) and user.get("role") == "owner"
+        if not (is_owner and st["owner_unlimited"]) and started_today_global() >= st["daily_cap"]:
+            return 429, {"error": "Studio daily build capacity (%d) reached. Please try again tomorrow." % st["daily_cap"]}
+        if limit_check:
+            allowed, msg = limit_check(user)
+            if not allowed:
+                return 429, {"error": msg}
+            LIM.add_started(user["id"], day=cday)
+        else:
+            allowed, msg = LIM.try_start(user, day=cday)   # atomic: check and charge together
+            if not allowed:
+                return 429, {"error": msg}
+        if have:
+            db.execute("UPDATE builds SET status = 'queued', created_at = ?, started_at = NULL,"
+                       " ended_at = NULL, error = '', pid = NULL, order_json = ?, kind = ?"
+                       " WHERE id = ?", (now, json.dumps(order), kind, oid))
+        else:
+            db.execute("INSERT INTO builds(id, user_id, kind, order_json, status, created_at)"
+                       " VALUES(?,?,?,?, 'queued', ?)",
+                       (oid, user["id"], kind, json.dumps(order), now))
+        return 200, {"ok": True, "queued": True, "position": position(oid), "build": get(oid)}
 
 
 def _pid_is_hermes(pid: int) -> bool:

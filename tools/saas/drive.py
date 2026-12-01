@@ -16,9 +16,11 @@ are delivered automatically (server.drive_auto_deliver), with a manual retry.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import mimetypes
 import os
+import tempfile
 import time
 from pathlib import Path
 
@@ -42,12 +44,32 @@ def _creds():
     data = json.loads(Path(TOKEN_PATH).read_text())
     creds = Credentials.from_authorized_user_file(TOKEN_PATH, scopes=data.get("scopes"))
     if not creds.valid and creds.refresh_token:
-        creds.refresh(GReq())
-        Path(TOKEN_PATH).write_text(creds.to_json())
-        try:
-            os.chmod(TOKEN_PATH, 0o600)
-        except OSError:
-            pass
+        lock_path = TOKEN_PATH + ".lock"
+        with open(lock_path, "a+", encoding="utf-8") as lfh:
+            fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+            # Re-read in case another process already refreshed while we waited
+            data2 = json.loads(Path(TOKEN_PATH).read_text())
+            creds = Credentials.from_authorized_user_file(TOKEN_PATH, scopes=data2.get("scopes"))
+            if not creds.valid and creds.refresh_token:
+                creds.refresh(GReq())
+                tmp = tempfile.NamedTemporaryFile(
+                    "w", dir=os.path.dirname(TOKEN_PATH), prefix=".token.", suffix=".tmp",
+                    delete=False, encoding="utf-8",
+                )
+                try:
+                    tmp.write(creds.to_json())
+                    tmp.flush()
+                    os.fsync(tmp.fileno())
+                    tmp.close()
+                    os.chmod(tmp.name, 0o600)
+                    os.replace(tmp.name, TOKEN_PATH)
+                except Exception:
+                    try:
+                        tmp.close()
+                        os.unlink(tmp.name)
+                    except OSError:
+                        pass
+                    raise
     if not creds.valid:
         raise DriveError("Drive token is not usable; re-authorise the Google account")
     return creds
@@ -218,18 +240,19 @@ def list_names(folder_id: str, svc=None) -> set:
     return set(list_files_map(folder_id, svc).keys())
 
 
-def ensure_shared(folder_id: str, email: str, svc=None, log=None) -> str:
-    """Viewer access for one Gmail, no notification email. 'already' if it has any access."""
+def ensure_shared(folder_id: str, email: str, svc=None, log=None, role: str = "reader") -> str:
+    """Share store folder with one Gmail (no notification email). 'already' if it has access."""
     email = (email or "").strip()
     if not email:
         return "nobody"
+    role = "writer" if str(role or "").lower() in ("writer", "editor", "edit") else "reader"
     svc = svc or service()
     for p in permissions_of(folder_id, svc):
         if (p.get("emailAddress") or "").lower() == email.lower():
             return "already"
-    share_with(folder_id, email, "reader", svc)
+    share_with(folder_id, email, role, svc)
     if log:
-        log("shared store folder (viewer) with the store Gmail")
+        log("shared store folder (%s) with the store Gmail" % ("writer" if role == "writer" else "viewer"))
     return "shared"
 
 
@@ -281,7 +304,13 @@ def deliver_product(user: dict, slug: str, files: list[tuple[str, str]], svc=Non
     share = "nobody"
     if user.get("drive_email"):
         try:
-            share = ensure_shared(store["id"], user["drive_email"], svc, log)
+            share = ensure_shared(
+                store["id"],
+                user["drive_email"],
+                svc,
+                log,
+                role=user.get("drive_permission") or "reader",
+            )
         except Exception as e:
             share = "failed"
             if log:

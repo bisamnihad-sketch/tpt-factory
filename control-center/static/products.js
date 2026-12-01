@@ -536,7 +536,7 @@
     if (start) {
       try {
         const r = await api("/api/orders/" + o.id + "/hermes", "POST", {});
-        toast(r.ok ? "Hermes started (PID " + r.pid + ")" : r.error, r.ok ? "ok" : "error");
+        toast(r.ok ? (r.pid ? "Hermes started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : r.error, r.ok ? "ok" : "error");
       } catch (x) {
         toast(x.message, "error");
       }

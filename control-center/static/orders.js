@@ -223,7 +223,7 @@
     if (OW.blueprints && OW.blueprints.required(o)) {
       if (o.bp_auto !== false) {
         return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
-          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} after 4 minutes. Turn auto-build off to pick one.</span>`;
+          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} as soon as plans are ready. Turn auto-build off to pick one.</span>`;
       }
       return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
         <span class="hint">Choose one of the three blueprints above first.</span>`;
@@ -354,7 +354,7 @@
     if (!go) return;
     try {
       const r = await api("/api/orders/" + id + "/hermes", "POST", {});
-      toast(r.ok ? "Hermes started (PID " + r.pid + ")" : "Could not start: " + r.error, r.ok ? "ok" : "error");
+      toast(r.ok ? (r.pid ? "Hermes started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : "Could not start: " + r.error, r.ok ? "ok" : "error");
     } catch (x) {
       toast(x.message, "error");
     }

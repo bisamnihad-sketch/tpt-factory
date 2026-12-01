@@ -234,10 +234,17 @@
     const bundleSlug = slugify(`${base}-${GRADE_SLUG[grade0] || grade0}`) || slugify(`bundle-${Date.now()}`);
     const totalActivityPages = chosen.reduce((t, p) => t + (p.activities || p.pages || 0), 0);
     const price = bundlePrice(chosen.length);
-    const notes = `BUNDLE ORDER: build bundle "${bundleSlug}" from products [${chosen.map(p => p.id).join(", ")}] with title "${title}" and price $${price}. Run: tools/ow bundles build ${bundleSlug} --products ${chosen.map(p => p.id).join(" ")} --title "${title}" --grade ${grade0} --price ${price} --order <id>`;
+    const bundle = {
+      slug: bundleSlug,
+      products: chosen.map(p => p.id),
+      title,
+      grade: grade0,
+      price,
+    };
+    const notes = `Bundle of ${chosen.length} packets: ${chosen.map(p => p.id).join(", ")}`;
     let order;
     try {
-      order = await api("/api/orders", "POST", { term: title, grades, pages: totalActivityPages, notes });
+      order = await api("/api/orders", "POST", { term: title, grades, pages: totalActivityPages, notes, bundle });
     } catch (x) { toast(x.message, "error"); return; }
     toast("Bundle order #" + order.id + " created", "ok");
     const go = await OW.confirm({
@@ -318,7 +325,9 @@
         const p = products.find(x => x.id === addSel.value);
         if (c && p && !c.checked.has(p.id)) {
           c.group.push(p); c.checked.add(p.id);
-          computeSuggestions();
+          const m = c.metrics(c.group);
+          c.totalPages = m.pages;
+          c.ready = m.n >= 2;
           render();
           toast(p.title + " added to " + c.title, "ok");
         }

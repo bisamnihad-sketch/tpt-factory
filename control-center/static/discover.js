@@ -169,7 +169,6 @@
       + '<div class="cell c-term d-term"><a class="term-name" href="' + esc(r.browse_url || "https://www.teacherspayteachers.com/browse?search=" + encodeURIComponent(r.term)) + '" target="_blank" rel="noopener" title="' + esc(r.term) + '">' + esc(r.term) + "</a>"
       + '<span class="badges">' + healthBadge(r) + "</span></div>"
       + '<div class="cell c-cls d-cls"><span class="gtag ' + gradeClass(r.grade) + '">' + esc(r.grade || "—") + "</span>"
-      + (isSeasonal(r) ? "" : "")
       + (r.is_seed ? '<span class="chip" title="Configured seed, not a discovered term">seed</span>' : "") + "</div>"
       + '<div class="cell c-demand d-num" data-label="Demand" title="' + esc(live ? "Position in TPT's own suggestion order — never re-sorted" : "Demand component of the opportunity score (0–100)") + '">' + esc(String(demand)) + "</div>"
       + '<div class="cell c-comp d-num" data-label="Competition" title="Live listing count for this exact phrase">' + (r.total != null ? r.total.toLocaleString() : "—") + "</div>"

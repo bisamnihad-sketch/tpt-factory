@@ -71,8 +71,13 @@
     </tr>`;
   }
 
-  function productTable(uid, items) {
+  function productTable(uid, items, sort) {
     if (!items.length) return '<p class="hint" style="margin:8px 0 0">No products on disk yet.</p>';
+    const sorted = items.slice().sort((a, b) => {
+      if (sort === "title") return (a.title || a.slug || "").localeCompare(b.title || b.slug || "");
+      if (sort === "pages") return (b.pages || 0) - (a.pages || 0);
+      return (b.built || "").localeCompare(a.built || "");
+    });
     return `<div class="tscroll cat-sub"><table class="adm">
       <thead><tr>
         <th scope="col" class="cat-thumbcell"></th>
@@ -80,7 +85,7 @@
         <th scope="col" class="r">Pages</th><th scope="col">Folder</th>
         <th scope="col" class="r">PDF</th><th scope="col">State</th>
       </tr></thead>
-      <tbody>${items.map(p => productRow(uid, p)).join("")}</tbody>
+      <tbody>${sorted.map(p => productRow(uid, p)).join("")}</tbody>
     </table></div>`;
   }
 
@@ -119,7 +124,7 @@
       if (sort === "seller") return a.email.localeCompare(b.email);
       if (sort === "pages") return (b.items || []).reduce((n, p) => n + (p.pages || 0), 0)
         - (a.items || []).reduce((n, p) => n + (p.pages || 0), 0);
-      if (sort === "title") return (b.last_built || "").localeCompare(a.last_built || "");
+      if (sort === "title") return (a.store_name || a.email || "").localeCompare(b.store_name || b.email || "");
       return (b.last_built || "").localeCompare(a.last_built || "");
     });
 
@@ -160,7 +165,7 @@
               <button type="button" class="btn btn-sm" data-cact="toggle">${open ? "Hide" : "Products"}</button>
             </td>
           </tr>
-          ${open ? `<tr class="cat-exp"><td colspan="9">${productTable(u.uid, u.items || [])}</td></tr>` : ""}`;
+          ${open ? `<tr class="cat-exp"><td colspan="9">${productTable(u.uid, u.items || [], sort)}</td></tr>` : ""}`;
       }).join("");
     }
 

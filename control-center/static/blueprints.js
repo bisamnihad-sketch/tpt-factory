@@ -58,7 +58,7 @@
       <label class="small"><input type="checkbox" data-bp-auto="${esc(o.id)}"${auto ? " checked" : ""}> Auto-build preferred plan</label>
       <label class="small">Preferred <select data-bp-pref="${esc(o.id)}">${["A", "B", "C"].map(k => `<option value="${k}"${k === pref ? " selected" : ""}>${k}</option>`).join("")}</select></label>
       <span class="hint">${auto
-        ? "After 4 minutes, builds plan " + esc(pref) + " with Hermes. Turn this off to pick a plan, then click Build with Hermes."
+        ? "Builds plan " + esc(pref) + " with Hermes as soon as plans are ready. Turn this off to pick a plan, then click Build with Hermes."
         : "Auto-build is off. Choose a plan, then click Build with Hermes."}</span>
     </div>`;
   }

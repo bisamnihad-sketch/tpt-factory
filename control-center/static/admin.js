@@ -187,7 +187,7 @@
     ["title_text", "Title on main"], ["background", "Background"], ["footer_bg", "Footer"], ["footer_text", "Footer text"], ["ink", "Ink / frame"]];
   const SIG_DEF = { template: "band-top", colors: { primary: "#2E5E8C", accent: "#F2C14E", accent_text: "#1F1F1F", title_text: "#FFFFFF",
     background: "#FFF8EE", footer_bg: "#1F1F1F", footer_text: "#FFFFFF", ink: "#1F1F1F" }, title_font: "Anton", body_font: "Poppins",
-    title_case: "upper", title_weight: 700, badge: "pill", footer: "split", footer_pos: "bottom", frame: true, hand: true };
+    title_case: "upper", title_weight: 700, badge: "pill", footer: "split", footer_pos: "bottom", frame: true, hand: false };
   const opt = (vals, cur) => vals.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(v)}</option>`).join("");
   const b64 = f => new Promise((res, rej) => { const r = new FileReader();
     r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
@@ -234,8 +234,8 @@
           <label class="small">Body / badge font<select class="field" data-k="body_font">${opt(st.fonts, sig.body_font)}</select></label>
           <label class="small">Title case<select class="field" data-k="title_case">${opt(["upper", "title", "as-is"], sig.title_case)}</select></label>
           <label class="small">Title weight<select class="field" data-k="title_weight">${opt(["400", "500", "600", "700", "800", "900"], String(sig.title_weight))}</select></label>
-          <label class="small">Badge (NO PREP pill)<select class="field" data-k="badge">${opt(["pill", "box", "ribbon", "none"], sig.badge)}</select></label>
-          <label class="small">Footer<select class="field" data-k="footer">${opt(["split", "solid", "minimal"], sig.footer)}</select></label>
+          <label class="small">Badge (NO PREP pill)<select class="field" data-k="badge">${opt(["pill", "box", "ribbon", "starburst", "none"], sig.badge)}</select></label>
+          <label class="small">Footer<select class="field" data-k="footer">${opt(["split", "solid", "minimal", "corner-tag"], sig.footer)}</select></label>
           <label class="small">Footer position<select class="field" data-k="footer_pos">${opt(["bottom", "top"], sig.footer_pos || "bottom")}</select></label>
           <label class="small"><input type="checkbox" data-b="frame"${sig.frame ? " checked" : ""}> Thin frame</label>
           <label class="small"><input type="checkbox" data-b="hand"${sig.hand ? " checked" : ""}> Child's hand in photos</label>

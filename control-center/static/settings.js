@@ -1,14 +1,7 @@
-/* Settings → studio webhook. Owner-only: the server refuses everyone else. */
+/* Settings → studio brand profile. Owner-only: the server refuses everyone else. */
 (function () {
   const OW = window.OW || (window.OW = {});
   const $ = s => document.querySelector(s);
-
-  function say(msg, bad) {
-    const el = $("#whState");
-    if (!el) return;
-    el.textContent = msg;
-    el.className = "muted small" + (bad ? " bad" : "");
-  }
 
   function fillBrand(p) {
     if (!p) return;
@@ -24,19 +17,6 @@
     if (!OW.me || !$("#brName")) return;
     try { fillBrand((await OW.api("/api/brand")).profile); }
     catch (e) { /* the panel still works without a prefill */ }
-  }
-
-  async function load() {
-    if (!OW.me || OW.me.role !== "owner") return;
-    const url = $("#whUrl");
-    if (!url) return;
-    try {
-      const w = await OW.api("/api/webhook");
-      url.value = w.url || "";
-      say(w.configured ? "Webhook saved and ready." : "No webhook yet.");
-    } catch (e) {
-      say(e.message || "Could not read the webhook.", true);
-    }
   }
 
   function wire() {
@@ -61,8 +41,8 @@
       } finally { brSave.disabled = false; }
     });
 
-    document.addEventListener("ow:panel", e => { if (e.detail === "settings") { load(); loadBrand(); } });
-    load(); loadBrand();
+    document.addEventListener("ow:panel", e => { if (e.detail === "settings") loadBrand(); });
+    loadBrand();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);

@@ -9,10 +9,14 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
+import threading
 import time
 from datetime import datetime, timezone
 
 from . import db, limits as LIM
+
+BUILD_LOCK = threading.RLock()
 
 DEFAULTS = {
     "max_concurrent_builds": 2,
@@ -200,28 +204,59 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
     return 200, {"ok": True, "queued": True, "position": position(oid), "build": get(oid)}
 
 
+def _pid_is_hermes(pid: int) -> bool:
+    """Verify the PID still exists and belongs to a hermes process before signalling."""
+    if not pid:
+        return False
+    try:
+        os.kill(int(pid), 0)
+    except OSError:
+        return False
+    try:
+        out = subprocess.run(
+            ["ps", "-p", str(int(pid)), "-o", "command="],
+            capture_output=True, text=True, timeout=5,
+        ).stdout
+        return "hermes" in out
+    except FileNotFoundError:
+        return True
+    except Exception:
+        return False
+
+
 def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
     """Cancel a queued build or kill a running one; refund the quota either way."""
-    b = _row(oid)
-    if not b:
-        return 404, {"error": "no such build"}
-    if b["status"] == "queued":
-        mark(oid, status="stopped", ended_at=_now(), error="cancelled before it started")
-        LIM.refund(b["user_id"], day=LIM.charge_day(b))
-        return 200, {"ok": True, "stopped": True, "build": get(oid)}
-    if b["status"] == "building":
-        pid = b.get("pid")
-        if pid:
-            for sig in (signal.SIGTERM, signal.SIGKILL):
+    pid = None
+    with BUILD_LOCK:
+        b = _row(oid)
+        if not b:
+            return 404, {"error": "no such build"}
+        if user is not None and user.get("role") != "owner" and b.get("user_id") != user.get("id"):
+            return 403, {"error": "not your build"}
+        if b["status"] == "queued":
+            mark(oid, status="stopped", ended_at=_now(), error="cancelled before it started")
+            LIM.refund(b["user_id"], day=LIM.charge_day(b))
+            return 200, {"ok": True, "stopped": True, "build": get(oid)}
+        if b["status"] == "building":
+            # Mark stopped and refund BEFORE signalling/sleeping so build_tick cannot
+            # observe the dead PID during the grace period and issue a second refund.
+            mark(oid, status="stopped", ended_at=_now(), error="stopped by the owner")
+            LIM.refund(b["user_id"], day=LIM.charge_day(b))
+            pid = b.get("pid")
+        else:
+            return 409, {"error": "this build is already %s" % b["status"], "build": get(oid)}
+
+    if pid and _pid_is_hermes(pid):
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            if not _pid_is_hermes(pid):
+                break
+            try:
+                os.killpg(int(pid), sig)
+            except Exception:
                 try:
-                    os.killpg(pid, sig)
+                    os.kill(int(pid), sig)
                 except Exception:
-                    try:
-                        os.kill(pid, sig)
-                    except Exception:
-                        pass
+                    pass
+            if sig == signal.SIGTERM:
                 time.sleep(0.8)
-        mark(oid, status="stopped", ended_at=_now(), error="stopped by the owner")
-        LIM.refund(b["user_id"], day=LIM.charge_day(b))
-        return 200, {"ok": True, "stopped": True, "build": get(oid)}
-    return 409, {"error": "this build is already %s" % b["status"], "build": get(oid)}
+    return 200, {"ok": True, "stopped": True, "build": get(oid)}

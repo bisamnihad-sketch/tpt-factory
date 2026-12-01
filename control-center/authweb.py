@@ -118,11 +118,14 @@ def public_user(u: dict) -> dict:
 
 def csrf_ok(handler) -> bool:
     """Same-origin writes only: the Origin (or Referer) must match this Host."""
+    sfs = (handler.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if sfs and sfs not in ("same-origin", "none"):
+        return False
     origin = handler.headers.get("Origin") or ""
     if not origin:
         referer = handler.headers.get("Referer") or ""
         if not referer:
-            return True                     # curl and the CLI tests send neither
+            return not is_https(handler)  # proxied HTTPS browsers must send Origin/Referer; local CLI/tests do not
         origin = referer.split("/")[0] + "//" + referer.split("/")[2] if "//" in referer else ""
     host = handler.headers.get("Host") or ""
     if not origin or not host:

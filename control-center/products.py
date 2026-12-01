@@ -46,7 +46,8 @@ def safe_file(ctx, slug, name):
 # ---------------------------------------------------------------- reading a folder
 def pdf_pages(p):
     st = os.stat(p); k = (p, st.st_mtime, st.st_size)
-    if k in _PAGES: return _PAGES[k]
+    with _LOCK:
+        if k in _PAGES: return _PAGES[k]
     n = None
     try:
         import pypdf; n = len(pypdf.PdfReader(p).pages)
@@ -62,7 +63,10 @@ def pdf_pages(p):
                 with open(p, "rb") as f: b = f.read()
                 c = re.findall(rb"/Count\s+(\d+)", b); n = max(map(int, c)) if c else (len(re.findall(rb"/Type\s*/Page[^s]", b)) or None)
             except Exception: n = None
-    _PAGES[k] = n; return n
+    with _LOCK:
+        if len(_PAGES) >= 1024: _PAGES.clear()
+        _PAGES[k] = n
+    return n
 
 def parse_listing_md(t):
     out = {}
@@ -256,6 +260,12 @@ def _render_pages(ctx, slug, d, pdf):
     with open(stamp, "w") as f: f.write(key)
     return out
 
+def _folder_pdf(d):
+    pdfs = sorted(f for f in os.listdir(d)
+                  if f.lower().endswith(".pdf") and not f.startswith(".") and os.path.isfile(os.path.join(d, f)))
+    return _pick(pdfs, r"packet", r"letter", r"^(?!.*preview).*") if pdfs else None
+
+
 def asset_path(ctx, slug, name):
     """Absolute path of a whitelisted asset: cover/thumb-N, qa/pages/p-NN.png or page/N (rendered from the PDF)."""
     d = folder(ctx, slug)
@@ -263,9 +273,19 @@ def asset_path(ctx, slug, name):
     if name.startswith("page/"):
         n = int(name.split("/")[1]); q = os.path.join(d, "qa", "pages", f"p-{n:02d}.png")
         if os.path.isfile(q): return q
-        row = next((r for r in scan(ctx, []) if r["id"] == slug), None)
-        if not row or not row.get("pdf"): return None
-        with _LOCK: out = _render_pages(ctx, slug, d, row["pdf"])
+        pdf = _folder_pdf(d)
+        if not pdf: return None
+        out = os.path.join(ctx.data, "pagecache", slug)
+        p = os.path.join(out, f"p-{n:02d}.png")
+        try:
+            st = os.stat(os.path.join(d, pdf))
+            key = f"{pdf}:{st.st_mtime}:{st.st_size}"
+            with open(os.path.join(out, ".stamp")) as f:
+                if f.read() == key and os.path.isfile(p):
+                    return p
+        except Exception:
+            pass
+        with _LOCK: out = _render_pages(ctx, slug, d, pdf)
         p = out and os.path.join(out, f"p-{n:02d}.png")
         return p if p and os.path.isfile(p) else None
     p = os.path.realpath(os.path.join(d, name))

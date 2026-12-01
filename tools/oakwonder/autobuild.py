@@ -618,11 +618,17 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     for m_id in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4"):
         _mark_pages(oid, m_id, "done")
 
-    # Step 7.6: Splice cover-page.png into PDF page 1 in-place (2s, keeps pages 2..N verdicts intact)
-    swap_script = CM.ROOT / "tools" / "scripts" / "swap_page1.py"
-    r_swap = subprocess.run([sys.executable, str(swap_script), str(b), str(b)], capture_output=True, text=True)
-    if r_swap.returncode != 0:
-        print("swap_page1 failed:", r_swap.stderr or r_swap.stdout, file=sys.stderr)
+    # Step 7.6: Splice cover-page.png into PDF page 1 in-place (in-process, keeps pages 2..N verdicts intact)
+    swap_script = Path(__file__).resolve().parents[1] / "scripts" / "swap_page1.py"
+    try:
+        import importlib.util
+        _sw_spec = importlib.util.spec_from_file_location("_itpt_swap_page1", swap_script)
+        _sw_mod = importlib.util.module_from_spec(_sw_spec)
+        assert _sw_spec and _sw_spec.loader
+        _sw_spec.loader.exec_module(_sw_mod)
+        _sw_mod.swap(b, b)
+    except (Exception, SystemExit) as exc:
+        print("swap_page1 failed:", exc, file=sys.stderr)
         return 3
     rep_after = json.loads((b / "qa" / "pages.json").read_text(encoding="utf-8"))
     for e in rep_after["pages"]:
@@ -658,7 +664,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         return 3
     rep_after["final_sha"] = PC.sha(pdf_path)
     (b / "qa" / "pages.json").write_text(json.dumps(rep_after, indent=1, ensure_ascii=False), encoding="utf-8")
-    CM.pdf_pages_to_png(pdf_path, b / "hi", 150)
+    CM.pdf_pages_to_png(pdf_path, b / "hi", 150, pages=[1])
 
     # 5. Step 8, 9, 10: Listing + Final QA + Copy to products/<slug>/
     _step(oid, "8-9 Listing & QA", "compiling listing.json & running final QA")

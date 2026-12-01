@@ -17,6 +17,7 @@ import _support
 from PIL import Image
 
 from oakwonder import brand_profile as BP
+from oakwonder import common as CM
 from oakwonder import layouts as L
 from oakwonder import mqa
 
@@ -243,7 +244,7 @@ class EveryLayout(unittest.TestCase):
             with self.subTest(template=t):
                 im = self.render(t, 2070).convert("RGB")
                 band = im.crop((0, im.height - 6, im.width, im.height))
-                self.assertLessEqual(len(set(band.getdata())), 3, "%s leaves a varied bottom edge" % t)
+                self.assertLessEqual(len(set(CM.img_pixels(band))), 3, "%s leaves a varied bottom edge" % t)
 
     def test_all_pass_signature_qa(self):
         for t in L.TEMPLATES:
@@ -258,7 +259,7 @@ class EveryLayout(unittest.TestCase):
         """Regression: an outline-only title card left 0% primary and failed QA."""
         im = self.render("full-photo-overlay").convert("RGB").resize((200, 200))
         P = (0x10, 0xA6, 0xA7)
-        share = sum(1 for px in im.getdata() if all(abs(px[i] - P[i]) <= 22 for i in range(3))) / 40000
+        share = sum(1 for px in CM.img_pixels(im) if all(abs(px[i] - P[i]) <= 22 for i in range(3))) / 40000
         self.assertGreaterEqual(share, 0.03)
 
     def test_chosen_title_colour_reaches_the_pixels(self):
@@ -270,7 +271,7 @@ class EveryLayout(unittest.TestCase):
                 im = L.render(dict(self.one), KIT, L.Style(s, "AraCraft Co"),
                               self.spec["grade_label"], self.spec["pages"], H=1600).convert("RGB")
                 want = L.rgb(hx)
-                hits = sum(1 for px in im.getdata() if all(abs(px[i] - want[i]) <= 26 for i in range(3)))
+                hits = sum(1 for px in CM.img_pixels(im) if all(abs(px[i] - want[i]) <= 26 for i in range(3)))
                 self.assertGreater(hits, 2000, "%s appears in only %d pixels" % (hx, hits))
 
     def test_two_page_templates_show_both_pages(self):
@@ -282,7 +283,7 @@ class EveryLayout(unittest.TestCase):
     def test_rotation_keeps_pages_inside_the_canvas(self):
         im = self.render("stacked-cards", asset=self.two).convert("RGB")
         # nothing but the footer may touch the very bottom rows
-        self.assertLessEqual(len(set(im.crop((0, im.height - 6, im.width, im.height)).getdata())), 3)
+        self.assertLessEqual(len(set(CM.img_pixels(im.crop((0, im.height - 6, im.width, im.height))))), 3)
 
     def test_interior_3up_is_one_desk_big_left_two_right(self):
         """One big page on the left, two stacked on the right. Not three equal cards."""
@@ -302,7 +303,7 @@ class EveryLayout(unittest.TestCase):
         right_top = im.crop((980, 430, 1500, 800)).resize((40, 40))
         right_bot = im.crop((980, 900, 1500, 1350)).resize((40, 40))
         def hits(band, col):
-            return sum(1 for px in band.getdata() if all(abs(px[j] - col[j]) <= 36 for j in range(3)))
+            return sum(1 for px in CM.img_pixels(band) if all(abs(px[j] - col[j]) <= 36 for j in range(3)))
         self.assertGreater(hits(left, colors[0]), 80, "big left page missing")
         self.assertGreater(hits(right_top, colors[1]), 40, "top-right page missing")
         self.assertGreater(hits(right_bot, colors[2]), 40, "bottom-right page missing")

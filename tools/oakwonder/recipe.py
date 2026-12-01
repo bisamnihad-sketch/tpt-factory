@@ -20,6 +20,7 @@ Everything here is pure Pillow and deterministic. No network, no model calls.
 from __future__ import annotations
 
 from PIL import Image
+from .common import img_pixels
 
 # 20-step quantisation: coarse enough to merge JPEG noise, fine enough to keep a
 # red band and a yellow strip apart (they differ by ~200 in summed channel distance).
@@ -129,7 +130,7 @@ def _region_fill(im, y0, y1, prefer_dark=False):
         return None
     crop = im.crop((int(W * 0.03), a, int(W * 0.97), b)).convert("RGB")
     crop.thumbnail((140, 60), Image.BILINEAR)
-    px = list(crop.getdata())
+    px = list(img_pixels(crop))
     if not px:
         return None
     # bucket, then weight each bucket by area and saturation/darkness
@@ -413,7 +414,7 @@ def _text_colour(im, y0, y1, fill):
     box.thumbnail((200, 60), Image.BILINEAR)
     f = _hex2rgb(fill)
     best, dist = None, -1
-    for px in box.getdata():
+    for px in img_pixels(box):
         d = _dist(px, f)
         if d > dist:
             best, dist = px, d

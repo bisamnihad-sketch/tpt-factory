@@ -244,21 +244,73 @@ def _venv_py(ctx):
     return p if os.path.isfile(p) else None
 
 def _render_pages(ctx, slug, d, pdf):
-    """PDF -> small page PNGs in data/pagecache/<slug>/ (once per PDF version), with the project venv (pypdfium2)."""
-    src = os.path.join(d, pdf); st = os.stat(src); out = os.path.join(ctx.data, "pagecache", slug)
-    stamp = os.path.join(out, ".stamp"); key = f"{pdf}:{st.st_mtime}:{st.st_size}"
+    """PDF -> small page PNGs in data/pagecache/<slug>/ (once per PDF version).
+
+    Uses in-process pypdfium2 when importable to avoid spawning a subprocess per cache miss,
+    falling back to the project venv if the control-center Python lacks pypdfium2. Renders into
+    a temporary sibling directory and swaps atomically so concurrent readers never see half-built state.
+    """
+    src = os.path.join(d, pdf)
+    st = os.stat(src)
+    out = os.path.join(ctx.data, "pagecache", slug)
+    stamp = os.path.join(out, ".stamp")
+    key = f"{pdf}:{st.st_mtime}:{st.st_size}"
     try:
-        if open(stamp).read() == key: return out
-    except Exception: pass
-    py = _venv_py(ctx)
-    if not py: return None
-    shutil.rmtree(out, ignore_errors=True); os.makedirs(out, exist_ok=True)
-    code = ("import sys,pypdfium2 as P\nd=P.PdfDocument(sys.argv[1])\n"
-            "for i in range(len(d)):\n d[i].render(scale=60/72).to_pil().convert('RGB').save(f'{sys.argv[2]}/p-{i+1:02d}.png')")
-    r = subprocess.run([py, "-c", code, src, out], capture_output=True, timeout=180)
-    if r.returncode: return None
-    with open(stamp, "w") as f: f.write(key)
-    return out
+        if open(stamp).read() == key:
+            return out
+    except Exception:
+        pass
+
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp_out = f"{out}.tmp.{os.getpid()}.{threading.get_ident()}"
+    shutil.rmtree(tmp_out, ignore_errors=True)
+    os.makedirs(tmp_out, exist_ok=True)
+    rendered = False
+    try:
+        try:
+            import pypdfium2 as P
+            doc = P.PdfDocument(src)
+            try:
+                scale = 60 / 72
+                for i in range(len(doc)):
+                    bm = doc[i].render(scale=scale)
+                    try:
+                        bm.to_pil().convert("RGB").save(os.path.join(tmp_out, f"p-{i+1:02d}.png"))
+                    finally:
+                        try:
+                            bm.close()
+                        except Exception:
+                            pass
+                rendered = True
+            finally:
+                try:
+                    doc.close()
+                except Exception:
+                    pass
+        except ImportError:
+            rendered = False
+
+        if not rendered:
+            py = _venv_py(ctx)
+            if not py:
+                return None
+            code = ("import sys,pypdfium2 as P\nd=P.PdfDocument(sys.argv[1])\n"
+                    "for i in range(len(d)):\n b=d[i].render(scale=60/72)\n b.to_pil().convert('RGB').save(f'{sys.argv[2]}/p-{i+1:02d}.png')\n b.close()\nd.close()")
+            r = subprocess.run([py, "-c", code, src, tmp_out], capture_output=True, timeout=180)
+            if r.returncode:
+                return None
+
+        with open(os.path.join(tmp_out, ".stamp"), "w") as f:
+            f.write(key)
+        old_tmp = f"{out}.old.{os.getpid()}.{threading.get_ident()}"
+        shutil.rmtree(old_tmp, ignore_errors=True)
+        if os.path.exists(out):
+            os.replace(out, old_tmp)
+        os.replace(tmp_out, out)
+        shutil.rmtree(old_tmp, ignore_errors=True)
+        return out
+    finally:
+        shutil.rmtree(tmp_out, ignore_errors=True)
 
 def _folder_pdf(d):
     pdfs = sorted(f for f in os.listdir(d)

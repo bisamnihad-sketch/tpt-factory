@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import layouts as L
+from .common import img_pixels
 
 MODELS = ("deepseek-v4.1-flash",)
 FONT_MAP = {  # category -> (title font candidates, body font)
@@ -41,8 +42,8 @@ def _flat_pixels(im):
     from PIL import ImageChops, ImageFilter
     g = im.convert("L"); diff = ImageChops.difference(g, g.filter(ImageFilter.BoxBlur(2)))
     mask = diff.point(lambda v: 255 if v < 3 else 0).filter(ImageFilter.MinFilter(3))
-    px = [p for p, m in zip(im.getdata(), mask.getdata()) if m]
-    if len(px) < 200: px = list(im.getdata())
+    px = [p for p, m in zip(img_pixels(im), img_pixels(mask)) if m]
+    if len(px) < 200: px = list(img_pixels(im))
     out = Image.new("RGB", (len(px), 1)); out.putdata(px); return out
 
 def palette(paths):

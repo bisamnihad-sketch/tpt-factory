@@ -17,6 +17,7 @@ import _support
 from PIL import Image
 
 from oakwonder import brand_profile as BP
+from oakwonder import common as CM
 from oakwonder import layouts as L
 from oakwonder import recipe as R
 from oakwonder import typeface as TF
@@ -190,7 +191,7 @@ class CloneRenders(unittest.TestCase):
     def share(self, im, hexcol, tol=18):
         want = R._hex2rgb(hexcol)
         sm = im.resize((160, 160))
-        return sum(1 for px in sm.getdata() if all(abs(px[i] - want[i]) <= tol for i in range(3))) / 25600.0
+        return sum(1 for px in CM.img_pixels(sm) if all(abs(px[i] - want[i]) <= tol for i in range(3))) / 25600.0
 
     def test_black_header_reaches_the_pixels(self):
         rc = {"header": 0.20, "strip": 0.0, "footer": 0.10, "content": 0.70, "pages": 1,
@@ -228,7 +229,7 @@ class CloneRenders(unittest.TestCase):
                           pages=["hi/p-04.png", "hi/p-06.png"])
         # paper pixels roughly double when a second page is placed beside the first
         paper1, paper2 = self.share(one, "#FFFFFF", 12), self.share(two, "#FFFFFF", 12)
-        self.assertNotEqual(list(one.resize((80, 80)).getdata()), list(two.resize((80, 80)).getdata()),
+        self.assertNotEqual(list(CM.img_pixels(one.resize((80, 80)))), list(CM.img_pixels(two.resize((80, 80)))),
                             "cols=2 rendered identically to cols=1")
 
 

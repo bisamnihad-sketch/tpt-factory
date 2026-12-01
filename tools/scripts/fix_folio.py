@@ -5,12 +5,15 @@
 Splices page 1 only (pages 2..N keep their bytes), regenerates qa/pages/p-01.png from the new PDF,
 and rewrites the page-1 verdict so QA stays honest.
 """
-import json, shutil, subprocess, sys
+import json, shutil, sys, tempfile, time
 from pathlib import Path
 
-sys.path.insert(0, "/opt/tpt/TPT/tools")
-from oakwonder import pagecheck as PC
-from oakwonder.common import pdf_pages_to_png
+_TOOLS = Path(__file__).resolve().parents[1]
+if str(_TOOLS) not in sys.path:
+    sys.path.insert(0, str(_TOOLS))
+from oakwonder import pagecheck as PC  # noqa: E402
+from oakwonder.common import pdf_pages_to_png  # noqa: E402
+import swap_page1  # noqa: E402
 
 B = Path(sys.argv[1]).resolve()
 _a2 = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
@@ -20,7 +23,7 @@ note = next((a for a in _args if not Path(a).is_dir() and a), None) or "cover: n
 meta = json.loads((B / "meta.json").read_text())
 slug = meta["slug"]
 PDF = P / f"{slug}-packet.pdf"
-TS = __import__("time").strftime("%H%M%S")
+TS = time.strftime("%H%M%S")
 bak = Path(f"/opt/tpt/backups/folio-{slug}-{TS}")
 bak.mkdir(parents=True, exist_ok=True)
 for f in (PDF, P / "qa/pages.json"):
@@ -28,15 +31,12 @@ for f in (PDF, P / "qa/pages.json"):
         shutil.copyfile(f, bak / f.name)
 print("backup", bak)
 
-r = subprocess.run([sys.executable, str(Path(__file__).with_name("swap_page1.py")), str(B), str(P)],
-                   capture_output=True, text=True)
-print((r.stdout or "").strip().splitlines()[-3:])
-if r.returncode:
-    print(r.stderr[-600:]); sys.exit(1)
+swap_page1.swap(B, P)
 
-tmp = Path("/root/.hermes/cache/scratch") / f"folio-{slug}"
-pdf_pages_to_png(PDF, tmp, dpi=150)
-shutil.copyfile(tmp / "p-01.png", P / "qa/pages/p-01.png")
+with tempfile.TemporaryDirectory(prefix=f"folio-{slug}-") as td:
+    tmp = Path(td)
+    pdf_pages_to_png(PDF, tmp, dpi=150, pages=[1])
+    shutil.copyfile(tmp / "p-01.png", P / "qa/pages/p-01.png")
 
 rep = json.loads((P / "qa/pages.json").read_text())
 for e in rep["pages"]:

@@ -119,7 +119,7 @@ def ensure_transparent_png(src: Path | str, dst: Path | str | None = None) -> Pa
     target = Path(dst) if dst else source.with_suffix(".png")
     with Image.open(source) as image:
         rgba = image.convert("RGBA")
-        pixels = rgba.getdata()
+        pixels = rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data") else rgba.getdata()
         cleaned = [
             (r, g, b, 0) if (r, g, b) == (255, 255, 255) else (r, g, b, a)
             for r, g, b, a in pixels

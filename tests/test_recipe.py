@@ -17,6 +17,7 @@ import _support
 from PIL import Image
 
 from oakwonder import brand_profile as BP
+from oakwonder import common as CM
 from oakwonder import layouts as L
 from oakwonder import mqa
 from oakwonder import recipe as R
@@ -141,7 +142,7 @@ class FromStoreRender(unittest.TestCase):
     def test_portrait_canvas_is_filled(self):
         im, _ = self.render(H=2070)
         band = im.convert("RGB").crop((0, im.height - 6, im.width, im.height))
-        self.assertLessEqual(len(set(band.getdata())), 3)
+        self.assertLessEqual(len(set(CM.img_pixels(band))), 3)
 
     def test_rendered_header_measures_back_near_the_recipe(self):
         """Regression: the template filled the canvas with primary and stencilled the
@@ -182,7 +183,7 @@ class FromStoreRender(unittest.TestCase):
             im, _ = self.render(**rc)
             im = im.convert("RGB").resize((200, 200))
             P = L.rgb(COLORS["primary"])
-            return sum(1 for px in im.getdata() if all(abs(px[i] - P[i]) <= 22 for i in range(3))) / 40000
+            return sum(1 for px in CM.img_pixels(im) if all(abs(px[i] - P[i]) <= 22 for i in range(3))) / 40000
         short, tall = share(header=0.10), share(header=0.40)
         self.assertGreater(tall, short, "header size did not change the render")
 
@@ -191,7 +192,7 @@ class FromStoreRender(unittest.TestCase):
         without, _ = self.render(strip=0.0)
         a = with_strip.convert("RGB").resize((160, 160))
         b = without.convert("RGB").resize((160, 160))
-        self.assertNotEqual(list(a.getdata()), list(b.getdata()), "strip=0 and strip=0.06 render identically")
+        self.assertNotEqual(list(CM.img_pixels(a)), list(CM.img_pixels(b)), "strip=0 and strip=0.06 render identically")
 
     def test_one_page_recipe_does_not_crash_on_a_two_page_asset(self):
         im, _ = self.render(pages=1)

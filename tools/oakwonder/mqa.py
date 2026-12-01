@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse, json, os, re
 from pathlib import Path
 from .pagecheck import sha, now, uncolored_holes, MIN_NOTE
+from .common import img_pixels
 
 ASSETS = {"cover.png": (1632, 2112), "thumb-1.png": (1200, 1200), "thumb-2.png": (1200, 1200), "thumb-3.png": (1200, 1200), "thumb-4.png": (1200, 1200)}   # legacy teal style
 CORAL_ASSETS = {f"{n}.png": (1600, 1600) for n in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")}   # DEFAULT coral style
@@ -138,7 +139,7 @@ def signature_checks(im, sig, fh=120):
     sig = _sig(sig)
     im = im.convert("RGB"); W, H = im.size; R = []; c = _palette(sig)
     small = im.resize((200, 200)); P = _hx(c["primary"])
-    share = sum(1 for px in small.getdata() if _near(px, P, 22)) / 40000
+    share = sum(1 for px in img_pixels(small) if _near(px, P, 22)) / 40000
     R.append(("store main colour %s present" % c["primary"], share >= 0.03 or sig.get("template") == "minimal-clean", f"{share:.1%} of pixels"))
     # the footer may sit at either edge; sample where it was actually drawn
     y = (fh // 2) if sig.get("footer_pos") == "top" else (H - fh // 2)

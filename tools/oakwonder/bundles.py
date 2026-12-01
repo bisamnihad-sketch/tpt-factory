@@ -67,6 +67,37 @@ def grade_of(text: str) -> str:
     return "K"
 
 
+_NORM_GRADE_MAP = {
+    "prek": "PreK",
+    "pre-k": "PreK",
+    "pre k": "PreK",
+    "preschool": "PreK",
+    "pre-kindergarten": "PreK",
+    "pk": "PreK",
+    "tk": "PreK",
+    "k": "K",
+    "kinder": "K",
+    "kindergarten": "K",
+    "1": "1st",
+    "1st": "1st",
+    "1st grade": "1st",
+    "first": "1st",
+    "first grade": "1st",
+    "2": "2nd",
+    "2nd": "2nd",
+    "2nd grade": "2nd",
+    "second": "2nd",
+    "second grade": "2nd",
+}
+
+
+def _norm_grade(val: object) -> str | None:
+    s = str(val or "").strip()
+    if s in GRADE_NAME:
+        return s
+    return _NORM_GRADE_MAP.get(s.lower())
+
+
 def _rj(p: Path, d=None):
     try:
         return json.loads(Path(p).read_text(encoding="utf-8"))
@@ -140,10 +171,16 @@ def read_product(root: Path, slug: str) -> dict | None:
             title = m.group(1).strip().strip("* ")
     if not title:
         title = slug.replace("-", " ").title()
-    grades = lj.get("grades") or [grade_of(slug + " " + title)]
-    if isinstance(grades, str):
-        grades = [grades]
-    grades = [g for g in grades if g in GRADE_NAME] or ["K"]
+    raw_grades = lj.get("grades")
+    if isinstance(raw_grades, str):
+        raw_grades = [raw_grades]
+    grades = []
+    for g in (raw_grades or []):
+        ng = _norm_grade(g)
+        if ng and ng not in grades:
+            grades.append(ng)
+    if not grades:
+        grades = [grade_of(slug + " " + title)]
     return {"slug": slug, "title": title, "pages": pages, "activities": acts, "keys": keys,
             "qa_passed": qa_status == "pass", "qa_status": qa_status,
             "price": float(price) if price else PRICE, "grades": grades}
@@ -542,12 +579,43 @@ def build_bundle(bundle_slug: str, product_slugs: list[str], title: str = "", gr
     subjects = sorted({("Math" if m["kinds"] == {"math"} else
                         "Writing" if m["kinds"] == {"writing"} else
                         "English Language Arts" if m["kinds"] == {"ela"} else "Balanced Literacy") for m in members})
+    from . import listing as LST, tpt_vocab as TV
+    valid_subs = set(TV.SUBJECT_SLUGS.values())
+    tpt_subjects: list[str] = []
+    for m in members:
+        mlj = _rj(m["dir"] / "listing.json", {}) or {}
+        for s in (mlj.get("tpt_subjects") or mlj.get("subjects") or []):
+            if s in valid_subs and s not in tpt_subjects:
+                tpt_subjects.append(s)
+    sub_fallbacks = []
+    if "Math" in subjects:
+        sub_fallbacks += ["Numbers", "Basic Operations", "Other (Math)"]
+    if "Writing" in subjects:
+        sub_fallbacks += ["Writing", "Balanced Literacy", "Other (ELA)"]
+    if "English Language Arts" in subjects or "Balanced Literacy" in subjects:
+        sub_fallbacks += ["Balanced Literacy", "Reading", "Other (ELA)"]
+    for s in sub_fallbacks + ["Other (Math)", "Other (ELA)", "Balanced Literacy"]:
+        if len(tpt_subjects) >= 3:
+            break
+        if s in valid_subs and s not in tpt_subjects:
+            tpt_subjects.append(s)
+    tpt_subjects = tpt_subjects[:3]
+    tpt_grades = []
+    for g in grades:
+        tg = LST.TPT_GRADE_MAP.get(str(g).strip().lower()) or GRADE_NAME.get(g, g)
+        if tg not in tpt_grades:
+            tpt_grades.append(tg)
+    tpt_tags = LST._derive_tpt_tags(bundle_slug, title, tags)
     _wj(b / "listing.json", {
         "title": title,
         "description": "\n".join(lines[lines.index("## Description") + 2:lines.index("## Tags")]).strip(),
         "grades": [GRADE_NAME.get(g, g) for g in grades],
+        "tpt_grades": tpt_grades,
         "subjects": subjects,
-        "tags": tags, "formats": ["PDF"], "resource_type": "Bundles", "price": bprice,
+        "tpt_subjects": tpt_subjects,
+        "tags": tags, "tpt_tags": tpt_tags,
+        "formats": ["PDF"], "resource_type": "Bundles",
+        "price": bprice, "price_approved": True,
         "page_count": merged_pages, "answer_key": "Included",
         "files": {"pdf": f"{bundle_slug}-packet.pdf", "bundle_zip": f"{bundle_slug}-bundle.zip"},
         "bundle_products": [m["slug"] for m in members],

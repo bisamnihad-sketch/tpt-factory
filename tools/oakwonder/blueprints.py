@@ -25,7 +25,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import competitors as CP, corpus as CO, grade as GR, packet as PK, variety as VY
+from . import competitors as CP, corpus as CO, grade as GR, mqa as MQA, packet as PK, variety as VY
 
 # Page types a blueprint may use per grade band. PreK is limited to answers a 4-year-old gives by
 # circling, tracing, coloring or matching (grade.PREK_NOT_ON_GRADE); the rest follow ANCHORS.
@@ -278,6 +278,8 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
     if over:
         errs.append(f"pictures on more than 2 pages: {', '.join(over)}")
     errs += GR.check_bands(c)
+    errs += GR.check_limits(c)
+    errs += MQA.title_rule(c, [term, bp.get("name") or ""])
     v = VY.audit(c, VY.peers(Path("/nonexistent") / c["slug"], c))
     errs += v.get("errors") or []
     errs += CO.check(c).get("errors") or []
@@ -473,16 +475,20 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
         except Exception:
             pass
     fixed = {}
-    for b in bps:
-        fixed[b.get("key")] = fix_types(b, band) + repair(b, band, pages)
-    probs = {b.get("key"): validate(b, term, grade, pages) for b in bps}
+    probs = {}
+    for idx, b in enumerate(bps):
+        tag = f"_idx_{idx}"
+        b["_tmp_id"] = tag
+        fixed[tag] = fix_types(b, band) + repair(b, band, pages)
+        probs[tag] = validate(b, term, grade, pages)
     # an invalid plan cannot compete: passing plans rank first, then by competitive score,
     # so A is always the strongest plan that would actually build (owner rule)
-    bps.sort(key=lambda b: (1 if probs.get(b.get("key")) else 0, -_score(b)))
+    bps.sort(key=lambda b: (1 if probs.get(b.get("_tmp_id")) else 0, -_score(b)))
     shared = _overlap(bps)
     for i, b in enumerate(bps):
-        b["retyped"] = fixed.get(b.get("key")) or []
-        b["problems"] = probs.get(b.get("key")) if b.get("key") in probs else validate(b, term, grade, pages)
+        tag = b.pop("_tmp_id", None)
+        b["retyped"] = fixed.get(tag) or []
+        b["problems"] = probs[tag] if tag in probs else validate(b, term, grade, pages)
         b["key"] = "ABC"[i]
         b["ok"] = not b["problems"]
         b["types"] = sorted({a.get("type") for a in b.get("activities") or []})

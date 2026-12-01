@@ -67,10 +67,6 @@ class RecheckOnceTest(unittest.TestCase):
         self.assertEqual(look, [4, 6], "the draft cover must be skipped, the new pages are not")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ArbitrationTest(unittest.TestCase):
     """A strict judge's fail stands unless both arbiters back the page."""
 
@@ -110,3 +106,7 @@ class ArbitrationTest(unittest.TestCase):
         self.addCleanup(lambda: self.os.environ.pop("OAK_ARBITRATION", None))
         v, note, ballots = self.votes()
         self.assertEqual((v, ballots), ("fail", []))
+
+
+if __name__ == "__main__":
+    unittest.main()

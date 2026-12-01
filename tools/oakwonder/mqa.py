@@ -143,8 +143,18 @@ def signature_checks(im, sig, fh=120):
     # the footer may sit at either edge; sample where it was actually drawn
     y = (fh // 2) if sig.get("footer_pos") == "top" else (H - fh // 2)
     L = im.getpixel((14, y)); Rr = im.getpixel((W - 14, y)); fs = sig.get("footer", "split")
-    want = {"split": ((255, 255, 255), _hx(c["footer_bg"])), "solid": (_hx(c["footer_bg"]),) * 2, "minimal": (_hx(c["background"]),) * 2}[fs]
-    R.append(("footer (%s)" % fs, _near(L, want[0], 12) and _near(Rr, want[1], 12), f"left {L}, right {Rr}"))
+    if fs == "corner-tag":
+        side = sig.get("footer_tag_side")
+        probes = [W - 72] if side == "right" else ([72] if side == "left" else [W - 72, 72])
+        tag_ok = any(_near(im.getpixel((px, y)), _hx(c["footer_bg"]), 12) for px in probes)
+        R.append(("footer (corner-tag)", tag_ok, f"probes {[im.getpixel((px, y)) for px in probes]}"))
+    else:
+        want = {
+            "split": ((255, 255, 255), _hx(c["footer_bg"])),
+            "solid": (_hx(c["footer_bg"]),) * 2,
+            "minimal": (_hx(c["background"]),) * 2,
+        }.get(fs, (_hx(c["background"]),) * 2)
+        R.append(("footer (%s)" % fs, _near(L, want[0], 12) and _near(Rr, want[1], 12), f"left {L}, right {Rr}"))
     if sig.get("frame", True):
         R.append(("thin frame", all(_near(im.getpixel(p), _hx(c["ink"]), 25) for p in ((2, H // 2), (W - 3, H // 2), (W // 2, 2), (W // 2, H - 3))), ""))
     return R

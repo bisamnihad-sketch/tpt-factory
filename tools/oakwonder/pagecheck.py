@@ -278,7 +278,8 @@ def run(build_dir: Path, draft_pdf: Path, svgs: list[str], meta: dict, content: 
     except Exception: rep["sheets"] = []
     return rep
 
-def make_sheets(build_dir: Path, meta: dict, pngs: list[Path]) -> list[Path]:
+def make_sheets(build_dir: Path, meta: dict, pngs: list[Path] | None = None,
+                awaiting: list[int] | set[int] | None = None) -> list[Path]:
     """2x2 contact sheets (qa/sheets/) of the pages still awaiting a vision look.
 
     Each sheet is a 1700x2200 RGB image holding four 850x1100 page renders under a bold label
@@ -292,7 +293,7 @@ def make_sheets(build_dir: Path, meta: dict, pngs: list[Path]) -> list[Path]:
     try: rep = json.loads(report_path(b).read_text())
     except Exception: return []
     E = {e["n"]: e for e in rep.get("pages", [])}
-    awaiting = set(rep.get("awaiting_vision") or [])
+    awaiting = set((rep.get("awaiting_vision") or []) if awaiting is None else awaiting)
     if not awaiting: return []
     try: font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
     except Exception: font = ImageFont.load_default()

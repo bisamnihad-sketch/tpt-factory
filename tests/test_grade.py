@@ -70,11 +70,15 @@ class Condense(unittest.TestCase):
 
 class CheckLimits(unittest.TestCase):
     def test_prek_sentence_reading_and_writing_is_flagged(self):
-        for t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "trace_sentences"):
+        for t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search"):
             c = {"grade": "PreK", "activities": [{"type": t, "title": "Read It", "params": {}}]}
             w = grade.check_limits(c)
             self.assertEqual(len(w), 1, t)
             self.assertIn(f"PreK activity p1 'Read It' requires sentence reading/writing ({t})", w[0])
+        c_copy = {"grade": "PreK", "activities": [{"type": "trace_sentences", "title": "Copy It", "params": {"copy": True}}]}
+        self.assertEqual(len(grade.check_limits(c_copy)), 1)
+        c_dot = {"grade": "PreK", "activities": [{"type": "trace_sentences", "title": "Trace It", "params": {}}]}
+        self.assertEqual(grade.check_limits(c_dot), [])
 
     def test_prek_count_over_10_is_flagged(self):
         c = {"grade": "PreK", "activities": [{"type": "count_and_write", "title": "Count", "params": {"items": [{"art": "dot", "count": 12}]}}]}

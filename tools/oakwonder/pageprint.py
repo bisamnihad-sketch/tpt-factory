@@ -81,19 +81,27 @@ def _print(pages: list[Image.Image], size: tuple[int, int]) -> Image.Image:
 def rects(panel: tuple[int, int], n: int, cfg: dict) -> list[tuple[int, int, int, int]]:
     """Where each page lands: exact letter rects, centred as a group, optional vertical nudge."""
     W, H = panel
+    pad = 3
     frac = (cfg["w_frac"] if n == 1 else cfg["w_frac"] * 0.80) * float(cfg.get("scale", 1.0))
     pw = int(W * frac)
     ph = int(pw / LETTER_ASPECT)
     # an enlarged cover may sit closer to the photo edge (2% margin) so the growth is not
     # silently eaten by the height cap; normal pages keep the roomier 6% margin
     cap = 0.96 if float(cfg.get("scale", 1.0)) > 1.0 else 0.94
-    if ph > H * cap:
-        ph = int(H * cap)
+    max_h = min(int(H * cap), max(1, H - 2 * pad))
+    if ph > max_h:
+        ph = max_h
         pw = int(ph * LETTER_ASPECT)
     gap = int(W * cfg["gap"]) if n > 1 else 0
     total = pw * n + gap * (n - 1)
-    x = (W - total) // 2
-    y = (H - ph) // 2 + int(H * cfg["y_off"])
+    if total > max(1, W - 2 * pad):
+        scale_w = max(1, W - 2 * pad) / max(1, total)
+        pw = max(1, int(pw * scale_w))
+        ph = max(1, int(pw / LETTER_ASPECT))
+        gap = int(gap * scale_w) if n > 1 else 0
+        total = pw * n + gap * (n - 1)
+    x = max(pad, min(W - total - pad, (W - total) // 2))
+    y = max(pad, min(H - ph - pad, (H - ph) // 2 + int(H * cfg["y_off"])))
     out = []
     for _ in range(n):
         out.append((x, y, pw, ph))

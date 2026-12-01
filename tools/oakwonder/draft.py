@@ -47,9 +47,36 @@ def _slug_for(order: dict) -> str:
 
 def _blueprint(order_id: str, order: dict) -> str:
     """The approved blueprint the seller picked, if the order carries one."""
+    from . import blueprints as BPL
+
+    for cand in (
+        CM.ROOT.parent / "data" / "blueprints" / f"{order_id}.json",
+        CM.ROOT / "control-center" / "data" / "blueprints" / f"{order_id}.json",
+    ):
+        if cand.is_file():
+            try:
+                d = json.loads(cand.read_text(encoding="utf-8"))
+                key = order.get("chosen_blueprint") or d.get("chosen")
+                bps = d.get("blueprints") or []
+                bp = next((x for x in bps if x.get("key") == key), None) if key else None
+                if bp:
+                    return BPL.as_brief(bp, d)
+            except Exception:
+                pass
+
     p = ORDER_DIR / f"{order_id}.prompt.txt"
     if p.is_file():
-        return p.read_text(encoding="utf-8")
+        txt = p.read_text(encoding="utf-8")
+        marker = "APPROVED PLAN:"
+        idx = txt.find(marker)
+        if idx >= 0:
+            tail = txt[idx:]
+            for stop in ("BLUEPRINT + 1 SAMPLE PAGE GATE:", "If build/", "SECURITY:"):
+                si = tail.find(stop)
+                if si > 0:
+                    tail = tail[:si]
+            return tail.strip()
+        return txt
     notes = (order.get("notes") or "").strip()
     return f"No approved blueprint supplied. Use the order fields.\nNotes: {notes}"
 
@@ -182,7 +209,7 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 {ART_PLAN_SCHEMA}
 
 APPROVED BLUEPRINT (follow it exactly; you may only fix a title or picture if a gate rejects it)
-{blueprint[-6000:]}
+{blueprint[:12000]}
 
 {shape}
 
@@ -226,9 +253,15 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
 
 def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None:
     """Ask for corrected versions of only the pages the validator named."""
-    nums = sorted({int(m) for e in errors for m in re.findall(r"(?:\bp|activity #)(\d+)\b", e)})
+    found: set[int] = set()
+    for e in errors:
+        act_nums = [int(m) for m in re.findall(r"activity #(\d+)\b", e)]
+        if act_nums:
+            found.update(act_nums)
+        else:
+            found.update(int(m) for m in re.findall(r"\bp(\d+)\b", e))
     acts = content.get("activities") or []
-    nums = [n for n in nums if 1 <= n <= len(acts)]
+    nums = sorted(n for n in found if 1 <= n <= len(acts))
     if not nums:
         return None
     try:

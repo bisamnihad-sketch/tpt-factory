@@ -149,8 +149,13 @@ def prepare(old_slug: str, new_slug: str, order_id: str | None = None, root: Pat
 
     grade_qa = _rj(dst / "qa" / "grade.json", None)
     grade_offenders = []
-    if grade_qa and isinstance(grade_qa.get("pages"), list):
-        for g in grade_qa["pages"]:
+    grade_items = (
+        grade_qa.get("activities")
+        if isinstance((grade_qa or {}).get("activities"), list)
+        else (grade_qa or {}).get("pages")
+    )
+    if grade_qa and isinstance(grade_items, list):
+        for g in grade_items:
             if g.get("verdict") in ("adjust", "relabel"):
                 idx = int(g.get("i") or 0)
                 if idx:

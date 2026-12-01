@@ -25,3 +25,5 @@ node_modules/
 _archive/
 stages/*/output/*.md
 *.bak-*
+shared/competitors/
+shared/clipart/

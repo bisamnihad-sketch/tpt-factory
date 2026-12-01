@@ -37,22 +37,21 @@ _PROMPT = (
     'Answer only with JSON: {{"verdict": "pass"|"fail", "reason": "<one sentence>"}}'
 )
 
-_token: str | None = None
+_creds = None
 
 
 def _tok() -> str | None:
-    """An access token for the Vertex project, minted once per process."""
-    global _token
-    if _token:
-        return _token
+    """An access token for the Vertex project, refreshed when expired."""
+    global _creds
     try:
         from google.oauth2 import service_account
         from google.auth.transport.requests import Request
-        creds = service_account.Credentials.from_service_account_file(
-            SA_PATH, scopes=["https://www.googleapis.com/auth/cloud-platform"])
-        creds.refresh(Request())
-        _token = creds.token
-        return _token
+        if _creds is None:
+            _creds = service_account.Credentials.from_service_account_file(
+                SA_PATH, scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        if not _creds.valid or _creds.expired or not _creds.token:
+            _creds.refresh(Request())
+        return _creds.token
     except Exception:
         return None
 
@@ -133,12 +132,25 @@ def parse(reply: str | None) -> tuple[str, str]:
     """(verdict, reason) from a model reply; anything unreadable counts as an abstention."""
     if not reply:
         return "abstain", ""
+    import re
+    s, e = reply.find("{"), reply.rfind("}")
+    if s >= 0 and e > s:
+        try:
+            d = json.loads(reply[s:e + 1])
+            if isinstance(d, dict):
+                raw_v = str(d.get("verdict") or "").strip().lower()
+                v = raw_v if raw_v in ("pass", "fail") else "abstain"
+                reason = str(d.get("reason") or "").strip()[:160]
+                return v, reason or reply[:120].replace("\n", " ")
+        except Exception:
+            pass
     low = reply.lower()
-    v = "fail" if '"fail"' in low else ("pass" if '"pass"' in low else "abstain")
+    m = re.search(r'"verdict"\s*:\s*"(pass|fail)"', low)
+    v = m.group(1) if m else "abstain"
     reason = ""
     for key in ('"reason"', "'reason'"):
-        if key in reply.lower():
-            tail = reply[reply.lower().index(key) + len(key):]
+        if key in low:
+            tail = reply[low.index(key) + len(key):]
             reason = tail.strip(' :="\'{}')[:160].split('"')[0].strip()
             break
     return v, reason or reply[:120].replace("\n", " ")

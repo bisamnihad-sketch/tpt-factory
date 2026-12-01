@@ -293,8 +293,8 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
 
 
 # Code whose change can change a marketing pixel. Editing any of these forces a fresh render.
-_RENDER_CODE = ("marketing_coral.py", "layouts.py", "brand_profile.py", "common.py", "scenebank.py",
-                "recipe.py", "typeface.py")
+_RENDER_CODE = ("marketing_coral.py", "layouts.py", "pageprint.py", "brand_profile.py", "common.py",
+                "scenebank.py", "recipe.py", "typeface.py")
 
 
 def _marketing_inputs(b: Path, spec: dict) -> str:
@@ -305,14 +305,20 @@ def _marketing_inputs(b: Path, spec: dict) -> str:
     recorded against them, instead of spending about a minute drawing identical files.
     """
     import hashlib
+    from . import brand_profile as BP
+    from . import pageprint as PP
+
     h = hashlib.sha256()
     h.update(json.dumps(spec, sort_keys=True, ensure_ascii=False).encode())
-    h.update(json.dumps(MC._BRAND, sort_keys=True, ensure_ascii=False, default=str).encode())
+    h.update(json.dumps(BP.active(), sort_keys=True, ensure_ascii=False, default=str).encode())
     here = Path(__file__).resolve().parent
     for fn in _RENDER_CODE:
         f = here / fn
         if f.is_file():
             h.update(fn.encode()); h.update(f.read_bytes())
+    tex = Path(PP.TEXTURE)
+    if tex.is_file():
+        h.update(str(tex).encode()); h.update(tex.read_bytes())
     files = set()
     for a in spec.get("assets") or []:
         for pg in a.get("pages") or []:
@@ -530,6 +536,9 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     look, keep = second_look(b, rep)
     draft_cover = {e["n"] for e in rep.get("pages", []) if e["n"] == 1 and e.get("kind") == "cover"}
     if look:
+        orig_awaiting = set(rep.get("awaiting_vision") or [])
+        if set(look) != orig_awaiting:
+            PC.make_sheets(b, meta, awaiting=look)
         rep = dict(rep, awaiting_vision=look)
         _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(look)} changed page(s)")
         verdicts = vision_review_sheets(b, rep, meta)
@@ -701,7 +710,7 @@ def main(argv: list[str] | None = None) -> int:
     return run_autobuild(Path(a.build), order_id=a.order, pack=a.pack, repair=a.repair)
 
 
-def _refuse_dirty_toolkit(allow: bool = False) -> None:
+def _refuse_dirty_toolkit(allow: bool = False, root: Path | None = None) -> None:
     """Fail fast when the shared *code* has uncommitted changes.
 
     A build renders against whatever code is in the working tree; uncommitted WIP in
@@ -717,14 +726,16 @@ def _refuse_dirty_toolkit(allow: bool = False) -> None:
     """
     import os
     import subprocess
-    root = Path(__file__).resolve().parents[2]
+    root = Path(root) if root else Path(__file__).resolve().parents[2]
     try:
         dirty = subprocess.run(
             ["git", "status", "--porcelain", "--",
              "tools", "tests", "shared",
              ":(exclude)shared/activity_log.json",
              ":(exclude)shared/clipart",
-             ":(exclude)shared/clipart/**"],
+             ":(exclude)shared/clipart/**",
+             ":(exclude)shared/competitors",
+             ":(exclude)shared/competitors/**"],
             cwd=root, capture_output=True, text=True, timeout=10,
         ).stdout.strip()
     except Exception:

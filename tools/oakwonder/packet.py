@@ -386,7 +386,7 @@ def act_trace_and_copy_words(art, p):
             isz = min(140, h * 0.76)
             if w.get("art"): b += art.img(76, y + (h - isz) / 2, isz, isz, w["art"])
             tr_y, cp_y = y + h * 0.42, y + h * 0.82
-            b += ln(236, tr_y + 6, 490, 2) + TR(350, tr_y, w["word"], int(min(56, h * 0.3))) + _MID(236, tr_y - 26, 726)
+            b += ln(236, tr_y + 6, 490, 2) + TR(350, tr_y, w["word"], fit_size(w["word"], 470, int(min(56, h * 0.3)))) + _MID(236, tr_y - 26, 726)
             b += ln(236, cp_y + 6, 490, 2) + _MID(236, cp_y - 26, 726)
             o += AT(350, tr_y, w["word"], fit_size(w["word"], 470, int(min(56, h * 0.3)))) + A(350, cp_y - 6, w["word"], fit_size(w["word"], 470, int(min(54, h * 0.29))))
         return b, o
@@ -410,12 +410,12 @@ def act_trace_sentences(art, p):
             fs = int(min(36, h * 0.2))
             if copy:
                 t1, t2 = y + h * 0.42, y + h * 0.82
-                b += TR(430, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
+                b += TR(430, t1, txt, fit_size(txt, 480, fs)) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 26, 730)
                 b += ln(230, t2 + 6, 500, 2) + _MID(230, t2 - 26, 730)
                 o += AT(430, t1, txt, fit_size(txt, 480, fs))
             else:
                 t1 = y + h * 0.65
-                b += TR(460, t1, txt, fs) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
+                b += TR(460, t1, txt, fit_size(txt, 480, fs)) + ln(230, t1 + 6, 500, 2) + _MID(230, t1 - 30, 730)
                 o += AT(460, t1, txt, fit_size(txt, 480, fs))
         return b, o
     return fn
@@ -487,9 +487,9 @@ def act_label_picture(art, p):
         # otherwise run back over the "Word Bank" label. Shrink only long banks (<=40 chars
         # keeps today's pages byte-identical).
         bank_s = "   \u2022   ".join(it["word"] for it in items)
-        # one centred line inside the 60..756 box: shrink by measured width, not by guesswork
-        bank_size = _fit_size(bank_s, 24, 664)
-        b += T(448, 222, bank_s, bank_size)
+        # centred inside the usable band (x=204..742, to the right of "Word Bank")
+        bank_size = _fit_size(bank_s, 24, LABEL_W)
+        b += T(473, 222, bank_s, bank_size)
         o = ""
         rows = fill_rows(-(-len(items) // 2), 220, top=266)
         for i, it in enumerate(items):
@@ -605,7 +605,14 @@ def act_read_and_match(art, p):
         # answer key draws one long diagonal across three rows while the other three run parallel -
         # they read as overlapping lines and a child (or a buyer) cannot follow one to its end.
         # Swapping within pairs keeps every answer line short and local.
-        order = [(i + 1) % n for i in range(n)] if n > 1 else list(range(n))
+        if n > 1:
+            order = list(range(n))
+            for idx in range(0, n - 1, 2):
+                order[idx], order[idx + 1] = order[idx + 1], order[idx]
+            if n % 2 == 1 and n >= 3:
+                order[-3:] = [n - 2, n - 1, n - 3]
+        else:
+            order = list(range(n))
     def fn(k):
         b = o = ""
         slots = fill_rows(n, 176)
@@ -1101,7 +1108,7 @@ class ContentError(Exception):
         super().__init__("; ".join(self.problems))
 
 
-BANK_W, LABEL_W, SLOT_W, CHOICE_W = 524, 664, 108, 172      # real boxes, see the renderers
+BANK_W, LABEL_W, SLOT_W, CHOICE_W = 524, 538, 108, 172      # real boxes, see the renderers
 MIN_BANK_SIZE = 15
 
 _NUMWORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
@@ -1155,8 +1162,8 @@ def preflight(C: dict) -> list[str]:
                      for it in (p.get("items") or [])][:6]
             joined = "   \u2022   ".join(str(w) for w in words if w)
             if joined and _tw(joined, 13) > LABEL_W:
-                out.append("%s: bank line needs %d px at %dpx, box is %d px — shorten the labels."
-                           % (where, _tw(joined, MIN_BANK_SIZE), MIN_BANK_SIZE, LABEL_W))
+                out.append("%s: bank line needs %d px at 13px, box is %d px — shorten the labels."
+                           % (where, _tw(joined, 13), LABEL_W))
         elif kind == "list_writing":
             words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("bank") or p.get("words") or [])][:6]
             for w in words:

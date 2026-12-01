@@ -21,8 +21,10 @@ ANCHORS = {
     "prek": "PreK: one idea per page, 3-5 objects to count, numbers to 5, big shapes and thick tracing "
             "lines, one-step directions in three or four words, no reading required beyond a name. "
             "The child answers by circling, tracing, coloring, matching or drawing a line; tracing numerals, "
-            "letters or a short word over a dotted model is on grade. Writing numerals, letters or words "
-            "with no dotted model, adding, subtracting and comparison symbols belong to Kindergarten.",
+            "letters or a short word over a dotted model is on grade. When an order asks for PreK writing, "
+            "dotted-model tracing (trace_words, trace_and_copy_words, trace_sentences) and picture-bank "
+            "labeling (label_picture) are on-grade PreK writing-readiness tasks. Writing numerals, letters or "
+            "words with no dotted model, adding, subtracting and comparison symbols belong to Kindergarten.",
     "k": "Kindergarten: numbers to 10, one-to-one counting with dots or ten frames, CVC words and letter "
          "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence. "
          "Writing numerals 0-10, picture addition and subtraction within 10, number bonds to 10 and "
@@ -34,7 +36,8 @@ ANCHORS = {
          "and two-syllable words, short paragraphs, directions that ask for a written response. "
          "For 2.MD.C.7, clock_time must include time to the nearest five minutes, not just hours/half hours. "
          "Do not claim 2.NBT.A.4 for compare_quantities: it compares small picture groups, not three-digit "
-         "numbers. Choose a different supported standard/mechanic rather than inflating picture counts. "
+         "numbers. Do not claim 2.NBT.A.1 three-digit hundreds for tens_ones: tens_ones renders two-digit "
+         "tens-and-ones blocks only. Choose a different supported standard/mechanic rather than inflating picture counts. "
          "For vocabulary standards, use words in meaningful sentences; a word_search alone does not "
          "demonstrate vocabulary use. Digraph work must include grade-appropriate two-syllable words.",
 }
@@ -148,9 +151,12 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     for i, a in enumerate(content.get("activities") or [], 1):
         t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
         if key == "prek":
-            if t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search") or t == "trace_sentences":
+            if t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search"):
                 out.append(f"PreK activity p{i} '{title}' requires sentence reading/writing ({t}); "
                            f"PreK allows letters, single words, and picture tasks only.")
+            if t == "trace_sentences" and p.get("copy"):
+                out.append(f"PreK activity p{i} '{title}' has trace_sentences copy=True (independent sentence copying); "
+                           f"PreK trace_sentences must be dotted-model tracing only (copy=False).")
             # A copied skill/why string is a claim the content must actually satisfy. p7 of a
             # shipped PreK packet said "tracing three-letter theme words" and shipped 'corn'
             # and 'leaf', and every reviewer that skipped the detail passed it.

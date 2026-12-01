@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Oak & Wonder Studio Control Center - stdlib only."""
 import urllib.parse
+import contextlib
+import fcntl
 import inspect
 import sys
 import base64, gzip, hashlib, io, json, os, re, shlex, shutil, tempfile, time, threading, uuid, signal, subprocess, urllib.request, urllib.error, glob
@@ -176,32 +178,97 @@ def seed_ok(uid, cap=None, window=None):
         hits.append(now); SEED_HITS[uid] = hits
     return True
 
+@contextlib.contextmanager
+def _file_lock(name: str, timeout: float = 120.0, nonblocking: bool = False):
+    """Cross-process advisory flock in DATA so cron scripts and the HTTP server never race."""
+    os.makedirs(DATA, exist_ok=True)
+    lock_path = os.path.join(DATA, f".{name}.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if nonblocking:
+                    raise
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"timed out waiting for lock {name}")
+                time.sleep(0.05)
+        try:
+            yield
+        finally:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def research_data_lock(timeout: float = 30.0):
+    """Serialize mutations to shared research JSON files across threads and cron processes."""
+    with LOCK:
+        with _file_lock("research-data", timeout=timeout):
+            yield
+
+
+@contextlib.contextmanager
+def tpt_check_lock(timeout: float = 120.0):
+    """Serialize live TpT checks across threads and cron processes."""
+    if not CHECK_LOCK.acquire(timeout=timeout):
+        raise TimeoutError("another check is still running")
+    try:
+        with _file_lock("tpt-check", timeout=timeout):
+            yield
+    finally:
+        CHECK_LOCK.release()
+
+
+def record_term_check(term: str, rec: dict, today: str | None = None) -> tuple[bool, str]:
+    """Atomically record a term check result into seen_terms.json / check_failures.json."""
+    term = (term or "").strip().lower()
+    today = today or time.strftime("%Y-%m-%d")
+    seen_p = os.path.join(DATA, "seen_terms.json")
+    fail_p = os.path.join(DATA, "check_failures.json")
+    with research_data_lock():
+        fails = rj(fail_p, {}) or {}
+        if rec.get("check_failed"):
+            fails[term] = {"reason": rec["check_failed"], "date": today, "source": rec.get("source")}
+            wj(fail_p, fails)
+            return False, str(rec["check_failed"])
+        seen = rj(seen_p, {}) or {}
+        seen[term] = rec
+        wj(seen_p, seen)
+        if term in fails:
+            fails.pop(term, None)
+            wj(fail_p, fails)
+    return True, ""
+
+
 def check_term(term):
     term = (term or "").strip().lower()
     if not term: return 400, {"error": "term required"}
-    seen_p, fail_p = os.path.join(DATA, "seen_terms.json"), os.path.join(DATA, "check_failures.json")
     today = time.strftime("%Y-%m-%d")
     r = rule(term)
     if r:
         rec = {"verdict": "NO-GO", "reason": r.lower() + " hard rule", "date": today, "source": "hard rule (no fetch)"}
     else:
-        if not CHECK_LOCK.acquire(timeout=120): return 429, {"error": "another check is still running"}
         try:
-            wait = 3.0 - (time.time() - LAST_CHECK[0])
-            if wait > 0: time.sleep(wait)
-            try: rec = tpt_check.check(term)
-            except Exception as e: rec = {"check_failed": str(e)}
-            finally: LAST_CHECK[0] = time.time()
-        finally: CHECK_LOCK.release()
+            with tpt_check_lock(timeout=120):
+                wait = 3.0 - (time.time() - LAST_CHECK[0])
+                if wait > 0: time.sleep(wait)
+                try: rec = tpt_check.check(term)
+                except Exception as e: rec = {"check_failed": str(e)}
+                finally: LAST_CHECK[0] = time.time()
+        except TimeoutError:
+            return 429, {"error": "another check is still running"}
         rec["date"] = today; rec["source"] = tpt_check.SOURCE
-    with LOCK:
-        fails = rj(fail_p, {}) or {}
-        if rec.get("check_failed"):
-            fails[term] = {"reason": rec["check_failed"], "date": today, "source": rec.get("source")}
-            wj(fail_p, fails); return 200, {"term": term, "ok": False, "reason": rec["check_failed"]}
-        seen = rj(seen_p, {}) or {}
-        seen[term] = rec; wj(seen_p, seen)
-        if term in fails: fails.pop(term); wj(fail_p, fails)
+    ok, reason = record_term_check(term, rec, today)
+    if not ok:
+        return 200, {"term": term, "ok": False, "reason": reason}
     return 200, {"term": term, "ok": True, "record": rec}
 
 # ---------------------------------------------------------------- term signals
@@ -245,6 +312,7 @@ def queue_mark(term, how, reason=""):
 def queue_cmd(cmd, d):
     with QLOCK:
         if cmd == "start":
+            _ensure_qworker()
             ts = [str(t).strip().lower() for t in (d.get("terms") or []) if str(t).strip()]
             ts = list(dict.fromkeys(t for t in ts if not rule(t)))
             if not ts: return 400, {"error": "no terms to check"}
@@ -294,7 +362,16 @@ def qworker():
                 Q["message"] = "%d recorded, %d without data" % (len(Q["done"]), len(Q["failed"]))
         except Exception:
             time.sleep(2)
-threading.Thread(target=qworker, daemon=True).start()
+_QWORKER_STARTED = False
+
+
+def _ensure_qworker():
+    global _QWORKER_STARTED
+    with QLOCK:
+        if _QWORKER_STARTED:
+            return
+        _QWORKER_STARTED = True
+        threading.Thread(target=qworker, daemon=True).start()
 
 # ---------------------------------------------------------------- TpT top searches
 TOP_P = os.path.join(DATA, "top_searches.json")
@@ -321,7 +398,7 @@ def top_pull_popular():
     hs = list(dict.fromkeys(hs))[:depth]
     if not hs: return 502, {"error": "TpT's suggestion service returned nothing: " + "; ".join(errs)}
     now = datetime.now().isoformat(timespec="seconds")
-    with LOCK:
+    with research_data_lock():
         t = top_load()
         t["captures"] = ([{"source": "algolia-popular", "typed": "", "terms": hs, "url": "https://www.teacherspayteachers.com/",
                            "captured_at": now, "received_at": now, "selector": "Algolia Resource Suggestions, empty query"}]
@@ -537,23 +614,22 @@ def explore_grades(term_phrase: str, allow_promote: bool = False):
     seen = rj(seen_p, {}) or {}
     for _g, vt in variants:
         if vt not in seen and not rule(vt):
-            if not CHECK_LOCK.acquire(timeout=120):
-                return 429, {"error": "another check is still running"}
             try:
-                wait = 3.0 - (time.time() - LAST_CHECK[0])
-                if wait > 0: time.sleep(wait)
-                try:
-                    rec = tpt_check.check(vt, quick=True)
-                    rec["date"] = today
-                    rec["source"] = tpt_check.SOURCE
-                except Exception:
-                    rec = None
-                finally:
-                    LAST_CHECK[0] = time.time()
-            finally:
-                CHECK_LOCK.release()
+                with tpt_check_lock(timeout=120):
+                    wait = 3.0 - (time.time() - LAST_CHECK[0])
+                    if wait > 0: time.sleep(wait)
+                    try:
+                        rec = tpt_check.check(vt, quick=True)
+                        rec["date"] = today
+                        rec["source"] = tpt_check.SOURCE
+                    except Exception:
+                        rec = None
+                    finally:
+                        LAST_CHECK[0] = time.time()
+            except TimeoutError:
+                return 429, {"error": "another check is still running"}
             if rec:
-                with LOCK:
+                with research_data_lock():
                     s_cur = rj(seen_p, {}) or {}
                     s_cur[vt] = rec
                     wj(seen_p, s_cur)
@@ -3374,6 +3450,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(os.environ.get("TPT_PORT") or cfg().get("port", 8765))
     SDB.init()
+    _ensure_qworker()
     try: queue_recover()
     except Exception as e: print("queue recovery failed:", e, flush=True)
     threading.Thread(target=build_worker, daemon=True).start()

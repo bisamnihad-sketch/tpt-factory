@@ -1,12 +1,12 @@
 """The planner retries unusable output on the same pinned lane, and nothing else.
 
-A provider that spends the answer budget on reasoning returns rc=0 with no JSON. That is a
-truncated answer, not a dead lane: the next attempt asks the same model for less reasoning.
-A refused call (quota/402/auth) is never retried and never handed to a different model -
-tests/test_planning_model.py owns that contract; these tests pin the retry half.
+A provider that spends the answer budget on reasoning tokens returns empty content or
+non-JSON output. That is a truncated answer, not a dead lane: the next attempt asks
+the same model for less reasoning. A refused call (quota/402/auth) is never retried
+and never handed to a different model - tests/test_planning_model.py owns that contract;
+these tests pin the retry half.
 """
 import json
-import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -18,38 +18,42 @@ class PlanningRetry(unittest.TestCase):
         from oakwonder import planning
         self.P = planning
 
-    def run_with(self, *results):
-        return patch.object(self.P.subprocess, 'run', side_effect=list(results))
+    def post_with(self, *results):
+        return patch.object(self.P, '_api_key', return_value='test-key'), \
+               patch.object(self.P, '_post_chat', side_effect=list(results))
 
     def test_truncated_answer_is_retried_at_lower_reasoning(self):
-        empty = subprocess.CompletedProcess([], 0, 'Session: x\n', '')
-        good = subprocess.CompletedProcess([], 0, '{"blueprints": []}\n', '')
-        with self.run_with(empty, good) as run:
+        empty = {'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}]}
+        good = {'choices': [{'message': {'content': '{"blueprints": []}'}, 'finish_reason': 'stop'}]}
+        p_key, p_post = self.post_with(empty, good)
+        with p_key, p_post as post:
             self.assertEqual(json.loads(self.P.ask('plan')), {"blueprints": []})
-        self.assertEqual(run.call_count, 2)
-        first = run.call_args_list[0].args[0]
-        second = run.call_args_list[1].args[0]
-        self.assertEqual(first[first.index('--reasoning') + 1], 'medium')
-        self.assertEqual(second[second.index('--reasoning') + 1], 'low')
-        # same model and provider on both attempts: the pin does not move
-        for args in (first, second):
-            self.assertEqual(args[args.index('-m') + 1], 'glm-5.3-flash')
-            self.assertEqual(args[args.index('--provider') + 1], 'opencode-go')
+        self.assertEqual(post.call_count, 2)
+        first = post.call_args_list[0].args[0]
+        second = post.call_args_list[1].args[0]
+        self.assertEqual(first['reasoning_effort'], 'medium')
+        self.assertEqual(second['reasoning_effort'], 'low')
+        # same model on both attempts: the pin does not move
+        for body in (first, second):
+            self.assertEqual(body['model'], 'glm-5.3-flash')
 
     def test_all_three_attempts_failing_names_the_reason(self):
-        empty = subprocess.CompletedProcess([], 0, 'Session: x\n', '')
-        with self.run_with(empty, empty, empty) as run:
+        empty = {'choices': [{'message': {'content': ''}, 'finish_reason': 'length'}]}
+        p_key, p_post = self.post_with(empty, empty, empty)
+        with p_key, p_post as post:
             with self.assertRaisesRegex(RuntimeError, 'no usable JSON'):
                 self.P.ask('plan')
-        self.assertEqual(run.call_count, 3)
-        last = run.call_args_list[-1].args[0]
-        self.assertEqual(last[last.index('--reasoning') + 1], 'none')
+        self.assertEqual(post.call_count, 3)
+        last = post.call_args_list[-1].args[0]
+        self.assertEqual(last['reasoning_effort'], 'none')
 
     def test_refused_call_is_not_retried(self):
-        with self.run_with(subprocess.CompletedProcess([], 1, '', 'HTTP 402 spending-limit')) as run:
+        refused = self.P._RefusedCall('HTTP 402 spending-limit')
+        p_key, p_post = self.post_with(refused)
+        with p_key, p_post as post:
             with self.assertRaisesRegex(RuntimeError, '402'):
                 self.P.ask('plan')
-        self.assertEqual(run.call_count, 1)
+        self.assertEqual(post.call_count, 1)
 
 
 if __name__ == '__main__':

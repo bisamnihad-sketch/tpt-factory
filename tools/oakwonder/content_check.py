@@ -51,7 +51,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             # a graph with a tie for "most", coins over a dollar) - catch it here, not mid-render
             try:
                 AX.TYPES[t](None, a.get("params") or {})
-            except (ValueError, KeyError, TypeError) as e:
+            except (ValueError, KeyError, TypeError, AttributeError) as e:
                 errors.append(f"activity p{i} '{title}': {e}")
         if t == "custom_svg":
             custom_count += 1

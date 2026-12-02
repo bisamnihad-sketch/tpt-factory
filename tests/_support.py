@@ -25,6 +25,18 @@ for p in (os.path.join(ROOT, "control-center"), os.path.join(ROOT, "tools")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+# Isolate owner workspace/data too: tests creating role="owner" accounts must NEVER
+# overwrite the live /opt/tpt/TPT/control-center/data/orders.json or orders/.
+_OWNER_ROOT = os.path.join(_TMP, "owner-root")
+_OWNER_DATA = os.path.join(_TMP, "owner-data")
+os.makedirs(os.path.join(_OWNER_ROOT, "orders", "logs"), exist_ok=True)
+os.makedirs(os.path.join(_OWNER_ROOT, "products"), exist_ok=True)
+os.makedirs(_OWNER_DATA, exist_ok=True)
+from saas import workspaces as _WS  # noqa: E402
+_WS.OWNER_ROOT = _OWNER_ROOT
+_WS.GLOBAL_DATA = _OWNER_DATA
+_WS.WS_BASE = os.path.join(_TMP, "workspaces")
+
 
 def tmpdir(name="t"):
     return tempfile.mkdtemp(prefix=name + "-", dir=_TMP)

@@ -398,7 +398,12 @@ def run_order(
             cpath = b / "content.json"
             apath = b / "art_plan.json"
             existing = _rj(cpath, {}) or {}
-            approved_gate = bool(cpath.is_file() and apath.is_file() and existing.get("order_id") == order_id)
+            approved_gate = bool(
+                cpath.is_file()
+                and apath.is_file()
+                and existing.get("order_id") == order_id
+                and CC.check_content(cpath).get("ok")
+            )
             if not approved_gate:
                 rc = DR.draft(order_id, force=True)
                 if rc != 0:

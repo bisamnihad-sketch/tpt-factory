@@ -142,6 +142,22 @@ def _structure_rules(n: int, gkey: str) -> str:
     return "\n".join(lines)
 
 
+def _type_schemas(type_names: list[str]) -> str:
+    """Exact params docstring from packet.TYPES for each named renderer type."""
+    from . import packet as PK
+
+    lines = []
+    seen = set()
+    for t in type_names:
+        if not t or t in seen or t not in PK.TYPES:
+            continue
+        seen.add(t)
+        doc = " ".join((PK.TYPES[t].__doc__ or "").split())
+        if doc:
+            lines.append(f"- {t}: {doc}")
+    return "\n".join(lines)
+
+
 def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
     from . import activities_extra as AE
     from . import grade as GR
@@ -178,6 +194,8 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
                 "params_by_type": params,
             }, indent=1, ensure_ascii=False)[:4500]
         )
+    bp_types = [t for t in sorted(PK.TYPES) if re.search(rf"\b{re.escape(t)}\b", blueprint)]
+    schema_block = _type_schemas(bp_types)
     return f"""You are writing the content for one {grades[0]} printable packet. Return ONE JSON object and nothing else.
 
 TASK
@@ -207,7 +225,7 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 - title: <= 80 characters, names the packet and its grade band, no invented claims.
 
 {ART_PLAN_SCHEMA}
-
+{("RENDERER PARAMS CONTRACTS (exact keys required by the renderers for this blueprint):\n" + schema_block + "\n") if schema_block else ""}
 APPROVED BLUEPRINT (follow it exactly; you may only fix a title or picture if a gate rejects it)
 {blueprint[:12000]}
 
@@ -269,12 +287,14 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
     except Exception:
         rules = ""
     current = {str(n): acts[n - 1] for n in nums}
+    schemas = _type_schemas([str(acts[n - 1].get("type") or "") for n in nums])
     prompt = (
         "A generated packet failed validation. Return ONLY the corrected pages as JSON:\n"
         '{"activities": {"<page number>": {<full activity object>}}}\n\n'
         "Grade: " + str(content.get("grade") or content.get("grades") or "K") + "\n" +
         "Use existing art names; do not invent assets or change unlisted activities.\n" +
         "Rules that failed:\n" + "\n".join(f"- {e}" for e in errors[:10]) +
+        ("\n\nRenderer params contracts for these page types:\n" + schemas if schemas else "") +
         ("\n\nRules the whole packet must still satisfy:\n" + rules if rules else "") +
         "\n\nCurrent JSON for those pages:\n" + json.dumps(current, indent=1, ensure_ascii=False)[:6000] +
         "\n\nReturn only JSON. Keep every key of the activity object."

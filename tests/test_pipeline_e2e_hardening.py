@@ -494,5 +494,54 @@ class AdminBuildsControlTests(unittest.TestCase):
         self.assertEqual(res["totals"]["products"], 4)
 
 
+class ShapeHuntAndDraftReuseTests(unittest.TestCase):
+    def test_shape_hunt_rejects_malformed_rows_cleanly(self):
+        from oakwonder import activities_extra as AX
+
+        for bad in ({"target": "circle"}, [["circle"]], "circle"):
+            with self.assertRaises(ValueError):
+                AX.act_shape_hunt(None, {"rows": bad})
+
+    def test_draft_type_schemas_extracts_contract(self):
+        out = DR._type_schemas(["shape_hunt", "bigger_smaller"])
+        self.assertIn("shape_hunt:", out)
+        self.assertIn("rows", out)
+        self.assertIn("bigger_smaller:", out)
+        self.assertIn("items", out)
+
+    def test_build_redrafts_when_existing_content_fails_content_check(self):
+        root = Path(_support.tmpdir("redraft"))
+        (root / "orders" / "logs").mkdir(parents=True)
+        (root / "products" / "test-pack-k").mkdir(parents=True)
+        (root / "build" / "test-pack-k").mkdir(parents=True)
+        (root / "orders" / "ord100.json").write_text(json.dumps({
+            "order_id": "ord100",
+            "term": "test pack",
+            "grades": ["K"],
+            "activity_pages": 1,
+        }))
+        (root / "build" / "test-pack-k" / "content.json").write_text(json.dumps({
+            "order_id": "ord100",
+            "slug": "test-pack-k",
+            "grade": "K",
+            "grades": ["K"],
+            "activities": [],
+        }))
+        (root / "build" / "test-pack-k" / "art_plan.json").write_text(json.dumps({"items": []}))
+        (root / "products" / "test-pack-k" / "listing.json").write_text(json.dumps({"title": "T"}))
+
+        with mock.patch.object(CM, "ROOT", root), \
+             mock.patch.object(OWB.PRG, "ROOT", root), \
+             mock.patch.object(OWB.DR, "ORDER_DIR", root / "orders"), \
+             mock.patch.object(OWB.DR, "BUILD_DIR", root / "build"), \
+             mock.patch.object(OWB.AB, "_refuse_dirty_toolkit"), \
+             mock.patch.object(OWB.CC, "check_content", return_value={"ok": False, "errors": ["bad"]}), \
+             mock.patch.object(OWB.DR, "draft", return_value=0) as draft_fn, \
+             mock.patch.object(OWB.AB, "run_autobuild", return_value=0):
+            rc = OWB.run_order("ord100", timeout_min=10, allow_dirty=True)
+        self.assertEqual(rc, 0)
+        self.assertEqual(draft_fn.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

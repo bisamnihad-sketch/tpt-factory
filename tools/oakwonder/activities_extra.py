@@ -334,10 +334,12 @@ def act_picture_graph(art, p):
 def act_shape_hunt(art, p):
     """Circle every shape that matches the one in the box. 2D and 3D shapes, at different sizes and turns.
     params: rows [{target, shapes?: [5 shape names], seed?}] (up to 4). With no shapes list, a mix is chosen."""
-    rows_p = (p.get("rows") or [])[:4]
-    _need(rows_p, "shape_hunt: needs rows")
+    raw_rows = p.get("rows")
+    _need(isinstance(raw_rows, list) and raw_rows, "shape_hunt: params.rows must be a list of {target, shapes?} objects")
+    rows_p = raw_rows[:4]
     built = []
     for i, r in enumerate(rows_p):
+        _need(isinstance(r, dict), "shape_hunt: each row in params.rows must be a dict like {'target': 'circle', 'shapes': [...]}")
         t = str(r.get("target") or "").lower()
         _need(t in SHAPES_2D + SHAPES_3D, f"shape_hunt: '{t}' is not a shape")
         pool = SHAPES_3D if t in SHAPES_3D else ("circle", "square", "triangle", "rectangle", "oval", "hexagon")

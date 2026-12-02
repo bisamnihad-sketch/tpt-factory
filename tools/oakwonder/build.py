@@ -169,7 +169,7 @@ def _failure_errors_for_repair(b: Path, exit_code: int) -> tuple[str, list[str]]
     return step, errs
 
 
-def _repair_content(b: Path, errs: list[str]) -> bool:
+def _repair_content(b: Path, errs: list[str], allow_swap: bool = False, swaps: list[str] | None = None) -> bool:
     cpath = b / "content.json"
     if not cpath.is_file() or not errs:
         return False
@@ -177,11 +177,17 @@ def _repair_content(b: Path, errs: list[str]) -> bool:
 
     content_now = json.loads(cpath.read_text(encoding="utf-8"))
     before = json.dumps(content_now, sort_keys=True)
-    fixed = DR._repair(content_now, errs, _cc_ask, _CC_MODEL)
+    before_types = [a.get("type") for a in (content_now.get("activities") or [])]
+    fixed = DR._repair(content_now, errs, _cc_ask, _CC_MODEL, allow_swap=allow_swap)
     if not fixed:
         return False
     if json.dumps(fixed, sort_keys=True) == before:
         return False
+    after_types = [a.get("type") for a in (fixed.get("activities") or [])]
+    if swaps is not None:
+        for idx, (old_t, new_t) in enumerate(zip(before_types, after_types), 1):
+            if old_t != new_t:
+                swaps.append(f"p{idx} {old_t}->{new_t}")
     _wj(cpath, fixed)
     _sync_art_plan(b, fixed)
     # Invalidate cached grade review when content changed
@@ -272,7 +278,7 @@ def _run_blueprint_gate(oid: str, order: dict) -> int:
     return 0
 
 
-def _build_summary(slug: str, b: Path, repairs_used: int) -> str:
+def _build_summary(slug: str, b: Path, repairs_used: int, swaps: list[str] | None = None) -> str:
     content = _rj(b / "content.json", {}) or {}
     meta = _rj(b / "meta.json", {}) or {}
     acts = content.get("activities") or []
@@ -281,7 +287,8 @@ def _build_summary(slug: str, b: Path, repairs_used: int) -> str:
     grade = content.get("grade") or ", ".join(content.get("grades") or ["K"])
     types = ", ".join(dict.fromkeys(str(a.get("type") or "") for a in acts[:8]))
     rep_note = f" ({repairs_used} repair pass)" if repairs_used else ""
-    return f"AUTOBUILD PASS - {npg}-page {grade} packet ({n_acts} activities: {types}){rep_note} -> products/{slug}."
+    swap_note = f" [swapped {', '.join(swaps)}]" if swaps else ""
+    return f"AUTOBUILD PASS - {npg}-page {grade} packet ({n_acts} activities: {types}){rep_note}{swap_note} -> products/{slug}."
 
 
 def _escalate_hermes(oid: str, reason: str, remaining_s: float) -> bool:
@@ -411,6 +418,7 @@ def run_order(
                     return rc
 
         repairs_used = 0
+        swaps: list[str] = []
         last_rc = 1
         last_step = "autobuild"
         last_reason = "autobuild failed"
@@ -438,7 +446,7 @@ def run_order(
                     order_id,
                     str(pdir),
                     True,
-                    _build_summary(slug, b, repairs_used),
+                    _build_summary(slug, b, repairs_used, swaps),
                     slug=slug,
                 )
                 return 0
@@ -449,7 +457,10 @@ def run_order(
                 break
             if time.monotonic() >= deadline - 120:
                 break
-            if not _repair_content(b, errs):
+            repaired = _repair_content(b, errs, allow_swap=(attempt > 0), swaps=swaps)
+            if not repaired and attempt == 0:
+                repaired = _repair_content(b, errs, allow_swap=True, swaps=swaps)
+            if not repaired:
                 break
             repairs_used += 1
 

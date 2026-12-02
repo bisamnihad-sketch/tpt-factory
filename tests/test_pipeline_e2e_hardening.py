@@ -543,5 +543,108 @@ class ShapeHuntAndDraftReuseTests(unittest.TestCase):
         self.assertEqual(draft_fn.call_count, 1)
 
 
+class AutonomousSwapTests(unittest.TestCase):
+    def test_all_active_packet_types_have_schemas(self):
+        from oakwonder import packet as PK
+
+        active = [t for t in PK.TYPES if t not in ("maze", "custom_svg")]
+        schemas = DR._type_schemas(active)
+        for t in active:
+            self.assertIn(f"- {t}:", schemas)
+
+    def test_eligible_swap_types_respects_subject_grade_and_cap(self):
+        content = {
+            "grade": "K",
+            "grades": ["K"],
+            "term": "winter math kindergarten",
+            "activities": [
+                {"type": "ten_frames", "kind": "math"},
+                {"type": "ten_frames", "kind": "math"},
+                {"type": "shape_hunt", "kind": "math"},
+            ],
+        }
+        elig = DR._eligible_swap_types(content, [3])
+        self.assertNotIn("ten_frames", elig)         # at MAX_PER_MECHANIC=2
+        self.assertNotIn("shape_hunt", elig)         # failing type excluded
+        self.assertNotIn("trace_words", elig)        # ELA excluded for math term
+        self.assertNotIn("count_money", elig)        # 2nd grade excluded for K
+        self.assertIn("addition_pictures", elig)     # valid on-grade math replacement
+
+    def test_repair_with_allow_swap_applies_valid_swap_and_rejects_invalid(self):
+        content = {
+            "grade": "K",
+            "grades": ["K"],
+            "term": "winter math",
+            "activities": [
+                {"type": "shape_hunt", "title": "Find Circle", "params": {"rows": "bad"}},
+            ],
+        }
+        seen_prompts = []
+
+        def fake_ask(prompt, model=None):
+            seen_prompts.append(prompt)
+            return json.dumps({
+                "activities": {
+                    "1": {
+                        "type": "compare_quantities",
+                        "title": "Compare Cocoa Cups",
+                        "instr": "Circle the group with more.",
+                        "skill": "counting and comparing",
+                        "kind": "math",
+                        "standard": "K.CC.C.6",
+                        "why_this_level": "Compares sets within 10 for Kindergarten.",
+                        "params": {"items": [{"art": "cocoa_cup", "a": 3, "b": 5}] * 4},
+                    }
+                }
+            })
+
+        fixed = DR._repair(content, ["activity p1 'Find Circle': bad rows"], fake_ask, "m", allow_swap=True)
+        self.assertIsNotNone(fixed)
+        self.assertEqual(fixed["activities"][0]["type"], "compare_quantities")
+        self.assertIn("AUTONOMOUS TYPE SWAP ALLOWED", seen_prompts[0])
+
+        # Invalid renderer name is rejected
+        bad = DR._repair(
+            content,
+            ["activity p1 'Find Circle': bad rows"],
+            lambda p, model=None: json.dumps({"activities": {"1": {"type": "nonexistent_type"}}}),
+            "m",
+            allow_swap=True,
+        )
+        self.assertIsNone(bad)
+
+        # Syncing art plan picks up new art from swapped activity
+        apath = Path(_support.tmpdir("swap-art")) / "art_plan.json"
+        DR._sync_art_plan_file(apath, fixed, "winter-math-k")
+        plan = json.loads(apath.read_text())
+        self.assertIn("cocoa_cup", [i["name"] for i in plan["items"]])
+
+    def test_build_logs_swap_in_done_summary(self):
+        b = Path(_support.tmpdir("swap-sum"))
+        (b / "qa").mkdir(parents=True)
+        (b / "content.json").write_text(json.dumps({
+            "slug": "winter-math-k",
+            "grade": "K",
+            "grades": ["K"],
+            "term": "winter math",
+            "activities": [{"type": "shape_hunt", "title": "Find Circle", "params": {}}],
+        }))
+        (b / "art_plan.json").write_text(json.dumps({"items": []}))
+        swaps = []
+        swapped_doc = {
+            "slug": "winter-math-k",
+            "grade": "K",
+            "grades": ["K"],
+            "term": "winter math",
+            "activities": [{"type": "compare_quantities", "title": "Compare Cups", "params": {"items": [{"art": "cup"}]}}],
+        }
+        with mock.patch.object(DR, "_repair", return_value=swapped_doc):
+            ok = OWB._repair_content(b, ["p1 failed"], allow_swap=True, swaps=swaps)
+        self.assertTrue(ok)
+        self.assertEqual(swaps, ["p1 shape_hunt->compare_quantities"])
+        summary = OWB._build_summary("winter-math-k", b, 1, swaps)
+        self.assertIn("swapped p1 shape_hunt->compare_quantities", summary)
+
+
 if __name__ == "__main__":
     unittest.main()

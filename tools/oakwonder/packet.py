@@ -207,6 +207,7 @@ def pic_grid(art, x, y, w, h, n, name, gap=8, cap=120):
 # ---------------------------------------------------------------- activity types
 # Each returns fn(key: bool) -> (base_svg, answer_overlay_svg). Content area: y 182..990.
 def act_trace_numbers(art, p):
+    """Trace dotted numerals (2 per row). params: numbers [int] (up to 10)."""
     nums = p.get("numbers", list(range(1, 11)))[:10]
     def fn(k):
         b = o = ""
@@ -228,6 +229,7 @@ def act_trace_numbers(art, p):
     return fn
 
 def act_count_and_circle(art, p):
+    """Count objects in each row and circle the matching numeral. params: items [{art, count, choices: [a,b,c]}] (up to 4)."""
     items = p["items"][:4]                   # [{art, count, choices:[a,b,c]}]
     def fn(k):
         b = o = ""
@@ -242,6 +244,7 @@ def act_count_and_circle(art, p):
     return fn
 
 def act_count_and_write(art, p):
+    """Count objects in each box and write the numeral. params: items [{art, count}] (up to 6)."""
     items = p["items"][:6]                   # [{art, count}]
     def fn(k):
         b = o = ""
@@ -256,6 +259,7 @@ def act_count_and_write(art, p):
     return fn
 
 def act_match_same(art, p):
+    """Draw a line matching each picture on the left to the same picture on the right. params: art [art_name, ...] (up to 4), order? [idx, ...]."""
     L = p["art"][:4]; R = p.get("order") or [2, 3, 0, 1][:len(L)]
     def fn(k):
         b = o = ""
@@ -344,6 +348,7 @@ def act_color_by_code(art, p, workdir: Path):
     return fn
 
 def act_sequence_123(art, p):
+    """Number the three pictures 1, 2, 3 in order. params: rows [[[art, 1..3], [art, 1..3], [art, 1..3]], ...] (up to 3 rows)."""
     rows_p = p["rows"][:3]                     # [[[art, n], [art, n], [art, n]], ...]
     def fn(k):
         b = o = ""
@@ -360,6 +365,7 @@ def act_sequence_123(art, p):
     return fn
 
 def act_trace_words(art, p):
+    """Trace dotted vocabulary words. params: words [{word, art?}] (up to 6)."""
     words = p["words"][:6]                   # [{word, art?}]
     def fn(k):
         b = o = ""
@@ -377,6 +383,7 @@ def act_trace_words(art, p):
 _MID = lambda x1, y, x2: f"<line x1='{x1}' y1='{y}' x2='{x2}' y2='{y}' stroke='#999' stroke-width='1.2' stroke-dasharray='6 4'/>"   # dashed midline of a primary writing line
 
 def act_trace_and_copy_words(art, p):
+    """Trace the word, then copy it on the line below. params: words [{word, art?}] (up to 4)."""
     words = p["words"][:4]                   # [{word, art?}] - trace the word, then copy it on your own
     def fn(k):
         b = o = ""
@@ -393,6 +400,7 @@ def act_trace_and_copy_words(art, p):
     return fn
 
 def act_trace_sentences(art, p):
+    """Trace short dotted sentences. params: sentences [{sentence, art?}] (up to 4), copy? bool (False for PreK/K, True for 1st)."""
     # sentences/items are authored either as [{sentence, art?}] or as a flat list of strings with
     # one activity-level "art". Both are legitimate content shapes; a flat list used to reach
     # it.get() as a str and kill the whole packet render (build bf1f5fa3).
@@ -477,6 +485,7 @@ def _fit_rows(words, max_w, sizes=(22, 21, 20, 18, 17, 16, 15, 14), gap_frac=0.9
 
 
 def act_label_picture(art, p):
+    """Use the word bank to label each picture. params: items [{art, word}] (up to 6)."""
     # items are [{art, word}] or the writer's [{art, answer}]: both name the same thing, and a
     # missing "word" used to raise KeyError and kill the packet (build bf1f5fa3).
     items = [dict(it, word=it.get("word") or it.get("answer") or "") if isinstance(it, dict) else
@@ -503,6 +512,7 @@ def act_label_picture(art, p):
     return fn
 
 def act_sentence_starter(art, p):
+    """Finish the sentence starter using the word bank. params: starter str, words [{word, art?}] (up to 6), sample_sentences? [str]."""
     starter = p.get("starter") or p.get("prompt") or ""      # e.g. "In November, I see a "
     raw = p.get("words") or []                                # word bank: strings or [{word, art?}]
     words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in raw][:6]
@@ -542,6 +552,7 @@ def act_sentence_starter(art, p):
     return fn
 
 def act_list_writing(art, p):
+    """Write a themed list using the word bank. params: heading str, words [{word, art?}] (up to 6), lines? 1..6, sample_list? [str]."""
     raw = p.get("bank") or p.get("words") or []                # [{word, art?}] or strings
     items = [(w.get("word") if isinstance(w, dict) else str(w), w.get("art") if isinstance(w, dict) else None) for w in raw][:6]
     heading = p.get("heading", "")                              # e.g. "My November Words"

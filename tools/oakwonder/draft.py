@@ -195,7 +195,8 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
             }, indent=1, ensure_ascii=False)[:4500]
         )
     bp_types = [t for t in sorted(PK.TYPES) if re.search(rf"\b{re.escape(t)}\b", blueprint)]
-    schema_block = _type_schemas(bp_types)
+    all_band = BPL.allowed_types(gkey, order.get("term") or "")
+    schema_block = _type_schemas(bp_types + [t for t in all_band if t not in bp_types])
     return f"""You are writing the content for one {grades[0]} printable packet. Return ONE JSON object and nothing else.
 
 TASK
@@ -269,8 +270,91 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
     return content, plan
 
 
-def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None:
+def _eligible_swap_types(content: dict, failing_nums: list[int]) -> list[str]:
+    """On-grade, on-subject replacement renderers below the per-mechanic variety cap."""
+    from . import blueprints as BPL
+    from . import grade as GR
+    from . import mqa as MQA
+    from . import packet as PK
+    from . import variety as VA
+
+    gkey = GR._grade_key(content)
+    term = str(content.get("term") or "")
+    pool = [t for t in BPL.allowed_types(gkey, term) if t in PK.TYPES and t not in ("custom_svg", "maze")]
+    acts = content.get("activities") or []
+    fail_set = set(failing_nums)
+    counts: dict[str, int] = {}
+    failing_types: set[str] = set()
+    failing_writing = False
+    for idx, a in enumerate(acts, 1):
+        t = str(a.get("type") or "")
+        if idx in fail_set:
+            failing_types.add(t)
+            if MQA._is_writing(a):
+                failing_writing = True
+        elif t:
+            counts[t] = counts.get(t, 0) + 1
+
+    under_cap = [t for t in pool if counts.get(t, 0) < VA.MAX_PER_MECHANIC]
+    if not under_cap:
+        under_cap = list(pool)
+
+    # Keep writing share healthy when repairing a writing packet
+    if re.search(r"\bwrit\w*", term, re.I) and failing_writing:
+        w_pref = [t for t in under_cap if t in MQA.WRITING_TYPES and t not in failing_types]
+        if w_pref:
+            return sorted(w_pref)
+
+    no_repeat_fail = [t for t in under_cap if t not in failing_types]
+    return sorted(no_repeat_fail or under_cap)
+
+
+def _sync_art_plan_file(apath: Path, content: dict, slug: str) -> None:
+    """Append any new art names referenced in repaired activities into art_plan.json."""
+    try:
+        plan = json.loads(apath.read_text(encoding="utf-8")) if apath.is_file() else {}
+    except Exception:
+        plan = {}
+    if not isinstance(plan, dict):
+        plan = {}
+    items = list(plan.get("items") or [])
+    known = {str(i.get("name")) for i in items if isinstance(i, dict) and i.get("name")}
+    used: set[str] = set()
+
+    def _walk(obj):
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k == "art" and isinstance(v, str) and v.strip():
+                    used.add(v.strip())
+                elif k == "decor_art" and isinstance(v, list):
+                    for d in v:
+                        if isinstance(d, str) and d.strip():
+                            used.add(d.strip())
+                else:
+                    _walk(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                _walk(item)
+
+    _walk(content)
+    added = False
+    for n in sorted(used):
+        if n not in known:
+            items.append({"name": n, "subject": n.replace("-", " ").replace("_", " "), "kind": "object"})
+            known.add(n)
+            added = True
+    if added or not apath.is_file():
+        plan.setdefault("slug", slug)
+        plan.setdefault("image_size", None)
+        plan.setdefault("scenes", [])
+        plan["items"] = items
+        apath.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bool = False) -> dict | None:
     """Ask for corrected versions of only the pages the validator named."""
+    from . import packet as PK
+
     found: set[int] = set()
     for e in errors:
         act_nums = [int(m) for m in re.findall(r"activity #(\d+)\b", e)]
@@ -287,14 +371,25 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
     except Exception:
         rules = ""
     current = {str(n): acts[n - 1] for n in nums}
-    schemas = _type_schemas([str(acts[n - 1].get("type") or "") for n in nums])
+    cur_types = [str(acts[n - 1].get("type") or "") for n in nums]
+    elig = _eligible_swap_types(content, nums) if allow_swap else []
+    schemas = _type_schemas(elig if allow_swap else cur_types)
+    swap_note = (
+        "AUTONOMOUS TYPE SWAP ALLOWED: If a page's current mechanic keeps failing or cannot cleanly satisfy "
+        "the rules, replace its `type` with one of these eligible on-grade, on-subject renderers: "
+        + ", ".join(elig)
+        + ". Update its title, skill, instr, standard, why_this_level, and params to match the chosen renderer. "
+        "Prefer existing art names from the packet; only introduce a simple lowercase art slug if needed.\n"
+        if allow_swap and elig
+        else "Use existing art names; do not invent assets or change unlisted activities.\n"
+    )
     prompt = (
         "A generated packet failed validation. Return ONLY the corrected pages as JSON:\n"
         '{"activities": {"<page number>": {<full activity object>}}}\n\n'
         "Grade: " + str(content.get("grade") or content.get("grades") or "K") + "\n" +
-        "Use existing art names; do not invent assets or change unlisted activities.\n" +
+        swap_note +
         "Rules that failed:\n" + "\n".join(f"- {e}" for e in errors[:10]) +
-        ("\n\nRenderer params contracts for these page types:\n" + schemas if schemas else "") +
+        ("\n\nRenderer params contracts:\n" + schemas if schemas else "") +
         ("\n\nRules the whole packet must still satisfy:\n" + rules if rules else "") +
         "\n\nCurrent JSON for those pages:\n" + json.dumps(current, indent=1, ensure_ascii=False)[:6000] +
         "\n\nReturn only JSON. Keep every key of the activity object."
@@ -311,7 +406,8 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str) -> dict | None
             i = int(str(k).lstrip("p")) - 1
         except ValueError:
             continue
-        if i + 1 in nums and isinstance(v, dict) and v.get("type"):
+        t = str((v or {}).get("type") or "") if isinstance(v, dict) else ""
+        if i + 1 in nums and isinstance(v, dict) and t in PK.TYPES and t not in ("custom_svg", "maze"):
             fixed["activities"][i] = v
             changed = True
     return fixed if changed else None
@@ -371,20 +467,28 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
         for e in errors[:8]:
             print("  -", e)
 
-        # Repair in place: the whole object is usually one page away from passing, and a
-        # full re-ask risks losing pages it already got right. Ask for the named pages only.
-        fixed = _repair(content, errors, _cc_ask, _CC_MODEL)
-        if fixed is None:
-            continue
-        content = fixed
-        cpath.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
-        res = CC.check_content(cpath)
-        print(f"  repair: content_check {'PASS' if res.get('ok') else 'FAIL'}")
-        if res.get("ok"):
-            return 0
-        errors = [str(e) for e in res.get("errors") or []]
-        for e in errors[:8]:
-            print("  -", e)
+        # Repair in place first; if validation still fails, allow autonomous swap to another
+        # on-grade, on-subject renderer with a working schema.
+        for allow_swap in (False, True):
+            before_types = [a.get("type") for a in (content.get("activities") or [])]
+            fixed = _repair(content, errors, _cc_ask, _CC_MODEL, allow_swap=allow_swap)
+            if fixed is None:
+                if allow_swap:
+                    break
+                continue
+            content = fixed
+            cpath.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
+            _sync_art_plan_file(apath, content, slug)
+            for idx, (old_t, new_t) in enumerate(zip(before_types, [a.get("type") for a in (content.get("activities") or [])]), 1):
+                if old_t != new_t:
+                    print(f"  swap: p{idx} {old_t} -> {new_t}")
+            res = CC.check_content(cpath)
+            print(f"  repair({'swap' if allow_swap else 'in-place'}): content_check {'PASS' if res.get('ok') else 'FAIL'}")
+            if res.get("ok"):
+                return 0
+            errors = [str(e) for e in res.get("errors") or []]
+            for e in errors[:8]:
+                print("  -", e)
 
     print("draft failed: content_check still rejects the content")
     return 2

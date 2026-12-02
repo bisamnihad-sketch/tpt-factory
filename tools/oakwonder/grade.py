@@ -206,6 +206,7 @@ PREK_NOT_ON_GRADE = {
     "addition_pictures": "addition (K)",
     "subtraction_crossout": "subtraction (K)",
     "letter_sound_write": "writing the letter for a sound with no dotted model",
+    "syllable_clap": "writing syllable count numeral with no dotted model",
     "beginning_sound": "letter-sound work, which the PreK anchor leaves to Kindergarten "
                        "(PreK is no reading beyond a name)",
 }

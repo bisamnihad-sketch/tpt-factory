@@ -52,6 +52,13 @@
     const t = p.tpt || {};
     const at = t.at ? " · " + shortDate(t.at) : "";
     if (t.running) return `<span class="badge badge-active" title="uploader is running">TpT: uploading…</span>`;
+    if (t.queued) return `<span class="badge badge-info" title="waiting in serialized upload queue">TpT: queued #${esc(String(t.queue_position || 1))}</span>`;
+    if (t.storefront_live) {
+      const label = `TpT: live${t.item_id ? " #" + t.item_id : ""}`;
+      return t.storefront_url
+        ? `<a class="badge badge-ok badge-link" href="${esc(t.storefront_url)}" target="_blank" rel="noopener" title="Live on TpT storefront">${esc(label)}</a>`
+        : `<span class="badge badge-ok" title="Live on TpT storefront">${esc(label)}</span>`;
+    }
     const st = t.state || "";
     if (st === "draft_verified_inactive" || st === "draft_saved_inactive") {
       const label = `TpT: draft${t.item_id ? " #" + t.item_id : ""}${at}`;
@@ -149,6 +156,18 @@
         </div>`;
 
     paintProductHeaders();
+
+    const upQ = $("#pUpQueue");
+    if (upQ) {
+      const nRun = all.filter(p => (p.tpt || {}).running).length;
+      const nQ = all.filter(p => (p.tpt || {}).queued).length;
+      if (nRun || nQ) {
+        upQ.hidden = false;
+        upQ.textContent = `Upload queue: ${nRun} active · ${nQ} waiting`;
+      } else {
+        upQ.hidden = true;
+      }
+    }
 
     const rm = data().removed || [];
     $("#premoved").hidden = !rm.length;
@@ -386,8 +405,10 @@
     try { st = await api(url); } catch (x) { toast(x.message, "error"); return; }
     const busy = st.running
       ? `<p class="note">Already running (pid ${esc(String(st.pid || "?"))}). I'll watch it and report when it ends.</p>`
-      : "";
-    const last = !st.running && st.state
+      : st.queued
+        ? `<p class="note">Already queued at position #${esc(String(st.queue_position || 1))}. I'll watch it and report when it ends.</p>`
+        : "";
+    const last = !st.running && !st.queued && st.state
       ? `<p class="muted small">Last run: ${esc(st.state)}${st.at ? " · " + esc(fmt(st.at)) : ""}` +
         `${(st.skipped || []).length ? " · skipped: " + esc((st.skipped || []).join(", ")) : ""}</p>`
       : "";
@@ -396,21 +417,22 @@
       body: `<b>${esc(p.title)}</b>
         <p class="muted small">Uses the files in <code>products/${esc(p.id)}</code> — the PDF plus cover and thumbnails — to fill the Digital Download form.</p>
         <p class="muted small">Saves a <b>private inactive draft</b>: “Make Listing Active” is verified OFF, the copyright statement and Publish stay yours.</p>${busy}${last}`,
-      ok: st.running ? "Watch progress" : "Upload now",
+      ok: (st.running || st.queued) ? "Watch progress" : "Queue upload",
     });
     if (!go) return;
-    if (!st.running) {
-      try { await api(url, "POST", { submit: true }); }
-      catch (x) { toast(x.message, "error"); return; }
-      toast("Filling the TpT form — 4 to 8 minutes", "ok");
+    if (!st.running && !st.queued) {
+      try {
+        const res = await api(url, "POST", { submit: true });
+        toast(res.position && res.position > 1 ? `Queued for TpT upload (#${res.position})` : "Queued for TpT draft upload — 4 to 8 minutes", "ok");
+      } catch (x) { toast(x.message, "error"); return; }
     }
     const t0 = Date.now();
     const tick = async () => {
       let s;
       try { s = await api(url); }
       catch (x) { return setTimeout(tick, 8000); }
-      if (s.running && Date.now() - t0 < 900000) return setTimeout(tick, TPT_POLL_MS);
-      if (s.state === "draft_saved_inactive") toast("Saved as a private inactive draft", "ok");
+      if ((s.running || s.queued) && Date.now() - t0 < 1800000) return setTimeout(tick, TPT_POLL_MS);
+      if (s.state === "draft_saved_inactive" || s.state === "draft_verified_inactive") toast("Saved as a private inactive draft", "ok");
       else if ((s.skipped || []).length) toast("Filled with " + s.skipped.length + " field(s) skipped — open the TpT tab", "error");
       else if (s.state === "form_filled_not_submitted") toast("Form filled, not submitted", "info");
       else if (s.state) toast("Upload finished: " + s.state, "error");
@@ -549,6 +571,60 @@
   function init() {
     $("#pq").addEventListener("input", OW.debounce(renderProducts, 120));
     $("#pstat").addEventListener("change", renderProducts);
+
+    const syncBtn = $("#pSyncLive");
+    if (syncBtn) syncBtn.addEventListener("click", async () => {
+      syncBtn.disabled = true;
+      const old = syncBtn.textContent;
+      syncBtn.textContent = "Syncing…";
+      try {
+        const rep = await api("/api/uploads/reconcile", "POST", {});
+        toast(`TpT sync: ${rep.live_count || 0} live, ${(rep.draft_verified || []).length} draft, ${(rep.ready_to_upload || []).length} ready`, "ok");
+        await loadProducts();
+      } catch (x) { toast(x.message, "error"); }
+      finally { syncBtn.disabled = false; syncBtn.textContent = old; }
+    });
+
+    const batchBtn = $("#pQueueBatch");
+    if (batchBtn) batchBtn.addEventListener("click", async () => {
+      const all = data().products || [];
+      const slugSet = new Set(all.map(p => p.id));
+      const cands = all.filter(p => {
+        const t = p.tpt || {};
+        if (t.storefront_live || t.running || t.queued) return false;
+        if (t.state === "draft_verified_inactive" || t.state === "draft_saved_inactive") return false;
+        if (slugSet.has(p.id + "-v2")) return false;
+        return p.page_check === "pass" && p.marketing_check === "pass" && p.listing === "listing.json" && p.pdf;
+      }).sort((a, b) => {
+        const sea = x => /december|winter|christmas|gingerbread/i.test(x.id + " " + x.title) ? 0 : 1;
+        return sea(a) - sea(b);
+      });
+      if (!cands.length) {
+        toast("No QA-passed un-uploaded products ready in the backlog.", "info");
+        return;
+      }
+      const listHtml = cands.map(p => {
+        const seasonal = /december|winter|christmas|gingerbread/i.test(p.id + " " + p.title);
+        return `<label class="inline" style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer">
+          <input type="checkbox" class="up-chk" value="${esc(p.id)}"${seasonal ? " checked" : ""}>
+          <span><b>${esc(p.title)}</b> <span class="muted small">(${esc(p.id)})</span></span>
+        </label>`;
+      }).join("");
+      const act = await OW.modal({
+        title: "Queue TpT Draft Uploads",
+        body: `<p class="muted small">Uploads run <b>one at a time</b> on the signed-in TpT browser and save <b>private inactive drafts</b> (Make Listing Active stays OFF). Seasonal December/Winter packs are pre-selected.</p>
+          <div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px 10px">${listHtml}</div>`,
+        actions: [{ label: "Queue selected", value: "go", variant: "primary" }, { label: "Cancel", value: "" }],
+      });
+      if (act !== "go") return;
+      const slugs = $$(".up-chk:checked", $("#modal")).map(c => c.value);
+      if (!slugs.length) return;
+      try {
+        const res = await api("/api/uploads/queue", "POST", { slugs, submit: true });
+        toast(`Queued ${(res.queued || []).length} product(s) for TpT draft upload`, "ok");
+        await loadProducts();
+      } catch (x) { toast(x.message, "error"); }
+    });
 
     $("#psortsel").innerHTML = [["title", "Product"], ["status", "Status"], ["built", "Built"], ["pages", "Pages"],
       ["grades", "Grades"], ["built_by", "Built by"], ["qa_passed", "QA"]]

@@ -27,3 +27,4 @@ stages/*/output/*.md
 *.bak-*
 shared/competitors/
 shared/clipart/
+shared/activity_log.json

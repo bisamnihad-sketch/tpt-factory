@@ -17,6 +17,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SA_PATH = os.environ.get("VERTEX_SA", "/root/.hermes/vertex-service-account.json")
@@ -34,6 +35,24 @@ _PROMPT = (
     "Measure, do not admire: the printable area runs from just under the title to above the footer. "
     "If more than a third of that area is empty paper, fail it (\"blank lower half\"). Also fail on "
     "text outside its box, overlapping text, or a picture the title names that is not drawn. "
+    'Answer only with JSON: {{"verdict": "pass"|"fail", "reason": "<one sentence>"}}'
+)
+
+_MKT_PROMPT = (
+    "You are a QA reviewer for a Teachers Pay Teachers marketing thumbnail ('{asset}').\n"
+    "Check: {look_for}.\n"
+    "Pass if the header title and subtitle pill are readable and every worksheet page lies flat on the bare desk "
+    "with no page sitting on top of another sheet, pad, or notebook and no two pages overlapping.\n"
+    "NEVER fail for: soft paper drop shadows under flat sheets, wood/linen/stone desk texture, a thin outer frame, "
+    "a missing child's hand, or a child's arm/sleeve running off the photo edge.\n"
+    'Answer only with JSON: {{"verdict": "pass"|"fail", "reason": "<one sentence>"}}'
+)
+
+_COVER_PROMPT = (
+    "You are a print QA reviewer for the FRONT COVER of a classroom printable packet, shown at print size.\n"
+    "Fail ONLY for a real print defect: clipped/cropped text running off an edge, doubled/repeated words "
+    "(like 'ACTIVITIES ACTIVITIES'), unreadable or overlapping title/subtitle, or missing artwork.\n"
+    "Soft paper drop shadows or desk texture are normal and must PASS.\n"
     'Answer only with JSON: {{"verdict": "pass"|"fail", "reason": "<one sentence>"}}'
 )
 
@@ -156,22 +175,21 @@ def parse(reply: str | None) -> tuple[str, str]:
     return v, reason or reply[:120].replace("\n", " ")
 
 
-def arbitrate(png: Path, entry: dict, strict_reason: str) -> tuple[str, str, list[tuple[str, str, str]]]:
-    """Vote on a page the strict reviewer failed.
-
-    Returns (verdict, note, ballots). `fail` when the arbiters cannot produce a clear majority
-    for pass - the strict judge's fail stands unless one other judge backs the page.
-    """
+def _run_arbitration(png: Path, prompt: str, strict_reason: str) -> tuple[str, str, list[tuple[str, str, str]]]:
+    """Run arbiter models in parallel and apply strict majority-for-pass voting."""
     if os.environ.get("OAK_ARBITRATION", "1") == "0" or not Path(png).is_file():
         return "fail", strict_reason, []
-    prompt = _PROMPT.format(kind=entry.get("kind") or "page", title=entry.get("title") or "",
-                            look_for=entry.get("look_for") or "the worksheet content, fully drawn")
-    ballots = []
-    for m in MODELS:
-        v, r = parse(ask(m, Path(png), prompt))
-        if v == "abstain":
-            continue
-        ballots.append((m, v, r))
+    p = Path(png)
+
+    def _vote(m: str) -> tuple[str, str, str]:
+        v, r = parse(ask(m, p, prompt, timeout=60))
+        return (m, v, r)
+
+    ballots: list[tuple[str, str, str]] = []
+    with ThreadPoolExecutor(max_workers=max(1, len(MODELS))) as ex:
+        for m, v, r in ex.map(_vote, MODELS):
+            if v != "abstain":
+                ballots.append((m, v, r))
     votes = [v for _, v, _ in ballots] + ["fail"]      # the strict reviewer's own vote
     passes = votes.count("pass")
     note = "; ".join(f"{m.split('-')[1] if '-' in m else m}:{v}" for m, v, _ in ballots) or "no arbiter answered"
@@ -179,3 +197,28 @@ def arbitrate(png: Path, entry: dict, strict_reason: str) -> tuple[str, str, lis
         why = " | ".join(r for _, v, r in ballots if v == "pass")[:200]
         return "pass", f"arbitrated 2/{len(votes)}: {why} ({note})", ballots
     return "fail", f"{strict_reason} (arbitration {note})", ballots
+
+
+def arbitrate(png: Path, entry: dict, strict_reason: str) -> tuple[str, str, list[tuple[str, str, str]]]:
+    """Vote on a page the strict reviewer failed.
+
+    Returns (verdict, note, ballots). `fail` when the arbiters cannot produce a clear majority
+    for pass - the strict judge's fail stands unless both arbiters back the page.
+    """
+    prompt = _PROMPT.format(kind=entry.get("kind") or "page", title=entry.get("title") or "",
+                            look_for=entry.get("look_for") or "the worksheet content, fully drawn")
+    return _run_arbitration(png, prompt, strict_reason)
+
+
+def arbitrate_marketing(png: Path, asset_entry: dict, strict_reason: str) -> tuple[str, str, list[tuple[str, str, str]]]:
+    """Vote on a marketing thumbnail the strict reviewer failed."""
+    prompt = _MKT_PROMPT.format(
+        asset=asset_entry.get("asset") or "thumbnail",
+        look_for=asset_entry.get("look_for") or "title, subtitle pill, and flat worksheet pages on bare desk",
+    )
+    return _run_arbitration(png, prompt, strict_reason)
+
+
+def arbitrate_cover(png: Path, strict_reason: str) -> tuple[str, str, list[tuple[str, str, str]]]:
+    """Vote on a spliced front cover the strict reviewer failed."""
+    return _run_arbitration(png, _COVER_PROMPT, strict_reason)

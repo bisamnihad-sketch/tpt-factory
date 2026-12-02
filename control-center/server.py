@@ -19,8 +19,10 @@ import authweb as AW                                    # noqa: E402
 SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS, BU, DV = AW.LIM, AW.SDB, AW.WS, AW.BU, AW.DV  # noqa: E402
 from saas import metering as MT                         # noqa: E402
+from saas import health as HEALTH                       # noqa: E402
 from saas import plans as PLANS                         # noqa: E402
 from saas import sandbox as SBX                         # noqa: E402
+from saas import uploads as UP                          # noqa: E402
 from oakwonder import brand_profile as BP               # noqa: E402
 from oakwonder import corpus as CORPUS                  # noqa: E402
 from oakwonder import blueprints as BPL                 # noqa: E402
@@ -434,8 +436,58 @@ def ojson(user=None):
     """Path to this user's orders index."""
     return os.path.join(WS.ensure(user)["data"], "orders.json")
 
+def reconcile_order_from_db(o, b):
+    """Project authoritative SQLite `builds` state onto an order dict without mutating disk."""
+    if not isinstance(o, dict) or not isinstance(b, dict):
+        return o
+    bs = b.get("status")
+    cur = o.get("status")
+    if bs == "queued" and cur in ("New", "Building (Hermes)", None, ""):
+        o["status"] = "Queued for build"
+    elif bs == "building":
+        o["status"] = "Building (Hermes)"
+        if b.get("pid") and not o.get("hermes_pid"):
+            o["hermes_pid"] = b["pid"]
+        if b.get("started_at") and not o.get("hermes_started"):
+            o["hermes_started"] = b["started_at"]
+        if b.get("log_path") and not o.get("hermes_log"):
+            o["hermes_log"] = b["log_path"]
+    elif bs == "done" and cur in ("New", "Queued for build", "Building (Hermes)", None, ""):
+        o["status"] = _done_status(o.get("hermes_result"))
+        if b.get("ended_at") and not o.get("hermes_finished"):
+            o["hermes_finished"] = b["ended_at"]
+    elif bs == "failed" and cur in ("New", "Queued for build", "Building (Hermes)", None, ""):
+        o["status"] = "Hermes failed"
+        if b.get("ended_at") and not o.get("hermes_finished"):
+            o["hermes_finished"] = b["ended_at"]
+        if not o.get("hermes_result") and b.get("error"):
+            o["hermes_result"] = {"reason": b["error"]}
+    elif bs == "stopped" and cur in ("New", "Queued for build", "Building (Hermes)", None, ""):
+        o["status"] = "Hermes stopped"
+        if b.get("ended_at") and not o.get("hermes_finished"):
+            o["hermes_finished"] = b["ended_at"]
+    return o
+
 def orders_of(user=None):
-    return rj(ojson(user), [])
+    os_ = rj(ojson(user), [])
+    if not os_:
+        return os_
+    try:
+        if user and user.get("id"):
+            rows = SDB.rows(
+                "SELECT id, status, pid, log_path, started_at, ended_at, error FROM builds WHERE user_id = ?",
+                (user["id"],),
+            )
+        else:
+            rows = SDB.rows("SELECT id, status, pid, log_path, started_at, ended_at, error FROM builds")
+        by_id = {r["id"]: r for r in rows}
+        for o in os_:
+            b = by_id.get(o.get("id"))
+            if b:
+                reconcile_order_from_db(o, b)
+    except Exception:
+        pass
+    return os_
 
 def save_orders(user, os_):
     wj(ojson(user), os_)
@@ -1848,9 +1900,9 @@ def pid_alive(pid):
             return False
     try: os.kill(pid, 0)
     except OSError: return False
-    try:   # a reused PID after a restart must still be a hermes process
+    try:   # a reused PID after a restart must still be a build process
         out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
-        return "hermes" in out
+        return ("hermes" in out) or ("oakwonder.build" in out) or ("tools/ow" in out)
     except Exception: return True
 
 
@@ -1939,43 +1991,62 @@ def hermes_start(o, user=None):
     c = hcfg(); proj = WS.project_root(user) if user else project_dir(c)
     od = os.path.join(proj, "orders"); os.makedirs(os.path.join(od, "logs"), exist_ok=True)
     oid = o["id"]
+    runner = (os.environ.get("TPT_BUILD_RUNNER") or c.get("build_runner") or "direct").strip().lower()
     exe = os.path.expanduser(c["bin"])
-    if not (os.path.isfile(exe) and os.access(exe, os.X_OK)): return {"ok": False, "error": "hermes not found at %s (set hermes.bin in config.json)" % exe}
-    if not os.path.isfile(os.path.join(proj, "HERMES_PLAYBOOK.md")): return {"ok": False, "error": "HERMES_PLAYBOOK.md not found in %s" % proj}
+    if runner == "hermes":
+        if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
+            return {"ok": False, "error": "hermes not found at %s (set hermes.bin in config.json)" % exe}
+        if not os.path.isfile(os.path.join(proj, "HERMES_PLAYBOOK.md")):
+            return {"ok": False, "error": "HERMES_PLAYBOOK.md not found in %s" % proj}
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     clean_term = SBX.sanitize_text(o.get("term") or "", max_len=120)
     clean_notes = SBX.sanitize_text(o.get("notes") or "", max_len=500)
     wj(os.path.join(od, oid + ".json"), {"order_id": oid, "term": clean_term, "grades": o["grades"], "activity_pages": o["pages"],
        "answer_key_pages": o["pages"], "notes": clean_notes, "created_at": o.get("created", now),
        "blueprint_only": bool(o.get("blueprint_only")),
+       **({"chosen_blueprint": o["chosen_blueprint"]} if o.get("chosen_blueprint") else {}),
        **({"bundle": o["bundle"]} if o.get("bundle") else {}),
        **({"output_slug": o["output_slug"], "rebuild_of": o.get("rebuild_of"),
            "rebuild_mode": o.get("rebuild_mode", "targeted"),
            "rebuild_pages": o.get("rebuild_pages", [])} if o.get("output_slug") else {})})
+    hist_dir = os.path.join(od, "_history")
+    os.makedirs(hist_dir, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     for ext in (".done.json", ".failed.json"):
         f = os.path.join(od, oid + ext)
-        if os.path.exists(f): os.replace(f, f + ".old")
-    prompt = build_prompt(c, oid, user, order=o)
-    pf = os.path.join(od, oid + ".prompt.txt")
-    with open(pf, "w", encoding="utf-8") as f: f.write(prompt)
-    args = [exe] + [a.replace("{project}", proj).replace("{prompt_file}", pf).replace("{prompt}", prompt).replace("{id}", oid) for a in c["args"]]
+        if os.path.exists(f):
+            os.replace(f, os.path.join(hist_dir, f"{oid}-{stamp}{ext}"))
     env = {k: v for k, v in os.environ.items() if k not in HERMES_SCRUB_ENV}
     env["PATH"] = os.path.dirname(exe) + os.pathsep + os.path.expanduser("~/.local/bin") + os.pathsep + env.get("PATH", "/usr/bin:/bin")
     env["OAK_BRAND"] = brand_file(user) if user else os.path.join(BASE, "data", "brand.json")
     env["OAK_ROOT"] = proj          # products/, orders/, build/ stay inside this tenant
-    # autobuild outlasts the 180s tool wait, which backgrounds it and lets --oneshot exit before the result
-    env["TERMINAL_TIMEOUT"] = "3600"
-    env["TERMINAL_MAX_FOREGROUND_TIMEOUT"] = "3600"
+    timeout_min = int(BU.settings().get("timeout_min") or 90)
+    if runner == "direct":
+        ow_bin = os.path.join(proj, "tools", "ow")
+        if os.path.isfile(ow_bin) and os.access(ow_bin, os.X_OK):
+            args = [ow_bin, "build", oid, "--timeout-min", str(timeout_min)]
+        else:
+            tools_dir = os.path.abspath(os.path.join(BASE, "..", "tools"))
+            env["PYTHONPATH"] = tools_dir + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+            args = [sys.executable, "-m", "oakwonder.build", oid, "--timeout-min", str(timeout_min)]
+    else:
+        prompt = build_prompt(c, oid, user, order=o)
+        pf = os.path.join(od, oid + ".prompt.txt")
+        with open(pf, "w", encoding="utf-8") as f: f.write(prompt)
+        args = [exe] + [a.replace("{project}", proj).replace("{prompt_file}", pf).replace("{prompt}", prompt).replace("{id}", oid) for a in c["args"]]
+        # autobuild outlasts the 180s tool wait, which backgrounds it and lets --oneshot exit before the result
+        env["TERMINAL_TIMEOUT"] = "3600"
+        env["TERMINAL_MAX_FOREGROUND_TIMEOUT"] = "3600"
     pop_opts = SBX.popen_options(user, proj, env)
     logf = os.path.join(od, "logs", oid + ".log")
-    lf = open(logf, "a", encoding="utf-8"); lf.write("=== %s start: %s\n" % (now, " ".join(args))); lf.flush()
+    lf = open(logf, "a", encoding="utf-8"); lf.write("=== %s start (%s): %s\n" % (now, runner, " ".join(args))); lf.flush()
     pr = subprocess.Popen(args, cwd=proj, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT, start_new_session=True, **pop_opts)
     lf.close()
     with PROCS_LOCK:
         PROCS[pr.pid] = pr
-    o.update({"status": "Building (Hermes)", "hermes_pid": pr.pid, "hermes_started": now, "hermes_log": logf})
+    o.update({"status": "Building (Hermes)", "hermes_pid": pr.pid, "hermes_started": now, "hermes_log": logf, "build_runner": runner})
     for k in ("hermes_result", "hermes_finished"): o.pop(k, None)
-    return {"ok": True, "pid": pr.pid, "command": args}
+    return {"ok": True, "pid": pr.pid, "runner": runner, "command": args}
 def hermes_check(o, user=None):
     if not o.get("hermes_pid"):
         # A build that lost its pid (dashboard restart, dropped queue row) can
@@ -2640,6 +2711,30 @@ def queue_recover():
         # done.json wins; otherwise failed + refunded (inside _finish_build).
         _finish_build(b, None, "server restarted while this build was running")
     reconcile_late_done()
+    # Persist any orders.json drift against authoritative builds rows once on boot
+    try:
+        for u in SU.list_all():
+            with LOCK:
+                raw = rj(ojson(u), [])
+                if not raw:
+                    continue
+                rows = SDB.rows(
+                    "SELECT id, status, pid, log_path, started_at, ended_at, error FROM builds WHERE user_id = ?",
+                    (u["id"],),
+                )
+                by_id = {r["id"]: r for r in rows}
+                changed = False
+                for o in raw:
+                    b = by_id.get(o.get("id"))
+                    if b:
+                        before = (o.get("status"), o.get("hermes_finished"))
+                        reconcile_order_from_db(o, b)
+                        if (o.get("status"), o.get("hermes_finished")) != before:
+                            changed = True
+                if changed:
+                    save_orders(u, raw)
+    except Exception:
+        pass
 
 
 def reconcile_late_done():
@@ -2678,6 +2773,16 @@ def build_worker():
             try: print("build tick error:", e, flush=True)
             except Exception: pass
         time.sleep(2)
+
+
+def upload_worker():
+    while True:
+        try:
+            UP.tick(PR.UPLOADER, PR.CDP_PORT)
+        except Exception as e:
+            try: print("upload tick error:", e, flush=True)
+            except Exception: pass
+        time.sleep(3)
 
 
 class H(BaseHTTPRequestHandler):
@@ -2958,9 +3063,17 @@ class H(BaseHTTPRequestHandler):
             pass
         backups = sorted(glob.glob("/opt/tpt/backups/app-*.db"))
         latest_backup = os.path.basename(backups[-1]) if backups else None
+        sub = {}
+        try:
+            sub = HEALTH.collect(root=os.path.abspath(os.path.join(BASE, "..")))
+        except Exception:
+            sub = {}
         return self.send(200, {
             "ok": db_ok,
             "db": db_ok,
+            "severity": sub.get("severity", "ok" if db_ok else "critical"),
+            "checks": sub.get("checks", {}),
+            "alerts": sub.get("alerts", []),
             "running_builds": running,
             "queued_builds": int(queued_r.get("n") or 0),
             "active_users": int(users_r.get("n") or 0),
@@ -3245,7 +3358,10 @@ class H(BaseHTTPRequestHandler):
                 try: os.remove(tmp.name)
                 except OSError: pass
         if p == "/api/products":
-            return self.send(200, {"statuses": PR.STATUSES, "stages": PR.STATUSES, "products": PR.scan(pctx(user), orders_of(user)), "removed": PR.removed(pctx(user))})
+            return self.send(200, {"statuses": PR.STATUSES, "stages": PR.STATUSES, "products": PR.scan(pctx(user), orders_of(user), user_id=(user or {}).get("id")), "removed": PR.removed(pctx(user))})
+        if p == "/api/uploads/queue":
+            if not user: return self.send(401, {"error": "sign in first"})
+            return self.send(200, UP.queue_view(user, cdp_port=PR.CDP_PORT))
         m = re.match(r"^/product/([^/]+)/([^/]+)$", p)
         if m:
             fp = PR.safe_file(pctx(user), urllib.parse.unquote(m.group(1)), urllib.parse.unquote(m.group(2)))
@@ -3256,7 +3372,7 @@ class H(BaseHTTPRequestHandler):
             code, obj = PR.detail(pctx(user), m.group(1), orders_of(user)); return self.send(code, obj)
         m = re.match(r"^/api/products/([\w.-]+)/tpt-upload$", p)
         if m:
-            return self.send(200, PR.tpt_upload_status(pctx(user), m.group(1)))
+            return self.send(200, PR.tpt_upload_status(pctx(user), m.group(1), user_id=(user or {}).get("id")))
         m = re.match(r"^/asset/([\w.-]+)/(.+)$", p)
         if m:
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
@@ -3416,10 +3532,38 @@ class H(BaseHTTPRequestHandler):
             if m:
                 if not user: return self.send(401, {"error": "sign in first"})
                 code, out = PR.tpt_upload_start(pctx(user), m.group(1),
-                                                submit=bool((d or {}).get("submit", True)))
+                                                submit=bool((d or {}).get("submit", True)),
+                                                user_id=user["id"])
                 SA.audit("tpt_upload_started", (user or {}).get("id"), m.group(1),
                          str((d or {}).get("submit", True)), AW.client_ip(self))
                 return self.send(code, out)
+            if p == "/api/uploads/queue":
+                if not user: return self.send(401, {"error": "sign in first"})
+                slugs = [str(x).strip() for x in ((d or {}).get("slugs") or []) if str(x).strip()]
+                if not slugs: return self.send(400, {"error": "select at least one product"})
+                submit = bool((d or {}).get("submit", True))
+                ctx = pctx(user)
+                queued, skipped = [], []
+                for s in slugs[:50]:
+                    folder_p = PR.folder(ctx, s)
+                    if not folder_p:
+                        skipped.append({"slug": s, "error": "no such product folder"})
+                        continue
+                    code, out = UP.enqueue(user["id"], s, folder_p, submit=submit)
+                    if code == 200:
+                        queued.append({"slug": s, "id": out.get("id"), "position": out.get("position")})
+                    else:
+                        skipped.append({"slug": s, "error": out.get("error") or "cannot enqueue"})
+                SA.audit("tpt_upload_batch", user["id"], f"{len(queued)} queued", ",".join(x["slug"] for x in queued[:10]), AW.client_ip(self))
+                return self.send(200, {"ok": True, "queued": queued, "skipped": skipped})
+            m = re.match(r"^/api/uploads/queue/([\w.-]+)/cancel$", p)
+            if m:
+                if not user: return self.send(401, {"error": "sign in first"})
+                return self.send(*UP.cancel(m.group(1), user))
+            if p == "/api/uploads/reconcile":
+                if not self.admin_guard(): return
+                rep = UP.reconcile_storefront(products_root=pctx(user).products)
+                return self.send(200, rep)
             if p in ("/api/explore", "/api/explore/grades", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
                 if not user: return self.send(401, {"error": "sign in first"})
                 owner = is_local(self)              # the *role* is the gate, not the TCP peer
@@ -3681,6 +3825,7 @@ if __name__ == "__main__":
     try: queue_recover()
     except Exception as e: print("queue recovery failed:", e, flush=True)
     threading.Thread(target=build_worker, daemon=True).start()
+    threading.Thread(target=upload_worker, daemon=True).start()
     print("Oak & Wonder Control Center on http://localhost:%d  (Ctrl+C to stop)" % port)
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

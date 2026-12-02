@@ -15,6 +15,7 @@
   "winter"
  ],
  "port": 8766,
+ "build_runner": "direct",
  "hermes": {
   "bin": "/usr/local/lib/hermes-agent/.hermes/bin/hermes",
   "args": [

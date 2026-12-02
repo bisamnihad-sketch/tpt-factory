@@ -242,7 +242,7 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict, oid: str | None = None)
     done_s = 0
     done_p = 0
     total_p = len(awaiting)
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=6) as ex:
         fut_to_idx = {ex.submit(review_one, item): idx for idx, item in enumerate(plan)}
         for fut in as_completed(fut_to_idx):
             idx = fut_to_idx[fut]
@@ -258,7 +258,7 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict, oid: str | None = None)
     # read as half-empty, which blocked good builds (gratitude-preschool p5, winter-k p12).
     fails = [(i, n, note) for i, (n, v, note) in enumerate(all_verdicts) if v == "fail"]
     if fails:
-        with ThreadPoolExecutor(max_workers=4) as ex:
+        with ThreadPoolExecutor(max_workers=6) as ex:
             second = list(ex.map(lambda f: _review_single(b, E[f[1]], f[1]), fails))
         for (i, n, note), (v2, note2) in zip(fails, second):
             if v2 == "pass":
@@ -287,6 +287,7 @@ def vision_review_marketing(b: Path, mrep: dict, oid: str | None = None) -> list
             f"Check: {a.get('look_for')}.\n"
             "Verify title and subtitle pill are readable and that every page lies flat on the bare desk.\n"
             "A page MUST NEVER sit on top of another sheet, pad or notebook, and no page may overlap another.\n"
+            "Soft paper drop shadows and wood/linen desk texture are normal — do NOT mistake a drop shadow or desk grain for a second sheet, mat, or pad.\n"
             "NO child's hand is expected on any asset (owner rule): never fail an image for a missing hand.\n"
             # These two were flagged on every asset of every build and were always false: the frame is
             # measured in pixels by mqa, and the arm is photographed running off the photo's edge.
@@ -313,7 +314,23 @@ def vision_review_marketing(b: Path, mrep: dict, oid: str | None = None) -> list
             ordered[idx] = res
             done_m += 1
             _step(oid, "7 Marketing", f"visual QA {done_m}/{len(awaiting)} ({res[0]})")
-    return [r for r in ordered if r is not None]
+    results = [r for r in ordered if r is not None]
+    fails = [(i, r[0], r[2]) for i, r in enumerate(results) if r[1] == "fail"]
+    if fails:
+        by_name = {a["asset"]: a for a in awaiting}
+
+        def _arb(item: tuple[int, str, str]) -> tuple[int, str, str, str]:
+            idx, name, reason = item
+            a = by_name[name]
+            p820 = b / "marketing" / f"{name}-820.png"
+            img_p = p820 if p820.is_file() else (b / a["file"])
+            v2, n2, _ = SO.arbitrate_marketing(img_p, a, reason)
+            return idx, name, v2, n2
+
+        with ThreadPoolExecutor(max_workers=min(5, len(fails))) as ex:
+            for idx, name, v2, n2 in ex.map(_arb, fails):
+                results[idx] = (name, v2, n2)
+    return results
 
 
 # Code whose change can change a marketing pixel. Editing any of these forces a fresh render.
@@ -682,6 +699,8 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         d1 = _vision_json(p1_png, p1_prompt)
         v1 = "fail" if str(d1.get("verdict", "")).lower() == "fail" else "pass"
         n1 = str(d1.get("note") or "").strip()
+        if v1 == "fail":
+            v1, n1, _ = SO.arbitrate_cover(p1_png, n1 or "cover failed strict check")
     except Exception as exc:  # noqa: BLE001
         v1, n1 = "fail", f"cover vision could not be completed: {exc}"
     if len(n1) < PC.MIN_NOTE:

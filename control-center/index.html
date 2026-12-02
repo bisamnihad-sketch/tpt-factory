@@ -258,6 +258,9 @@
             <select id="pstat" class="field" aria-label="Status filter"><option value="">All statuses</option></select>
             <label class="inline-field">Sort by <select id="psortsel" class="field" aria-label="Sort products by"></select></label>
             <span class="spacer"></span>
+            <span class="badge badge-active" id="pUpQueue" hidden></span>
+            <button type="button" class="btn btn-sm" id="pSyncLive" title="Check which local products are already live on your TpT storefront">Sync live TpT</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="pQueueBatch" title="Queue QA-passed un-uploaded products as private inactive TpT drafts">Queue un-uploaded</button>
             <span class="muted small mono" id="pcnt"></span>
           </div>
         </div>
@@ -532,6 +535,8 @@
           <div class="cat-kpi"><span class="cat-kpi-n" id="ahRam">—</span><span class="cat-kpi-l">RAM available</span></div>
           <div class="cat-kpi"><span class="cat-kpi-n" id="ahBackup">—</span><span class="cat-kpi-l">Latest DB backup</span></div>
         </div>
+        <div id="admSubsystems" class="inline" style="gap:8px;flex-wrap:wrap;margin:0 0 12px"></div>
+        <div id="admAlerts" class="inline-alert error" hidden style="margin:0 0 12px"></div>
 
         <div class="toolbar">
           <div class="toolbar-row">

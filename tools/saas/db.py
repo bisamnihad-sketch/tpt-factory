@@ -102,6 +102,25 @@ CREATE TABLE IF NOT EXISTS settings (
     key    TEXT PRIMARY KEY,
     value  TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS upload_queue (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL,
+    slug         TEXT NOT NULL,
+    product_dir  TEXT NOT NULL,
+    submit       INTEGER NOT NULL DEFAULT 1,
+    status       TEXT NOT NULL DEFAULT 'queued', -- queued | uploading | done | failed | cancelled
+    pid          INTEGER,
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    created_at   TEXT NOT NULL,
+    started_at   TEXT,
+    ended_at     TEXT,
+    error        TEXT NOT NULL DEFAULT '',
+    result_json  TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_upload_queue_status ON upload_queue(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_upload_queue_slug ON upload_queue(user_id, slug);
 """
 
 

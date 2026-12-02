@@ -21,7 +21,7 @@ BUILD_LOCK = threading.RLock()
 DEFAULTS = {
     "max_concurrent_builds": 2,
     "max_daily_products": 20,
-    "build_timeout_min": 150,
+    "build_timeout_min": 90,
     "owner_unlimited": 1,
 }
 STATUSES = ("queued", "building", "done", "failed", "stopped")
@@ -224,7 +224,7 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
 
 
 def _pid_is_hermes(pid: int) -> bool:
-    """Verify the PID still exists and belongs to a hermes process before signalling."""
+    """Verify the PID still exists and belongs to a build runner (oakwonder.build / tools/ow / hermes)."""
     if not pid:
         return False
     try:
@@ -236,7 +236,7 @@ def _pid_is_hermes(pid: int) -> bool:
             ["ps", "-p", str(int(pid)), "-o", "command="],
             capture_output=True, text=True, timeout=5,
         ).stdout
-        return "hermes" in out
+        return ("hermes" in out) or ("oakwonder.build" in out) or ("tools/ow" in out)
     except FileNotFoundError:
         return True
     except Exception:

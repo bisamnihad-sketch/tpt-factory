@@ -122,24 +122,60 @@ def meta_index(ctx):
         if isinstance(m, dict) and m.get("id"): idx[m.get("folder") or ALIASES.get(m["id"], m["id"])] = m
     return idx
 
-def _tpt_state(d):
+def _tpt_state(d, q_job=None):
     """Where this product stands on TpT, from what the uploader last wrote to the folder."""
     st = _rj(os.path.join(d, "upload-status.json"), None) or {}
     job = _rj(_job_path(d), {}) or {}
     running = bool(job.get("pid") and _alive(job["pid"]))
+    queued = False
+    queue_id = None
+    queue_pos = None
+    if isinstance(q_job, dict):
+        qs = q_job.get("status")
+        if qs == "uploading":
+            running = bool(q_job.get("pid") and _alive(q_job["pid"])) or running
+            queue_id = q_job.get("id")
+        elif qs == "queued":
+            queued = True
+            queue_id = q_job.get("id")
+            queue_pos = q_job.get("position")
     saved = (st.get("saved_check") or {}).get("url") or st.get("url") or ""
     m = re.search(r"editNext/(\d+)", saved)
-    item = m.group(1) if m else (st.get("item_id") or None)
+    item = m.group(1) if m else (st.get("item_id") or st.get("storefront_item_id") or None)
     skipped = [x for x in (st.get("skipped") or []) if not str(x).startswith("PDF file already")]
-    return {"state": st.get("status") or ("running" if running else None),
-            "at": st.get("at"), "running": running, "item_id": item,
+    state = st.get("status")
+    if running:
+        state = "running"
+    elif queued and not state:
+        state = "queued"
+    elif not state and isinstance(q_job, dict) and q_job.get("status") == "failed":
+        state = "upload_failed"
+    return {"state": state,
+            "at": st.get("at") or st.get("storefront_checked_at"),
+            "running": running,
+            "queued": queued,
+            "queue_id": queue_id,
+            "queue_position": queue_pos,
+            "item_id": item,
+            "storefront_live": bool(st.get("storefront_live")),
+            "storefront_url": st.get("storefront_url"),
             "url": ("https://www.teacherspayteachers.com/itemsDigital/editNext/%s" % item) if item else None,
-            "skipped": skipped, "title": st.get("title"), "error": st.get("error"),
+            "skipped": skipped, "title": st.get("title"),
+            "error": st.get("error") or (q_job.get("error") if isinstance(q_job, dict) and q_job.get("status") == "failed" else None),
             "files_ok": (st.get("saved_check") or {}).get("files_ok")}
 
-def scan(ctx, orders):
+def scan(ctx, orders, user_id=None):
     os.makedirs(ctx.products, exist_ok=True)
     meta, links = meta_index(ctx), order_links(ctx, orders)
+    q_by_slug = {}
+    if user_id:
+        try:
+            from saas import uploads as UP
+            qv = UP.queue_view({"id": user_id, "role": "user"}, cdp_port=CDP_PORT)
+            for item in qv.get("recent", []) + qv.get("queued", []) + qv.get("running", []):
+                q_by_slug[item["slug"]] = item
+        except Exception:
+            q_by_slug = {}
     rows = []
     for slug in sorted(os.listdir(ctx.products)):
         d = folder(ctx, slug)
@@ -178,7 +214,7 @@ def scan(ctx, orders):
             "rebuild": {"term": ln.get("term") or pj.get("term"), "grades": ln.get("grades") or grades, "pages": ln.get("pages") or pj.get("activity_pages") or acts},
             "notes": m.get("missing") if m.get("missing") not in (None, "Nothing") else None,
             "rebuild_of": pj.get("rebuild_of"), "marketing_missing": marketing_missing(d),
-            "tpt": _tpt_state(d),
+            "tpt": _tpt_state(d, q_by_slug.get(slug)),
             "page_check": (_rj(os.path.join(d, "qa", "pages.json"), {}) or {}).get("status"),
             "marketing_check": (_rj(os.path.join(d, "qa", "marketing.json"), {}) or {}).get("status")})
     return rows
@@ -515,31 +551,45 @@ def _job_path(d):
     return os.path.join(d, "tpt-upload.job.json")
 
 
-def tpt_upload_status(ctx, slug):
-    """Live state of the TpT upload for one product (job pid + last upload-status.json)."""
+def tpt_upload_status(ctx, slug, user_id=None):
+    """Live state of the TpT upload for one product (queue job + last upload-status.json)."""
     d = folder(ctx, slug)
     if not d:
         return {"running": False, "error": "no such product folder"}
     job = _rj(_job_path(d), {}) or {}
     st = _rj(os.path.join(d, "upload-status.json"), {}) or {}
-    pid = job.get("pid")
-    return {"running": bool(pid and _alive(pid)), "pid": pid, "started": job.get("started"),
-            "submit": job.get("submit"), "log": os.path.join(d, "tpt-upload.log"),
-            "state": st.get("status") or ("running" if pid and _alive(pid) else None),
+    q_job = None
+    if user_id:
+        try:
+            from saas import uploads as UP
+            q_job = UP.for_slug(user_id, slug)
+        except Exception:
+            q_job = None
+    pid = (q_job or {}).get("pid") or job.get("pid")
+    running = bool(pid and _alive(pid)) or (isinstance(q_job, dict) and q_job.get("status") == "uploading" and bool(pid and _alive(pid)))
+    queued = isinstance(q_job, dict) and q_job.get("status") == "queued"
+    return {"running": running, "queued": queued,
+            "queue_id": (q_job or {}).get("id"), "queue_position": (q_job or {}).get("position"),
+            "pid": pid, "started": (q_job or {}).get("started_at") or job.get("started"),
+            "submit": (q_job or {}).get("submit", job.get("submit")), "log": os.path.join(d, "tpt-upload.log"),
+            "state": ("queued" if queued and not st.get("status") else st.get("status")) or ("running" if running else None),
+            "storefront_live": bool(st.get("storefront_live")),
+            "storefront_url": st.get("storefront_url"),
             "filled": st.get("filled") or [], "skipped": st.get("skipped") or [],
             "resolved": st.get("resolved") or [],
             "make_listing_active": st.get("make_listing_active"), "at": st.get("at"),
-            "submit_result": st.get("submit"), "url": st.get("url")}
+            "submit_result": st.get("submit"), "url": st.get("url"),
+            "error": st.get("error") or ((q_job or {}).get("error") if (q_job or {}).get("status") == "failed" else None)}
 
 
-def tpt_upload_start(ctx, slug, submit=True):
-    """Start the uploader for one product folder. Returns immediately; poll tpt_upload_status()."""
+def tpt_upload_start(ctx, slug, submit=True, user_id=None):
+    """Enqueue (or start) the uploader for one product folder. Serialized through upload_queue."""
     d = folder(ctx, slug)
     if not d:
         return 404, {"error": "no such product folder"}
-    cur = tpt_upload_status(ctx, slug)
-    if cur.get("running"):
-        return 409, dict(cur, error="an upload is already running for this product")
+    cur = tpt_upload_status(ctx, slug, user_id=user_id)
+    if cur.get("running") or cur.get("queued"):
+        return 409, dict(cur, error="an upload is already running or queued for this product")
     if not os.path.isfile(os.path.join(d, "listing.json")):
         return 400, {"error": "listing.json is missing — nothing to fill the form from"}
     if not os.path.isfile(UPLOADER):
@@ -550,6 +600,9 @@ def tpt_upload_start(ctx, slug, submit=True):
         _ur.urlopen("http://127.0.0.1:%d/json/version" % CDP_PORT, timeout=3).read(1)
     except Exception:
         return 503, {"error": "the TpT upload browser is not running (CDP 127.0.0.1:%d refused) — start it, then try again" % CDP_PORT}
+    if user_id:
+        from saas import uploads as UP
+        return UP.enqueue(user_id, slug, d, submit=submit)
     args = [sys.executable, UPLOADER, "--slug", slug, "--product-dir", d]
     if submit:
         args.append("--submit")

@@ -74,6 +74,30 @@
     set("#ahDisk", h.disk_free_gb != null ? `${h.disk_free_gb} GB (${h.disk_used_pct}%)` : "—", (h.disk_used_pct || 0) >= 85);
     set("#ahRam", h.mem_avail_mb != null ? `${Math.round(h.mem_avail_mb)} MB` : "—", (h.mem_avail_mb || 9999) < 700);
     set("#ahBackup", h.latest_backup ? h.latest_backup.replace("app-", "").replace(".db", "") : "none", !h.latest_backup);
+
+    const subEl = $("#admSubsystems");
+    if (subEl && h.checks) {
+      const ch = h.checks;
+      const tone = s => (s === "critical" ? "badge-danger" : s === "warn" ? "badge-warn" : "badge-ok");
+      const pills = [];
+      if (ch.drive) pills.push(`<span class="badge ${tone(ch.drive.status)}" title="${esc(ch.drive.latest_error || "")}">Drive: ${esc(ch.drive.status)}${ch.drive.failed_24h ? ` (${ch.drive.failed_24h} fail)` : ""}</span>`);
+      if (ch.pinterest && ch.pinterest.configured) pills.push(`<span class="badge ${tone(ch.pinterest.status)}">Pinterest: ${esc(ch.pinterest.status)} (${ch.pinterest.pending ?? 0} pending)</span>`);
+      if (ch.upload_browser) pills.push(`<span class="badge ${tone(ch.upload_browser.status)}">TpT Browser :${ch.upload_browser.cdp_port || 9666} ${ch.upload_browser.cdp_ok ? "OK" : "DOWN"}${ch.upload_browser.queued ? ` · ${ch.upload_browser.queued} q` : ""}</span>`);
+      if (ch.builds) pills.push(`<span class="badge ${tone(ch.builds.status)}">Builds: ${(ch.builds.stuck || []).length ? `${ch.builds.stuck.length} stuck` : "healthy"}</span>`);
+      if (ch.backlog) pills.push(`<span class="badge badge-neutral">Backlog: ${ch.backlog.live ?? 0} live · ${ch.backlog.drafts ?? 0} draft · ${ch.backlog.ready_to_upload ?? 0} ready</span>`);
+      subEl.innerHTML = pills.join("");
+    }
+    const alEl = $("#admAlerts");
+    if (alEl) {
+      const als = h.alerts || [];
+      if (!als.length) {
+        alEl.hidden = true;
+        alEl.innerHTML = "";
+      } else {
+        alEl.hidden = false;
+        alEl.innerHTML = als.map(a => `<div><strong>${esc(a.title)}</strong>: ${esc(a.detail)}</div>`).join("");
+      }
+    }
   }
 
   function render() {

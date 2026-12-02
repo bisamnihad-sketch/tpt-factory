@@ -134,7 +134,8 @@ def _tpt_state(d):
     return {"state": st.get("status") or ("running" if running else None),
             "at": st.get("at"), "running": running, "item_id": item,
             "url": ("https://www.teacherspayteachers.com/itemsDigital/editNext/%s" % item) if item else None,
-            "skipped": skipped, "title": st.get("title")}
+            "skipped": skipped, "title": st.get("title"), "error": st.get("error"),
+            "files_ok": (st.get("saved_check") or {}).get("files_ok")}
 
 def scan(ctx, orders):
     os.makedirs(ctx.products, exist_ok=True)
@@ -490,12 +491,22 @@ def bundle(ctx, slug, dest):
 # The uploader fills the Digital Download form from the files in the product folder and, when
 # asked, submits ONCE as a private INACTIVE draft (Make Listing Active verified unticked).
 UPLOADER = os.environ.get("TPT_UPLOADER", "/root/tpt-vps/tpt_upload.py")
+CDP_PORT = int(os.environ.get("TPT_CDP_PORT", "9666"))
 
 
 def _alive(pid):
+    """True only for a *live* worker. A finished child that nobody reaped sits as a zombie, and
+    os.kill(pid, 0) still succeeds on it — that made the row read "uploading…" forever and every
+    retry 409. Read the process state and reap it instead."""
     try:
-        os.kill(int(pid), 0)
-        return True
+        pid = int(pid)
+        with open("/proc/%d/stat" % pid, encoding="utf-8") as fh:
+            state = fh.read().rsplit(")", 1)[1].split()[0]
+        if state != "Z":
+            return True
+        try: os.waitpid(pid, os.WNOHANG)      # our own finished child: collect it
+        except Exception: pass
+        return False
     except Exception:
         return False
 
@@ -533,6 +544,12 @@ def tpt_upload_start(ctx, slug, submit=True):
         return 400, {"error": "listing.json is missing — nothing to fill the form from"}
     if not os.path.isfile(UPLOADER):
         return 500, {"error": "uploader script not found: " + UPLOADER}
+    # preflight: a dead browser used to mean a 2-second silent failure with no record at all
+    try:
+        import urllib.request as _ur
+        _ur.urlopen("http://127.0.0.1:%d/json/version" % CDP_PORT, timeout=3).read(1)
+    except Exception:
+        return 503, {"error": "the TpT upload browser is not running (CDP 127.0.0.1:%d refused) — start it, then try again" % CDP_PORT}
     args = [sys.executable, UPLOADER, "--slug", slug, "--product-dir", d]
     if submit:
         args.append("--submit")

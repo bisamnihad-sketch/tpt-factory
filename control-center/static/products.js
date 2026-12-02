@@ -61,8 +61,8 @@
         ? `<a class="badge badge-ok badge-link" href="${esc(t.url)}" target="_blank" rel="noopener" title="${tip}">${esc(label)}</a>`
         : `<span class="badge badge-ok" title="${tip}">${esc(label)}</span>`;
     }
-    if (st === "submit_problem" || st === "form_filled_not_submitted")
-      return `<span class="badge badge-warn" title="The last run did not come back clean${(t.skipped || []).length ? ": " + esc((t.skipped || []).join(", ")) : ""}">TpT: check${at}</span>`;
+    if (st === "submit_problem" || st === "form_filled_not_submitted" || st === "upload_failed")
+      return `<span class="badge badge-warn" title="${esc(t.error || "The last run did not come back clean" + ((t.skipped || []).length ? ": " + (t.skipped || []).join(", ") : ""))}">TpT: check${at}</span>`;
     return `<span class="badge" title="No upload run recorded for this product">TpT: not uploaded</span>`;
   }
   function prodRow(p) {

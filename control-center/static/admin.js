@@ -70,7 +70,7 @@
       el.textContent = v;
       el.classList.toggle("bad", Boolean(warn));
     };
-    const conc = (settings && settings.max_concurrent_builds) || 1;
+    const conc = (settings && (settings.max_concurrent ?? settings.max_concurrent_builds)) || 2;
     set("#ahQueue", `${h.running_builds ?? 0}/${conc} · ${h.queued_builds ?? 0} q`);
     set("#ahUsers", String(h.active_users ?? "—"));
     set("#ahDisk", h.disk_free_gb != null ? `${h.disk_free_gb} GB (${h.disk_used_pct}%)` : "—", (h.disk_used_pct || 0) >= 85);

@@ -37,7 +37,7 @@ STATIC_EXT = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon",
 }
 ORDER_STATUSES = {
-    "New", "Queued for build", "Building (Hermes)", "Hermes done",
+    "New", "Queued for build", "Building (Hermes)", "Paused", "Hermes done",
     "Needs review", "Hermes failed", "Hermes stopped", "In progress",
     "Done", "Cancelled", "Sent to Rossini",
 }
@@ -446,6 +446,14 @@ def reconcile_order_from_db(o, b):
         o["status"] = "Queued for build"
     elif bs == "building":
         o["status"] = "Building (Hermes)"
+        if b.get("pid") and not o.get("hermes_pid"):
+            o["hermes_pid"] = b["pid"]
+        if b.get("started_at") and not o.get("hermes_started"):
+            o["hermes_started"] = b["started_at"]
+        if b.get("log_path") and not o.get("hermes_log"):
+            o["hermes_log"] = b["log_path"]
+    elif bs == "paused":
+        o["status"] = "Paused"
         if b.get("pid") and not o.get("hermes_pid"):
             o["hermes_pid"] = b["pid"]
         if b.get("started_at") and not o.get("hermes_started"):
@@ -2457,8 +2465,11 @@ def progress(o, user=None):
             current_step="Finished, but its QA did not pass: check it before delivering",
             stages=_make_stages(len(_STAGE_DEFS), stage_details, timings=timings, done_all=True, warn_last=True),
         )
-    r["state"] = "done" if st in ("Hermes done", REVIEW) else "failed" if st in ("Hermes failed", "Hermes stopped") else "building"
-    r["elapsed_s"] = _elapsed(o) if st == "Building (Hermes)" else None
+    r["state"] = ("done" if st in ("Hermes done", REVIEW)
+                  else "failed" if st in ("Hermes failed", "Hermes stopped")
+                  else "paused" if st == "Paused"
+                  else "building")
+    r["elapsed_s"] = _elapsed(o) if st in ("Building (Hermes)", "Paused") else None
     if st != "Building (Hermes)" and o.get("hermes_finished"):
         try:
             r["elapsed_s"] = int(datetime.fromisoformat(o["hermes_finished"]).timestamp() - datetime.fromisoformat(o["hermes_started"]).timestamp())
@@ -2978,6 +2989,149 @@ class H(BaseHTTPRequestHandler):
         if not self.admin_guard(): return
         return self.send(200, {"plans": PLANS.list_plans(), "settings": BU.settings()})
 
+    def admin_builds(self):
+        if not self.admin_guard(): return
+        rows = SDB.rows(
+            "SELECT * FROM builds ORDER BY "
+            "CASE status WHEN 'building' THEN 0 WHEN 'paused' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END, "
+            "created_at DESC LIMIT 60"
+        )
+        users_by_id = {u["id"]: u for u in SU.list_all()}
+        queued_order = [r["id"] for r in sorted((x for x in rows if x["status"] == "queued"), key=lambda x: x.get("created_at") or "")]
+        qpos = {oid: idx for idx, oid in enumerate(queued_order, 1)}
+        items = []
+        counts = {"building": 0, "paused": 0, "queued": 0}
+        now_ts = time.time()
+        for r in rows:
+            st = r.get("status") or ""
+            if st in counts:
+                counts[st] += 1
+            try:
+                o = json.loads(r.get("order_json") or "{}")
+            except Exception:
+                o = {}
+            u = users_by_id.get(r.get("user_id")) or {}
+            is_owner = (u.get("role") == "owner")
+            prog = None
+            if st in ("building", "paused"):
+                try:
+                    stub = {
+                        "id": r["id"],
+                        "term": o.get("term") or "",
+                        "pages": o.get("pages") or 20,
+                        "status": "Paused" if st == "paused" else "Building (Hermes)",
+                        "hermes_pid": r.get("pid"),
+                        "hermes_started": r.get("started_at"),
+                        "hermes_log": r.get("log_path") or "",
+                    }
+                    prog = progress(stub, u if u else None)
+                except Exception:
+                    prog = None
+            elapsed_s = None
+            if r.get("started_at"):
+                try:
+                    t0 = datetime.fromisoformat(r["started_at"]).timestamp()
+                    if st == "paused" and r.get("paused_at"):
+                        t1 = datetime.fromisoformat(r["paused_at"]).timestamp()
+                    elif r.get("ended_at"):
+                        t1 = datetime.fromisoformat(r["ended_at"]).timestamp()
+                    else:
+                        t1 = now_ts
+                    elapsed_s = max(0, int(t1 - t0))
+                except Exception:
+                    elapsed_s = None
+            items.append({
+                "id": r["id"],
+                "user_id": r.get("user_id") or "",
+                "email": u.get("email") or r.get("user_id") or "unknown",
+                "store_name": u.get("store_name") or ("Oak & Wonder Studio" if is_owner else ""),
+                "role": u.get("role") or "user",
+                "is_owner": is_owner,
+                "kind": r.get("kind") or "build",
+                "term": o.get("term") or "",
+                "grades": o.get("grades") or [],
+                "pages": o.get("pages"),
+                "status": st,
+                "position": qpos.get(r["id"]),
+                "pid": r.get("pid"),
+                "created_at": r.get("created_at"),
+                "started_at": r.get("started_at"),
+                "paused_at": r.get("paused_at"),
+                "ended_at": r.get("ended_at"),
+                "elapsed_s": elapsed_s,
+                "error": r.get("error") or "",
+                "percent": (prog or {}).get("percent"),
+                "current_step": (prog or {}).get("current_step") or "",
+                "current_item": (prog or {}).get("current_item") or "",
+            })
+        return self.send(200, {"builds": items, "counts": counts, "settings": BU.settings()})
+
+    def admin_build_log(self, oid):
+        if not self.admin_guard(): return
+        b = SDB.row("SELECT * FROM builds WHERE id = ?", (oid,))
+        if not b:
+            return self.send(404, {"error": "no such build"})
+        u = SU.get(b["user_id"])
+        stub = {"id": oid, "hermes_log": b.get("log_path") or ""}
+        return self.send(200, log_tail(stub, n=250, user=u).encode("utf-8"), "text/plain")
+
+    def admin_build_action(self, oid, action):
+        me = self.admin_guard()
+        if not me: return
+        b = BU.get(oid)
+        if not b:
+            return self.send(404, {"error": "no such build"})
+        target_user = SU.get(b["user_id"])
+        ip = AW.client_ip(self)
+        who = (target_user or {}).get("email") or b["user_id"]
+        if action == "pause":
+            code, out = BU.pause(oid, me)
+            if code == 200 and target_user:
+                _set_order(target_user, oid, status="Paused")
+                SA.audit("admin_build_paused", me["id"], oid, who, ip)
+            return self.send(code, out)
+        if action == "resume":
+            code, out = BU.resume(oid, me)
+            if code == 200 and target_user:
+                new_st = "Building (Hermes)" if out.get("mode") == "building" else "Queued for build"
+                _set_order(target_user, oid, status=new_st)
+                SA.audit("admin_build_resumed", me["id"], oid, who, ip)
+            return self.send(code, out)
+        if action == "stop":
+            code, out = BU.stop(oid, me)
+            if code == 200 and target_user:
+                _set_order(target_user, oid, status="Hermes stopped", hermes_finished=db_now(),
+                           hermes_result={"reason": "stopped by the owner"})
+                SA.audit("admin_build_stopped", me["id"], oid, who, ip)
+            return self.send(code, out)
+        if action == "delete":
+            code, out = BU.delete(oid, me)
+            if code == 200 and target_user:
+                with LOCK:
+                    f = ojson(target_user)
+                    os_ = rj(f, [])
+                    n = [o for o in os_ if o.get("id") != oid]
+                    if len(n) != len(os_):
+                        wj(f, n)
+                try:
+                    od = os.path.join(WS.project_root(target_user), "orders")
+                    for ext in (".progress.json",):
+                        fp = os.path.join(od, oid + ext)
+                        if os.path.isfile(fp):
+                            os.unlink(fp)
+                    hist = os.path.join(od, "_history")
+                    os.makedirs(hist, exist_ok=True)
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                    for ext in (".done.json", ".failed.json"):
+                        fp = os.path.join(od, oid + ext)
+                        if os.path.isfile(fp):
+                            os.replace(fp, os.path.join(hist, f"{oid}-{stamp}{ext}"))
+                except Exception:
+                    pass
+                SA.audit("admin_build_deleted", me["id"], oid, who, ip)
+            return self.send(code, out)
+        return self.send(400, {"error": "unknown action"})
+
     def admin_settings(self, d):
         me = self.admin_guard()
         if not me: return
@@ -3302,6 +3456,9 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/admin/audit": return self.admin_audit()
         if p == "/api/admin/health": return self.admin_health()
         if p == "/api/admin/plans": return self.admin_plans()
+        if p == "/api/admin/builds": return self.admin_builds()
+        m = re.match(r"^/api/admin/builds/(\w+)/log$", p)
+        if m: return self.admin_build_log(m.group(1))
         if p == "/api/admin/catalog": return self.admin_catalog()
         m = re.match(r"^/api/admin/catalog/([0-9a-f]{32})/([\w.-]+)/([\w.-]+)$", p)
         if m: return self.admin_catalog_thumb(m.group(1), urllib.parse.unquote(m.group(2)),
@@ -3505,6 +3662,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(code, out)
             if p == "/api/admin/users": return self.admin_create(d)
             if p == "/api/admin/settings": return self.admin_settings(d)
+            m = re.match(r"^/api/admin/builds/(\w+)/(pause|resume|stop|delete)$", p)
+            if m: return self.admin_build_action(m.group(1), m.group(2))
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})/style(?:/(ref|font|analyze|preview|import))?$", p)
             if m:
                 me = self.admin_guard()
@@ -3624,14 +3783,25 @@ class H(BaseHTTPRequestHandler):
                 return self.send(*bp_start(user, o, refresh=bool(body.get("refresh")) and is_local(self),
                                            auto=body.get("auto") if "auto" in body else None,
                                            preferred=str(body.get("preferred") or "")[:1] or None))
-            m = re.match(r"^/api/orders/(\w+)/hermes(/stop)?$", p)
+            m = re.match(r"^/api/orders/(\w+)/hermes(/(?:stop|pause|resume))?$", p)
             if m:
                 f, os_, o = order_get(m.group(1), user)
                 if not o: return self.send(404, {"error": "no such order"})
-                if m.group(2):
+                act = m.group(2)
+                if act == "/stop":
                     code, out = BU.stop(o["id"], user)
                     if code == 200:      # never overwrite a finished build's verdict
                         _set_order(user, o["id"], status="Hermes stopped")
+                    return self.send(code, out)
+                if act == "/pause":
+                    code, out = BU.pause(o["id"], user)
+                    if code == 200:
+                        _set_order(user, o["id"], status="Paused")
+                    return self.send(code, out)
+                if act == "/resume":
+                    code, out = BU.resume(o["id"], user)
+                    if code == 200:
+                        _set_order(user, o["id"], status="Building (Hermes)" if out.get("mode") == "building" else "Queued for build")
                     return self.send(code, out)
                 if bp_required(o):
                     return self.send(409, {"error": "choose one of the three blueprints first",
@@ -3806,12 +3976,15 @@ class H(BaseHTTPRequestHandler):
             code, out = ref_delete(t, m.group(2))
             if code == 200: out["references"] = ref_list(t)
             return self.send(code, out)
+        m = re.match(r"^/api/admin/builds/(\w+)$", p)
+        if m:
+            return self.admin_build_action(m.group(1), "delete")
         m = re.match(r"^/api/orders/(\w+)$", p)
         if not m: return self.send(404, {"error": "not found"})
         user = AW.session_user(self)
         oid = m.group(1)
         b = BU.get(oid)
-        if b and b.get("status") in ("queued", "building"):
+        if b and b.get("status") in ("queued", "building", "paused"):
             BU.stop(oid, user)
         with LOCK:
             f = ojson(user); os_ = rj(f, [])

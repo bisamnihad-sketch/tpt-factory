@@ -538,6 +538,37 @@
         <div id="admSubsystems" class="inline" style="gap:8px;flex-wrap:wrap;margin:0 0 12px"></div>
         <div id="admAlerts" class="inline-alert error" hidden style="margin:0 0 12px"></div>
 
+        <div class="card table-card" id="admBuildsCard" style="margin-bottom:16px">
+          <div class="toolbar" style="padding:12px 14px;border-bottom:1px solid var(--line);margin:0">
+            <div class="toolbar-row toolbar-wrap">
+              <strong>Live build queue</strong>
+              <span class="muted small mono" id="admBuildSummary"></span>
+              <div class="seg seg-sm" id="admBuildFilter" role="group" aria-label="Filter builds">
+                <button type="button" data-bf="active" class="on" aria-pressed="true">Active &amp; Queued</button>
+                <button type="button" data-bf="owner" aria-pressed="false">Oak &amp; Wonder</button>
+                <button type="button" data-bf="saas" aria-pressed="false">SaaS users</button>
+                <button type="button" data-bf="all" aria-pressed="false">All recent</button>
+              </div>
+              <span class="spacer"></span>
+              <button type="button" class="btn btn-sm" id="admBuildsReload">Refresh</button>
+            </div>
+          </div>
+          <div class="tscroll">
+            <table class="adm" id="admBuildsTable">
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Order / Term</th>
+                  <th scope="col">Status &amp; Stage</th>
+                  <th scope="col">Elapsed</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admBuildRows"><tr><td colspan="5" class="muted">Loading builds…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="toolbar">
           <div class="toolbar-row">
             <input id="admQ" class="field search" type="search" placeholder="Search email or store…" aria-label="Search users">

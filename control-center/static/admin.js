@@ -9,6 +9,8 @@
   let USERS = [];
   let PLANS = [];
   let SETTINGS = {};
+  let BUILDS = [];
+  let BUILD_FILTER = "active";
   let RESET = "";
 
   function toast(msg, kind) {
@@ -138,16 +140,143 @@
     }).join("");
   }
 
+  function durFmt(sec) {
+    if (sec == null || isNaN(sec)) return "—";
+    const s = Math.max(0, Math.round(sec));
+    const m = Math.floor(s / 60), r = s % 60;
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m > 0 ? `${m}m ${r}s` : `${r}s`;
+  }
+
+  function buildStatusPill(b) {
+    const st = b.status || "";
+    if (st === "building") return '<span class="pill pill-on">Building</span>';
+    if (st === "paused") return '<span class="pill" style="background:var(--warn-soft,#fef3c7);color:var(--warn,#92400e)">Paused</span>';
+    if (st === "queued") return `<span class="pill">Queued${b.position ? " #" + b.position : ""}</span>`;
+    if (st === "done") return '<span class="pill pill-on">Done</span>';
+    if (st === "stopped") return '<span class="pill pill-off">Stopped</span>';
+    if (st === "failed") return '<span class="pill pill-off" style="color:var(--danger,#b91c1c)">Failed</span>';
+    return `<span class="pill">${esc(st)}</span>`;
+  }
+
+  function renderBuilds() {
+    const body = $("#admBuildRows");
+    if (!body) return;
+    const rows = BUILDS.filter(b => {
+      if (BUILD_FILTER === "active") return b.status === "building" || b.status === "paused" || b.status === "queued";
+      if (BUILD_FILTER === "owner") return !!b.is_owner;
+      if (BUILD_FILTER === "saas") return !b.is_owner;
+      return true;
+    });
+    const actN = BUILDS.filter(b => b.status === "building").length;
+    const pauN = BUILDS.filter(b => b.status === "paused").length;
+    const qN = BUILDS.filter(b => b.status === "queued").length;
+    const sumEl = $("#admBuildSummary");
+    if (sumEl) {
+      const parts = [`${actN} building`, `${qN} queued`];
+      if (pauN) parts.push(`${pauN} paused`);
+      sumEl.textContent = parts.join(" · ");
+    }
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="5" class="muted">${BUILD_FILTER === "active" ? "No active, paused, or queued builds right now." : "No matching builds."}</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(b => {
+      const acctPill = b.is_owner
+        ? `<span class="pill pill-owner">Admin · Oak &amp; Wonder</span>`
+        : `<span class="pill pill-on">SaaS · ${esc(b.store_name || b.email)}</span>`;
+      const grades = (b.grades || []).join(", ");
+      const stageTxt = b.current_step
+        ? `<div class="small muted">${b.percent != null ? esc(String(b.percent)) + "% · " : ""}${esc(b.current_step)}${b.current_item ? " — " + esc(b.current_item.slice(0, 60)) : ""}</div>`
+        : b.error
+          ? `<div class="small" style="color:var(--danger,#b91c1c)">${esc(b.error.slice(0, 120))}</div>`
+          : "";
+      const canPause = b.status === "building" || b.status === "queued";
+      const canResume = b.status === "paused";
+      const canStop = b.status === "building" || b.status === "queued" || b.status === "paused";
+      return `<tr data-bid="${esc(b.id)}">
+        <td>
+          ${acctPill}
+          <div class="mono small muted" style="margin-top:3px">${esc(b.email)}</div>
+        </td>
+        <td>
+          <div><strong>${esc(b.term || b.id)}</strong></div>
+          <div class="mono small muted">#${esc(b.id)}${grades ? " · " + esc(grades) : ""}${b.pages ? " · " + esc(String(b.pages)) + "p" : ""}</div>
+        </td>
+        <td>
+          ${buildStatusPill(b)}
+          ${stageTxt}
+        </td>
+        <td class="mono small">
+          <div>${durFmt(b.elapsed_s)}</div>
+          <div class="muted">${esc((b.started_at || b.created_at || "").slice(11, 19))}</div>
+        </td>
+        <td class="r">
+          ${canPause ? '<button type="button" class="btn btn-sm" data-bact="pause">Pause</button> ' : ""}
+          ${canResume ? '<button type="button" class="btn btn-sm btn-primary" data-bact="resume">Resume</button> ' : ""}
+          ${canStop ? '<button type="button" class="btn btn-sm" data-bact="stop">Stop</button> ' : ""}
+          <button type="button" class="btn btn-sm" data-bact="log">Log</button>
+          <button type="button" class="btn btn-sm btn-danger" data-bact="delete">Delete</button>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  async function loadBuilds() {
+    if (!$("#admBuildRows")) return;
+    try {
+      const d = await api("/api/admin/builds");
+      BUILDS = d.builds || [];
+      renderBuilds();
+    } catch (e) {
+      $("#admBuildRows").innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  async function runBuildAction(b, act) {
+    if (act === "log") {
+      try {
+        const r = await fetch(`/api/admin/builds/${encodeURIComponent(b.id)}/log`, { credentials: "same-origin" });
+        const txt = await r.text();
+        modal(`Build log · #${b.id} (${b.term || ""})`,
+          `<pre class="mono small" style="max-height:420px;overflow:auto;white-space:pre-wrap;background:var(--bg-soft,#f4f4f5);padding:10px;border-radius:8px">${esc(txt || "(empty log)")}</pre>`,
+          '<button type="button" class="btn" data-modal-close>Close</button>');
+      } catch (e) { toast(e.message, "error"); }
+      return;
+    }
+    if (act === "delete") {
+      modal(`Delete build #${b.id}?`,
+        `<p>Remove <strong>${esc(b.term || b.id)}</strong> (${esc(b.is_owner ? "Admin · Oak & Wonder" : b.email)}) from the build queue and order list?${["building", "paused", "queued"].includes(b.status) ? " Active processes will be stopped first." : ""}</p>`,
+        '<button type="button" class="btn" data-modal-close>Cancel</button>'
+        + '<button type="button" class="btn btn-danger" id="fb-del">Delete build</button>');
+      $("#fb-del").addEventListener("click", async () => {
+        try {
+          await api(`/api/admin/builds/${encodeURIComponent(b.id)}/delete`, "POST", {});
+          closeModal();
+          toast(`Deleted build #${b.id}`);
+          await Promise.all([loadBuilds(), load()]);
+        } catch (e) { toast(e.message, "error"); }
+      });
+      return;
+    }
+    try {
+      await api(`/api/admin/builds/${encodeURIComponent(b.id)}/${act}`, "POST", {});
+      toast(`Build #${b.id}: ${act}d`);
+      await Promise.all([loadBuilds(), load()]);
+    } catch (e) { toast(e.message, "error"); }
+  }
+
   async function load() {
     try {
-      const [d, p, h] = await Promise.all([
+      const [d, p, h, b] = await Promise.all([
         api("/api/admin/users"),
         api("/api/admin/plans").catch(() => ({ plans: [], settings: {} })),
         api("/api/admin/health").catch(() => null),
+        api("/api/admin/builds").catch(() => ({ builds: [] })),
       ]);
       USERS = d.users || [];
       PLANS = p.plans || [];
       SETTINGS = p.settings || {};
+      BUILDS = (b && b.builds) || [];
       RESET = d.reset_at || "";
       if ($("#admReset")) {
         $("#admReset").textContent = RESET
@@ -155,6 +284,7 @@
           : "";
       }
       renderHealth(h, SETTINGS);
+      renderBuilds();
       render();
     } catch (e) {
       $("#admRows").innerHTML = `<tr><td colspan="9" class="muted">${esc(e.message)}</td></tr>`;
@@ -499,6 +629,27 @@
     if (!$("#admRows")) return;
     if ($("#admNew")) $("#admNew").addEventListener("click", createUser);
     if ($("#admReload")) $("#admReload").addEventListener("click", load);
+    if ($("#admBuildsReload")) $("#admBuildsReload").addEventListener("click", loadBuilds);
+    const bfWrap = $("#admBuildFilter");
+    if (bfWrap) bfWrap.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-bf]");
+      if (!btn) return;
+      BUILD_FILTER = btn.dataset.bf || "active";
+      bfWrap.querySelectorAll("button[data-bf]").forEach(x => {
+        const on = x === btn;
+        x.classList.toggle("on", on);
+        x.setAttribute("aria-pressed", String(on));
+      });
+      renderBuilds();
+    });
+    const bRows = $("#admBuildRows");
+    if (bRows) bRows.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-bact]");
+      if (!btn) return;
+      const tr = btn.closest("tr");
+      const b = BUILDS.find(x => x.id === (tr && tr.dataset.bid));
+      if (b) runBuildAction(b, btn.dataset.bact);
+    });
     if ($("#admAuditBtn")) $("#admAuditBtn").addEventListener("click", audit);
     if ($("#admSettingsBtn")) $("#admSettingsBtn").addEventListener("click", openSettings);
     if ($("#admQ")) $("#admQ").addEventListener("input", render);
@@ -519,6 +670,12 @@
       if (e.target.closest("[data-modal-close]")) closeModal();
     });
     load();
+    setInterval(() => {
+      const adm = document.getElementById("admin");
+      if (!adm || !adm.classList.contains("on")) return;
+      if ($("#modal") && $("#modal").open) return;
+      loadBuilds().catch(() => {});
+    }, 5000);
   }
 
   OW.admin = { load, open: load };
@@ -529,6 +686,12 @@
     booted = true;
     wire();      // wire() already re-loads when the admin panel is opened
     load();
+    setInterval(() => {
+      const adm = document.getElementById("admin");
+      if (!adm || !adm.classList.contains("on")) return;
+      if ($("#modal") && $("#modal").open) return;
+      loadBuilds().catch(() => {});
+    }, 5000);
   }
   // whoami resolves after DOMContentLoaded, so wait for the panel event too
   document.addEventListener("ow:me", bootAdmin);

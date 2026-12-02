@@ -328,15 +328,28 @@ def run_order(
     timeout_s = max(60, int(timeout_min) * 60)
     deadline = time.monotonic() + timeout_s
     timed_out = threading.Event()
+    stop_watch = threading.Event()
 
     def _on_timeout():
         timed_out.set()
         _write_failed(order_id, f"build exceeded hard {timeout_min}-minute timeout", "timeout")
         os._exit(124)
 
-    timer = threading.Timer(timeout_s, _on_timeout)
-    timer.daemon = True
-    timer.start()
+    def _watchdog():
+        # Count active execution time only; SIGSTOP freezes the process so wall clock alone would
+        # falsely expire a paused build immediately upon SIGCONT.
+        active_s = 0.0
+        last = time.monotonic()
+        while not stop_watch.wait(5.0):
+            now_m = time.monotonic()
+            active_s += min(10.0, max(0.0, now_m - last))
+            last = now_m
+            if active_s >= timeout_s:
+                _on_timeout()
+                return
+
+    watcher = threading.Thread(target=_watchdog, daemon=True)
+    watcher.start()
 
     try:
         if order.get("bundle"):
@@ -442,7 +455,7 @@ def run_order(
         _write_failed(order_id, last_reason, last_step, exit_code=last_rc, slug=slug)
         return last_rc or 1
     finally:
-        timer.cancel()
+        stop_watch.set()
 
 
 def main(argv: list[str] | None = None) -> int:

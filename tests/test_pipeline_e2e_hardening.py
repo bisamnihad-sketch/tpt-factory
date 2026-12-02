@@ -366,5 +366,133 @@ class DirectBuildOrchestratorTests(unittest.TestCase):
         self.assertEqual(written["chosen_blueprint"], "A")
 
 
+class AdminBuildsControlTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ws_dir = _support.tmpdir("ab-ws")
+        WS.WS_BASE = cls.ws_dir
+        cls.data_dir = _support.tmpdir("ab-data")
+        cls._orig = (server.DATA, server.PULLS)
+        server.DATA = cls.data_dir
+        server.PULLS = os.path.join(cls.data_dir, "pulls")
+        os.makedirs(server.PULLS, exist_ok=True)
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.H)
+        cls.httpd.daemon_threads = True
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.port = cls.httpd.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        server.DATA, server.PULLS = cls._orig
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def setUp(self):
+        WS.WS_BASE = self.ws_dir
+        _support.db()
+        SDB.execute("DELETE FROM builds")
+        SDB.execute("DELETE FROM sessions")
+        SDB.execute("DELETE FROM users")
+        self.owner = SU.create("owner-ab@example.com", "StrongPass123!", role="owner", store_name="Oak & Wonder Studio", must_change_password=False)
+        self.saas = SU.create("saas-ab@example.com", "StrongPass123!", role="user", store_name="Sunny Desk", must_change_password=False)
+        self.otok, _ = SA.create_session(self.owner["id"], "test", "127.0.0.1")
+        self.utok, _ = SA.create_session(self.saas["id"], "test", "127.0.0.1")
+        self.ocookie = f"tpt_session={self.otok}"
+        self.ucookie = f"tpt_session={self.utok}"
+
+    def test_admin_builds_list_pause_resume_stop_delete_and_rbac(self):
+        # 1. Seed a queued SaaS user order and a running dummy owner process
+        o_saas = {"id": "saas0001", "term": "winter math", "grades": ["K"], "pages": 10, "status": "Queued for build"}
+        o_own = {"id": "own00001", "term": "christmas ela", "grades": ["1st"], "pages": 12, "status": "Building (Hermes)"}
+        server.save_orders(self.saas, [o_saas])
+        server.save_orders(self.owner, [o_own])
+
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        pr = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)", "oakwonder.build"],
+            start_new_session=True,
+        )
+        try:
+            log_p = Path(WS.project_root(self.owner)) / "orders" / "logs"
+            log_p.mkdir(parents=True, exist_ok=True)
+            (log_p / "own00001.log").write_text("line 1\nline 2\n")
+            SDB.execute(
+                "INSERT INTO builds(id, user_id, kind, order_json, status, pid, log_path, created_at, started_at) "
+                "VALUES('own00001', ?, 'build', ?, 'building', ?, ?, ?, ?)",
+                (self.owner["id"], json.dumps(o_own), pr.pid, str(log_p / "own00001.log"), now, now),
+            )
+            SDB.execute(
+                "INSERT INTO builds(id, user_id, kind, order_json, status, created_at) "
+                "VALUES('saas0001', ?, 'build', ?, 'queued', ?)",
+                (self.saas["id"], json.dumps(o_saas), now),
+            )
+
+            # Non-owner is blocked with 403
+            sc, _ = _req(self.port, "GET", "/api/admin/builds", None, self.ucookie)
+            self.assertEqual(sc, 403)
+            sc, _ = _req(self.port, "POST", "/api/admin/builds/own00001/pause", {}, self.ucookie)
+            self.assertEqual(sc, 403)
+
+            # Owner sees both builds with clear account attribution
+            sc, body = _req(self.port, "GET", "/api/admin/builds", None, self.ocookie)
+            self.assertEqual(sc, 200)
+            by_id = {b["id"]: b for b in body["builds"]}
+            self.assertTrue(by_id["own00001"]["is_owner"])
+            self.assertFalse(by_id["saas0001"]["is_owner"])
+            self.assertEqual(by_id["saas0001"]["store_name"], "Sunny Desk")
+
+            # Pause running owner build -> SIGSTOP state 'T'
+            sc, res = _req(self.port, "POST", "/api/admin/builds/own00001/pause", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            self.assertEqual(res["build"]["status"], "paused")
+            st_char = Path(f"/proc/{pr.pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+            self.assertEqual(st_char, "T")
+
+            # Resume paused owner build -> SIGCONT running again
+            sc, res = _req(self.port, "POST", "/api/admin/builds/own00001/resume", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            self.assertEqual(res["build"]["status"], "building")
+
+            # Pause again then Stop -> SIGCONT + SIGTERM cleanly terminates paused proc
+            sc, _ = _req(self.port, "POST", "/api/admin/builds/own00001/pause", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            sc, res = _req(self.port, "POST", "/api/admin/builds/own00001/stop", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            self.assertEqual(res["build"]["status"], "stopped")
+            pr.wait(timeout=5)
+
+            # Fetch log via admin endpoint
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request("GET", "/api/admin/builds/own00001/log", headers={"Cookie": self.ocookie})
+            lresp = conn.getresponse()
+            ltxt = lresp.read().decode("utf-8")
+            conn.close()
+            self.assertEqual(lresp.status, 200)
+            self.assertIn("line 2", ltxt)
+
+            # Pause queued SaaS build then Delete it -> removed from DB & SaaS orders.json
+            sc, res = _req(self.port, "POST", "/api/admin/builds/saas0001/pause", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            self.assertEqual(res["build"]["status"], "paused")
+            sc, res = _req(self.port, "POST", "/api/admin/builds/saas0001/delete", {}, self.ocookie)
+            self.assertEqual(sc, 200)
+            self.assertIsNone(BU.get("saas0001"))
+            self.assertEqual(server.orders_of(self.saas), [])
+        finally:
+            if pr.poll() is None:
+                pr.kill()
+                pr.wait(timeout=5)
+
+    def test_catalog_handles_bool_in_grades(self):
+        import catalog as CAT
+        rows = [
+            {"id": "p1", "title": "Winter Pack", "grades": ["K", False], "built": "2026-12-01", "pdf": None},
+            {"id": "p2", "title": "Winter Pack", "grades": [True, "K"], "built": None, "pdf": None},
+        ]
+        with mock.patch.object(CAT, "_scan_user", return_value=rows):
+            res = CAT.build([self.owner, self.saas], {}, {}, force=True)
+        self.assertEqual(res["totals"]["products"], 4)
+
+
 if __name__ == "__main__":
     unittest.main()

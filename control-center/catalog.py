@@ -102,7 +102,7 @@ def build(users: list, usage: dict, builds: dict, force: bool = False) -> dict:
                 "term_key": _term_key(r),
             }
             products.append(item)
-        products.sort(key=lambda x: (x.get("built") or ""), reverse=True)
+        products.sort(key=lambda x: str(x.get("built") or ""), reverse=True)
         all_rows.extend(products)
         out_users.append({
             "uid": u["id"],
@@ -123,7 +123,7 @@ def build(users: list, usage: dict, builds: dict, force: bool = False) -> dict:
             "queued": int(u_bld.get("queued") or 0),
             "billed": int(u_use.get("started") or 0),
             "unbilled": max(0, len(products) - int(u_use.get("started") or 0)),
-            "last_built": max((p.get("built") or "") for p in products) if products else "",
+            "last_built": max((str(p.get("built") or "") for p in products), default=""),
             "items": products,
         })
 
@@ -131,7 +131,8 @@ def build(users: list, usage: dict, builds: dict, force: bool = False) -> dict:
     # with each other (and with the studio) for the same buyer.
     dupes: dict = {}
     for p in all_rows:
-        k = (p["term_key"], ",".join(sorted(p.get("grades") or [])))
+        g_clean = sorted(str(g) for g in (p.get("grades") or []) if g and not isinstance(g, bool))
+        k = (p["term_key"], ",".join(g_clean))
         dupes.setdefault(k, []).append(p)
     overlap = []
     for (term, grades), items in dupes.items():

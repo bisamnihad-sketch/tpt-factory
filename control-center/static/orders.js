@@ -5,10 +5,10 @@
   const OW = window.OW;
   const { $, $$, esc, api, toast, fmt, shortDate, dur, gradeClass, debounce, GRADES } = OW;
 
-  const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Hermes done", "Needs review", "Hermes failed",
+  const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Paused", "Hermes done", "Needs review", "Hermes failed",
     "Hermes stopped", "In progress", "Done", "Cancelled"];
   const STATUS_TONE = {
-    "New": "neutral", "Queued for build": "info", "Building (Hermes)": "active",
+    "New": "neutral", "Queued for build": "info", "Building (Hermes)": "active", "Paused": "warn",
     "Hermes done": "ok", "Needs review": "warn", "Hermes failed": "danger", "Hermes stopped": "warn",
     "In progress": "info", "Done": "ok", "Cancelled": "danger",
   };
@@ -33,7 +33,7 @@
   const expandedIds = new Set();
 
   const orders = () => OW.state.orders || [];
-  const isActiveStatus = st => st === "Building (Hermes)" || st === "Queued for build";
+  const isActiveStatus = st => st === "Building (Hermes)" || st === "Queued for build" || st === "Paused";
   const isAttentionStatus = st => ["Needs review", "Hermes failed", "Hermes stopped", "New"].includes(st);
   const isDoneStatus = st => st === "Hermes done" || st === "Done";
 

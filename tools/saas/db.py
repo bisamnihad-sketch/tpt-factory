@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS builds (
     log_path    TEXT NOT NULL DEFAULT '',
     created_at  TEXT NOT NULL,
     started_at  TEXT,
+    paused_at   TEXT,
     ended_at    TEXT,
     error       TEXT NOT NULL DEFAULT '',
     tokens      INTEGER,
@@ -135,6 +136,7 @@ MIGRATIONS = (
     ("users", "plan", "TEXT NOT NULL DEFAULT 'custom'"),
     ("users", "monthly_limit", "INTEGER NOT NULL DEFAULT -1"),
     ("users", "bonus_credits", "INTEGER NOT NULL DEFAULT 0"),
+    ("builds", "paused_at", "TEXT"),
 )
 
 

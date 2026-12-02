@@ -24,7 +24,7 @@ DEFAULTS = {
     "build_timeout_min": 90,
     "owner_unlimited": 1,
 }
-STATUSES = ("queued", "building", "done", "failed", "stopped")
+STATUSES = ("queued", "building", "paused", "done", "failed", "stopped")
 
 
 def _now() -> str:
@@ -62,7 +62,7 @@ def get(oid: str) -> dict | None:
         return None
     out = {"id": b["id"], "status": b["status"], "error": b["error"] or "",
            "pid": b["pid"], "user_id": b["user_id"], "created_at": b["created_at"],
-           "started_at": b["started_at"], "ended_at": b["ended_at"]}
+           "started_at": b["started_at"], "paused_at": b.get("paused_at"), "ended_at": b["ended_at"]}
     if b["status"] == "queued":
         out["position"] = position(oid)
     return out
@@ -214,7 +214,7 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
                 return 429, {"error": msg}
         if have:
             db.execute("UPDATE builds SET status = 'queued', created_at = ?, started_at = NULL,"
-                       " ended_at = NULL, error = '', pid = NULL, order_json = ?, kind = ?"
+                       " paused_at = NULL, ended_at = NULL, error = '', pid = NULL, order_json = ?, kind = ?"
                        " WHERE id = ?", (now, json.dumps(order), kind, oid))
         else:
             db.execute("INSERT INTO builds(id, user_id, kind, order_json, status, created_at)"
@@ -243,8 +243,18 @@ def _pid_is_hermes(pid: int) -> bool:
         return False
 
 
-def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
-    """Cancel a queued build or kill a running one; refund the quota either way."""
+def _signal_group(pid: int, sig: int) -> None:
+    try:
+        os.killpg(int(pid), sig)
+    except Exception:
+        try:
+            os.kill(int(pid), sig)
+        except Exception:
+            pass
+
+
+def pause(oid: str, user: dict | None = None) -> tuple[int, dict]:
+    """Pause a queued build (held out of queue) or a running build (SIGSTOP process group)."""
     pid = None
     with BUILD_LOCK:
         b = _row(oid)
@@ -252,30 +262,96 @@ def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
             return 404, {"error": "no such build"}
         if user is not None and user.get("role") != "owner" and b.get("user_id") != user.get("id"):
             return 403, {"error": "not your build"}
+        now = _now()
         if b["status"] == "queued":
-            mark(oid, status="stopped", ended_at=_now(), error="cancelled before it started")
+            mark(oid, status="paused", paused_at=now)
+            return 200, {"ok": True, "paused": True, "mode": "queued", "build": get(oid)}
+        if b["status"] == "building":
+            pid = b.get("pid")
+            mark(oid, status="paused", paused_at=now)
+            if pid and _pid_is_hermes(pid):
+                _signal_group(int(pid), signal.SIGSTOP)
+            return 200, {"ok": True, "paused": True, "mode": "building", "build": get(oid)}
+        return 409, {"error": "cannot pause a build that is %s" % b["status"], "build": get(oid)}
+
+
+def resume(oid: str, user: dict | None = None) -> tuple[int, dict]:
+    """Resume a paused build (SIGCONT + timeout credit, or re-queue if it had not started)."""
+    with BUILD_LOCK:
+        b = _row(oid)
+        if not b:
+            return 404, {"error": "no such build"}
+        if user is not None and user.get("role") != "owner" and b.get("user_id") != user.get("id"):
+            return 403, {"error": "not your build"}
+        if b["status"] != "paused":
+            return 409, {"error": "this build is not paused (status: %s)" % b["status"], "build": get(oid)}
+        pid = b.get("pid")
+        if pid and _pid_is_hermes(pid):
+            now_dt = datetime.now(timezone.utc)
+            st_dt = _parse_ts(b.get("started_at"))
+            ps_dt = _parse_ts(b.get("paused_at"))
+            new_started = b.get("started_at")
+            if st_dt and ps_dt:
+                from datetime import timedelta
+                delta_s = max(0.0, (now_dt - ps_dt).total_seconds())
+                new_started = (st_dt + timedelta(seconds=delta_s)).isoformat(timespec="seconds")
+            _signal_group(int(pid), signal.SIGCONT)
+            mark(oid, status="building", paused_at=None, started_at=new_started)
+            return 200, {"ok": True, "resumed": True, "mode": "building", "build": get(oid)}
+        mark(oid, status="queued", paused_at=None, pid=None)
+        return 200, {"ok": True, "resumed": True, "mode": "queued", "build": get(oid)}
+
+
+def stop(oid: str, user: dict | None = None) -> tuple[int, dict]:
+    """Cancel a queued build or kill a running/paused one; refund the quota either way."""
+    pid = None
+    was_paused = False
+    with BUILD_LOCK:
+        b = _row(oid)
+        if not b:
+            return 404, {"error": "no such build"}
+        if user is not None and user.get("role") != "owner" and b.get("user_id") != user.get("id"):
+            return 403, {"error": "not your build"}
+        if b["status"] == "queued":
+            mark(oid, status="stopped", paused_at=None, ended_at=_now(), error="cancelled before it started")
             LIM.refund(b["user_id"], day=LIM.charge_day(b))
             return 200, {"ok": True, "stopped": True, "build": get(oid)}
-        if b["status"] == "building":
+        if b["status"] in ("building", "paused"):
+            was_paused = (b["status"] == "paused")
             # Mark stopped and refund BEFORE signalling/sleeping so build_tick cannot
             # observe the dead PID during the grace period and issue a second refund.
-            mark(oid, status="stopped", ended_at=_now(), error="stopped by the owner")
+            mark(oid, status="stopped", paused_at=None, ended_at=_now(), error="stopped by the owner")
             LIM.refund(b["user_id"], day=LIM.charge_day(b))
             pid = b.get("pid")
         else:
             return 409, {"error": "this build is already %s" % b["status"], "build": get(oid)}
 
     if pid and _pid_is_hermes(pid):
+        if was_paused:
+            _signal_group(int(pid), signal.SIGCONT)
         for sig in (signal.SIGTERM, signal.SIGKILL):
             if not _pid_is_hermes(pid):
                 break
-            try:
-                os.killpg(int(pid), sig)
-            except Exception:
-                try:
-                    os.kill(int(pid), sig)
-                except Exception:
-                    pass
+            _signal_group(int(pid), sig)
             if sig == signal.SIGTERM:
                 time.sleep(0.8)
     return 200, {"ok": True, "stopped": True, "build": get(oid)}
+
+
+def delete(oid: str, user: dict | None = None) -> tuple[int, dict]:
+    """Stop if active/paused/queued, then remove the build row from SQLite."""
+    with BUILD_LOCK:
+        b = _row(oid)
+        if not b:
+            return 404, {"error": "no such build"}
+        if user is not None and user.get("role") != "owner" and b.get("user_id") != user.get("id"):
+            return 403, {"error": "not your build"}
+        active = b["status"] in ("queued", "building", "paused")
+    if active:
+        stop(oid, user)
+    with BUILD_LOCK:
+        b2 = _row(oid)
+        if not b2:
+            return 404, {"error": "no such build"}
+        db.execute("DELETE FROM builds WHERE id = ?", (oid,))
+        return 200, {"ok": True, "deleted": True, "id": oid, "user_id": b2["user_id"]}

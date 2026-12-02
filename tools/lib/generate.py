@@ -19,6 +19,12 @@ vertex
     configured. Vertex avoids the per-key API restriction problems that the Gemini API
     keys hit, which is why auto prefers it.
 
+magnific
+    Magnific's MCP lane (GPT-2.5 = slug `gpt-2-mini`, variants flare/sunburst). Auth is the
+    Hermes-stored Magnific OAuth token (`~/.hermes/mcp-tokens/magnific.json`), refreshed in
+    `lib/magnific.py`. Queued creations polled to completion, then the PNG is downloaded.
+    `image_generation.magnific` pins variant/quality; resolution follows the caller.
+
 Which backend and model to use is decided in `tools/config/brand.json`, never here.
 
 Cost: Grok Imagine is a flat $0.04 per image; Google's published pricing is about $0.034
@@ -40,6 +46,7 @@ DEFAULT_GEMINI_MODEL = "gemini-nano-banana-2.1"
 DEFAULT_VERTEX_MODEL = "gemini-3.1-flash-image"
 DEFAULT_XAI_MODEL = "grok-imagine-image-2.0"
 DEFAULT_KIE_MODEL = "z-image"
+DEFAULT_MAGNIFIC_MODEL = "gpt-2-mini"
 
 KIE_BASE = os.environ.get("KIE_BASE_URL", "https://api.kie.ai").rstrip("/")
 KIE_POLL_SECONDS = 3.0
@@ -110,9 +117,9 @@ def _vertex_available(settings: dict) -> bool:
 
 
 def resolve_backend(brand: dict, requested: str | None = None) -> str:
-    """Return 'kie', 'xai', 'vertex', 'vertex_express', 'flow', or 'gemini_api'."""
+    """Return 'kie', 'xai', 'magnific', 'vertex', 'vertex_express', 'flow', or 'gemini_api'."""
     chosen = requested or _generation_config(brand).get("backend") or "auto"
-    if chosen in {"kie", "xai", "vertex", "vertex_express", "flow", "gemini_api"}:
+    if chosen in {"kie", "xai", "magnific", "vertex", "vertex_express", "flow", "gemini_api"}:
         return chosen
     if _vertex_available(_vertex_settings(brand)):
         return "vertex"
@@ -167,6 +174,16 @@ def _xai_model(brand: dict) -> str:
 def _kie_model(brand: dict) -> str:
     gen = _generation_config(brand)
     return (gen.get("models", {}) or {}).get("kie") or DEFAULT_KIE_MODEL
+
+
+def _magnific_settings(brand: dict) -> dict:
+    """Magnific lane settings: model slug, variant, quality, timeout."""
+    gen = _generation_config(brand)
+    settings = dict(gen.get("magnific", {}) or {})
+    settings["model"] = (gen.get("models", {}) or {}).get("magnific") or DEFAULT_MAGNIFIC_MODEL
+    settings.setdefault("variant", "flare")
+    settings.setdefault("quality", "low")
+    return settings
 
 
 def kie_api_key() -> str:
@@ -783,6 +800,16 @@ def _generate_bytes(
     if backend == "kie":
         return (_kie_generate(prompt, model, aspect_ratio, image_size),
                 "kie.jobs.createTask")
+    if backend == "magnific":
+        from . import magnific
+
+        settings = (client or {}) if isinstance(client, dict) else {}
+        return (magnific.generate(
+            prompt, model=model, aspect_ratio=aspect_ratio, image_size=image_size,
+            quality=str(settings.get("quality", "low")),
+            variant=str(settings.get("variant", "flare")),
+            timeout=float(settings.get("timeout_seconds") or magnific.DEFAULT_TIMEOUT_S),
+        ), "magnific.mcp.images_generate")
 
     problems: list[str] = []
     order = ("models",) if backend in ("vertex", "vertex_express") else ("interactions", "models")
@@ -847,6 +874,9 @@ def generate_image(
         client, model_id, backend_used = None, _xai_model(brand), "xai"
     elif resolved == "kie":
         client, model_id, backend_used = None, _kie_model(brand), "kie"
+    elif resolved == "magnific":
+        settings = _magnific_settings(brand)
+        client, model_id, backend_used = settings, settings["model"], "magnific"
     else:
         client, model_id, backend_used = _build_client(brand, api_key, resolved)
     model_in_use = model or model_id

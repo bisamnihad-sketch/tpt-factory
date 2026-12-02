@@ -120,21 +120,29 @@
     "always_ship_line_art": true
   },
   "image_generation": {
-    "backend": "vertex",
+    "backend": "magnific",
     "_backend_values": [
       "auto",
       "gemini_api",
       "vertex",
       "kie",
-      "xai"
+      "xai",
+      "magnific"
     ],
-    "_backend_note": "vertex is PRIMARY (gemini-nano-banana-2.1, set 2026-11-27). kie (z-image, 1K, ~$0.004/image) is the credit-fallback lane: art.py retries an asset on the fallback lane when the primary lane returns a credit/billing error (HTTP 402, quota, billing).",
+    "_backend_note": "magnific is PRIMARY since 2026-12-02 (GPT-2.5 Flare = slug gpt-2-mini, 1K illustrations, low quality). vertex (gemini-nano-banana-2.1) stays configured as the fallback lane: art.py retries an asset on the fallback lane when the primary lane returns a credit/billing error (HTTP 402, quota, billing). kie (z-image) remains a third lane, reachable only by pinning it.",
     "models": {
       "gemini_api": "gemini-nano-banana-2.1",
       "vertex": "gemini-nano-banana-2.1",
       "kie": "z-image",
-      "xai": "grok-imagine-image-2.0"
+      "xai": "grok-imagine-image-2.0",
+      "magnific": "gpt-2-mini"
     },
+    "magnific": {
+      "variant": "flare",
+      "quality": "low",
+      "timeout_seconds": 300
+    },
+    "_magnific_note": "GPT-2.5 is the slug gpt-2-mini (marketing name GPT 2.5), variants flare/sunburst; GPT 2.6 is gpt-2-6, GPT 2 is gpt-2. Auth is the Hermes-stored Magnific MCP OAuth token in ~/.hermes/mcp-tokens/magnific.json, refreshed by tools/lib/magnific.py under a file lock. One 1K low image costs 15 credits. Quality ladder: low, medium, high, xhigh, max.",
     "_kie_note": "z-image on Kie.ai is an async jobs API (createTask + recordInfo polling), accepts only 1:1, 4:3, 3:4, 16:9, 9:16, has no resolution parameter (fixed ~1K), and caps the prompt at 1000 characters. Key lives in KIE_API_KEY (~/.hermes/.env).",
     "_vertex_model_note": "Confirmed reachable on Vertex AI in this project on the day it was configured: publishers/google/models/gemini-nano-banana-2.1. gemini-3.1-flash-image and gemini-3-pro-image are also available if this one is ever retired. Run tools/py tools/scripts/check_api.py to re-list what the project can reach.",
     "vertex": {

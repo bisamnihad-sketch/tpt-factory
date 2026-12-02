@@ -57,6 +57,7 @@ MODELS = [m for m in os.environ.get(
     "ART_MODELS",
     "grok-imagine-image-2.0" if ART_BACKEND == "xai"
     else "z-image" if ART_BACKEND == "kie"
+    else "gpt-2-mini" if ART_BACKEND == "magnific"
     else "gemini-nano-banana-2.1",
 ).split(",") if m]
 

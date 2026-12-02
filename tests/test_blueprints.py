@@ -210,3 +210,42 @@ class Repair(unittest.TestCase):
         self.assertLessEqual(max(types.count(t) for t in types), 2)
         self.assertGreaterEqual(len(set(types)), BPL.want_distinct(8, "prek"))
         self.assertTrue(all(a["type"] in BPL.allowed_types("prek") for a in bp["activities"]))
+
+    def test_ela_term_filters_math_and_caps_want_distinct(self):
+        from oakwonder import mqa as MQA
+
+        prek_ela = BPL.allowed_types("prek", "december writing activities preschool")
+        self.assertEqual(len(prek_ela), 8)
+        self.assertFalse(any(t in MQA.MATH_TYPES for t in prek_ela))
+        self.assertNotIn("dot_to_dot", prek_ela)
+        self.assertNotIn("color_by_code", prek_ela)
+        self.assertEqual(BPL.want_distinct(18, "2", "december writing activities 2nd grade"), 9)
+
+    def test_fix_and_repair_strip_stray_math_in_ela_order(self):
+        from oakwonder import mqa as MQA
+
+        term = "december writing activities preschool"
+        bp = {
+            "name": "December Trace and Write",
+            "theme_art": ["hat", "sled", "mitten", "cookie", "bell", "reindeer"],
+            "activities": [
+                {"type": "trace_words", "title": "Trace Sled Words", "skill": "trace words", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted words.", "art": "sled"},
+                {"type": "trace_words", "title": "Trace Hat Words", "skill": "trace words", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted words.", "art": "hat"},
+                {"type": "trace_and_copy_words", "title": "Trace and Copy Mitten Words", "skill": "trace words", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted words.", "art": "mitten"},
+                {"type": "trace_and_copy_words", "title": "Trace and Copy Cookie Words", "skill": "trace words", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted words.", "art": "cookie"},
+                {"type": "trace_sentences", "title": "Bell Sentence Trace", "skill": "trace sentence", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted sentence.", "art": "bell"},
+                {"type": "trace_sentences", "title": "Reindeer Sentence Trace", "skill": "trace sentence", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Dotted sentence.", "art": "reindeer"},
+                {"type": "label_picture", "title": "Label the Sled", "skill": "label pictures", "kind": "writing", "standard": "PK.W.1", "why_this_level": "Word bank.", "art": "sled"},
+                {"type": "match_same", "title": "Mitten Picture Match", "skill": "visual match", "kind": "readiness", "standard": "PK.PD.1", "why_this_level": "Matching.", "art": "mitten"},
+                {"type": "category_sort", "title": "Hat Sort", "skill": "sort pictures", "kind": "readiness", "standard": "PK.MD.1", "why_this_level": "Sorting.", "art": "hat"},
+                {"type": "find_and_color", "title": "Find the Bells", "skill": "visual scan", "kind": "readiness", "standard": "PK.PD.1", "why_this_level": "Find pictures.", "art": "bell"},
+                {"type": "count_and_circle", "title": "Count the Stockings", "skill": "count 1-5", "kind": "math", "standard": "PK.CC.1", "why_this_level": "Counting.", "art": "cookie"},
+                {"type": "sequence_123", "title": "Cookie Number 1-2-3", "skill": "order 1-2-3", "kind": "math", "standard": "PK.CC.2", "why_this_level": "Sequencing.", "art": "cookie"},
+            ],
+        }
+        BPL.fix_types(bp, "prek", term)
+        BPL.repair(bp, "prek", 12, term)
+        types = [a["type"] for a in bp["activities"]]
+        self.assertNotIn("count_and_circle", types)
+        self.assertTrue(all(t in BPL.allowed_types("prek", term) for t in types))
+        self.assertFalse(any(MQA._is_math(a) for a in bp["activities"]))

@@ -141,7 +141,7 @@ _DESC = {
     "trace_words": "trace dotted letters or short words beside a picture (literacy)",
     "trace_and_copy_words": "trace a word, then copy it on a writing line",
     "trace_sentences": "trace a short sentence",
-    "sequence_123": "number three pictures 1-2-3 in the order things happen",
+    "sequence_123": "put three pictures in 1-2-3 story order",
     "ten_frames": "count dots or pictures in a ten frame and write the number",
     "addition_pictures": "add two picture groups and write the sum",
     "subtraction_crossout": "cross out pictures to subtract and write what is left",
@@ -210,18 +210,43 @@ def title_fits(a: dict) -> str:
     return ""
 
 
-def allowed_types(band: str) -> list[str]:
+_ELA_EXCLUDED = set(MQA.MATH_TYPES) | {"dot_to_dot", "color_by_code"}
+_MATH_EXCLUDED = set(MQA.WRITING_TYPES) | set(MQA.READING_TYPES) | set(MQA.SYLLABLE_TYPES)
+
+
+def _subject_mode(term: str) -> str:
+    t = str(term or "")
+    if not t:
+        return ""
+    wants_ela = bool(re.search(MQA.ELA_WORDS_RX, t, re.I))
+    wants_math = bool(re.search(MQA.MATH_WORDS_RX, t, re.I))
+    if wants_ela and not wants_math:
+        return "ela"
+    if wants_math and not wants_ela:
+        return "math"
+    return ""
+
+
+def allowed_types(band: str, term: str = "") -> list[str]:
     have = set(PK.TYPES) - {"custom_svg", "maze"}
-    return [t for t in BAND_TYPES.get(band, BAND_TYPES["k"]) if t in have]
+    base = [t for t in BAND_TYPES.get(band, BAND_TYPES["k"]) if t in have]
+    mode = _subject_mode(term)
+    if mode == "ela":
+        filtered = [t for t in base if t not in _ELA_EXCLUDED]
+        return filtered or base
+    if mode == "math":
+        filtered = [t for t in base if t not in _MATH_EXCLUDED]
+        return filtered or base
+    return base
 
 
-def want_distinct(pages: int, band: str) -> int:
+def want_distinct(pages: int, band: str, term: str = "") -> int:
     """Distinct page types a blueprint must use: 60% of its pages, capped by what the grade allows.
 
     The variety gate's floor (6 of 10) let a 12-page plan use six types twice each, which reads as a
     six-activity packet. Asking for 60% makes repeats the exception."""
     import math
-    return max(VY.min_distinct(pages), min(len(allowed_types(band)), math.ceil(pages * 0.6)))
+    return max(VY.min_distinct(pages), min(len(allowed_types(band, term)), math.ceil(pages * 0.6)))
 
 
 def _own(band: str):
@@ -270,7 +295,7 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
         if why:
             errs.append(f"activity {i}: {why}; retitle it for what the page does")
     distinct = len({a["type"] for a in acts})
-    need = want_distinct(pages, band)
+    need = want_distinct(pages, band, term)
     if distinct < need:
         errs.append(f"uses {distinct} different page types, needs at least {need}")
     arts = [a.get("art") for a in bp.get("activities") or [] if a.get("art")]
@@ -305,7 +330,7 @@ _KIND_PREF = {"math": ("count_and_circle", "trace_numbers", "ten_frames", "bigge
                             "sequence_123", "position_words")}
 
 
-def fix_types(bp: dict, band: str) -> list[str]:
+def fix_types(bp: dict, band: str, term: str = "") -> list[str]:
     """Make every page type real and allowed for the grade. Returns a note per change.
 
     The planner is told the allowed list but still invents names ("number_tracing", "letter_sort")
@@ -313,20 +338,30 @@ def fix_types(bp: dict, band: str) -> list[str]:
     the real type; anything else becomes an allowed type the blueprint does not use yet, preferring
     the page's own subject. The build agent writes final titles and params, so a retyped page is
     re-planned there, and the note says so."""
-    ok = allowed_types(band); notes = []
+    ok = allowed_types(band, term); notes = []
     acts = bp.get("activities") or []
     used = [a.get("type") for a in acts]
+    mode = _subject_mode(term)
+    base_ok = set(allowed_types(band))
     for i, a in enumerate(acts, 1):
         t = a.get("type") or ""
         if t in ok:
             continue
-        new = ALIASES.get(t) if ALIASES.get(t) in ok else None
+        alias = ALIASES.get(t)
+        new = alias if alias in ok else None
         if not new:
-            pref = [x for x in _KIND_PREF.get(a.get("kind") or "", ()) if x in ok]
+            pref_kind = (
+                "literacy" if mode == "ela" and (a.get("kind") or "") == "math"
+                else ("math" if mode == "math" else (a.get("kind") or ""))
+            )
+            pref = [x for x in _KIND_PREF.get(pref_kind, ()) if x in ok]
             free = [x for x in pref + ok if x not in used]
             new = (free or pref or ok)[0]
+        old_title = a.get("title")
+        if t not in base_ok or (mode == "ela" and t in _ELA_EXCLUDED) or (mode == "math" and t in _MATH_EXCLUDED):
+            a["title"] = ""
         a["type"] = new; used[i - 1] = new
-        notes.append(f"page {i} '{a.get('title')}': '{t}' is not a page type for this grade, planned as {new}")
+        notes.append(f"page {i} '{old_title}': '{t}' is not a page type for this grade, planned as {new}")
     return notes
 
 
@@ -359,18 +394,19 @@ def _retitle(a: dict, taken: set) -> None:
     taken.add(CO.norm_title(t))
 
 
-def repair(bp: dict, band: str, pages: int) -> list[str]:
+def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
     """Fix what a planner gets wrong, without another model call. Returns a note per change.
 
     A second model round was tried and made plans worse (it moved titles onto other page types and
     filled one plan with seven pattern pages). These rules are mechanical: too many of one type become
     unused allowed types of the same subject; a title that does not describe its page is rebuilt from
     the page type; a catalogue title repeat gets a new title."""
-    ok = allowed_types(band); notes = []
+    ok = allowed_types(band, term); notes = []
     acts = bp.get("activities") or []
     taken = {CO.norm_title(x) for x in _own(band)[0]}
+    mode = _subject_mode(term)
     # 1. at most 2 of a type, and enough distinct types
-    need = want_distinct(pages, band)
+    need = want_distinct(pages, band, term)
     for _ in range(len(acts)):
         counts = {}
         for a in acts:
@@ -383,11 +419,30 @@ def repair(bp: dict, band: str, pages: int) -> list[str]:
             break
         a = [x for x in acts if x["type"] == t][-1]
         kind = a.get("kind") or ""
+        if mode == "ela" and kind == "math":
+            kind = "literacy"
+        elif mode == "math" and kind != "math":
+            kind = "math"
         free = [x for x in _KIND_PREF.get(kind, ()) if x in ok and x not in counts] + [x for x in ok if x not in counts]
         if not free:
             break
         notes.append(f"'{a.get('title')}' was a {counts[t]}th {t} page, planned as {free[0]}")
         a["type"] = free[0]; a["title"] = ""
+    # 1b. strip off-subject kinds/titles on single-subject orders before retitling
+    if mode == "ela":
+        for a in acts:
+            if a.get("kind") == "math" or MQA._is_math(a):
+                t = a.get("type") or ""
+                a["kind"] = "writing" if t in MQA.WRITING_TYPES else ("literacy" if t in _LIT else "readiness")
+                if MQA._is_math(a):
+                    a["title"] = ""
+                    a["skill"] = ""
+    elif mode == "math":
+        for a in acts:
+            if MQA._is_ela(a) and not MQA._is_math(a):
+                a["kind"] = "math"
+                a["title"] = ""
+                a["skill"] = ""
     # 2. titles that describe the page and are new to the catalogue
     mine = set()
     for a in acts:
@@ -448,13 +503,13 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
         market = {"error": str(e)}
         market_txt = f"(competitor scan unavailable: {e}; plan from the term alone)"
     titles, pairs = _own(band)
-    types = allowed_types(band)
+    types = allowed_types(band, term)
     prompt = PROMPT.format(term=term, grade=grade, pages=pages, notes=notes or "none", market=market_txt,
                            own_titles="; ".join(titles[:150]) or "none",
                            own_pairs=", ".join(pairs[:120]) or "none",
                            anchor=GR.ANCHORS.get(GR._grade_key({"grade": grade}), ""),
                            types="\n".join(f"- {t}: {describe(t)}" for t in types),
-                           distinct=want_distinct(pages, band))
+                           distinct=want_distinct(pages, band, term))
     out = _ask(prompt, ask)
     bps = [b for b in (out.get("blueprints") or []) if isinstance(b, dict)][:3]
     # strongest first so plan A is always the variant with the best chance to compete (owner rule)
@@ -479,7 +534,7 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
     for idx, b in enumerate(bps):
         tag = f"_idx_{idx}"
         b["_tmp_id"] = tag
-        fixed[tag] = fix_types(b, band) + repair(b, band, pages)
+        fixed[tag] = fix_types(b, band, term) + repair(b, band, pages, term)
         probs[tag] = validate(b, term, grade, pages)
     # an invalid plan cannot compete: passing plans rank first, then by competitive score,
     # so A is always the strongest plan that would actually build (owner rule)

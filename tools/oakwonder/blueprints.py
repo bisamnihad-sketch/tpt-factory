@@ -424,6 +424,11 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
         elif mode == "math" and kind != "math":
             kind = "math"
         free = [x for x in _KIND_PREF.get(kind, ()) if x in ok and x not in counts] + [x for x in ok if x not in counts]
+        if not free and over:
+            free = (
+                [x for x in _KIND_PREF.get(kind, ()) if x in ok and counts.get(x, 0) < 2]
+                + [x for x in ok if counts.get(x, 0) < 2]
+            )
         if not free:
             break
         notes.append(f"'{a.get('title')}' was a {counts[t]}th {t} page, planned as {free[0]}")

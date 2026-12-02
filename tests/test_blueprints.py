@@ -249,3 +249,39 @@ class Repair(unittest.TestCase):
         self.assertNotIn("count_and_circle", types)
         self.assertTrue(all(t in BPL.allowed_types("prek", term) for t in types))
         self.assertFalse(any(MQA._is_math(a) for a in bp["activities"]))
+
+    def test_repair_rebalances_18p_2nd_grade_ela_overused_types(self):
+        term = "december writing activities 2nd grade"
+        # All 9 allowed 2nd-grade ELA types appear, with list_writing overused (4x)
+        types_18 = [
+            "sentence_starter", "sentence_starter",
+            "label_picture", "label_picture",
+            "list_writing", "list_writing", "list_writing", "list_writing",
+            "reading_comprehension", "reading_comprehension",
+            "fill_in_the_blank", "fill_in_the_blank",
+            "word_search", "word_search",
+            "digraph_sort",
+            "compound_words", "compound_words",
+            "sequence_123",
+        ]
+        arts = ["sled", "hat", "mitten", "cookie", "bell", "reindeer", "candle", "scarf", "tree"]
+        bp = {
+            "name": "December Writing Practice",
+            "theme_art": arts,
+            "activities": [
+                {
+                    "type": t,
+                    "title": f"{t.replace('_', ' ').title()} {i}",
+                    "skill": "writing",
+                    "kind": "writing" if t in ("sentence_starter", "label_picture", "list_writing") else "literacy",
+                    "standard": "2.W.2",
+                    "why_this_level": "On grade.",
+                    "art": arts[i % len(arts)],
+                }
+                for i, t in enumerate(types_18)
+            ],
+        }
+        BPL.repair(bp, "2", 18, term)
+        repaired_types = [a["type"] for a in bp["activities"]]
+        self.assertTrue(all(t in BPL.allowed_types("2", term) for t in repaired_types))
+        self.assertLessEqual(max(repaired_types.count(t) for t in repaired_types), 2)

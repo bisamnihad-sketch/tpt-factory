@@ -88,8 +88,20 @@
     catch (e) { /* the card keeps its last view */ }
   }
 
-  async function fill(list) {
-    const need = (list || []).filter(o => !exempt(o) && (o.blueprints_state || o.chosen_blueprint) && !cache[o.id]);
+  async function loadOne(o) {
+    if (!o || exempt(o)) return;
+    if (!cache[o.id] && (o.blueprints_state || o.chosen_blueprint)) await load(o);
+    const el = document.querySelector(`[data-bp="${CSS.escape(o.id)}"]`);
+    if (el) el.innerHTML = html(o);
+  }
+
+  async function fill(list, expandedIds) {
+    const exp = expandedIds instanceof Set ? expandedIds : new Set();
+    // Only eagerly fetch blueprints for active/required/expanded cards — avoids a 20+ request storm
+    const need = (list || []).filter(o =>
+      !exempt(o) && (o.blueprints_state || o.chosen_blueprint) && !cache[o.id]
+      && (required(o) || o.blueprints_state === "running" || exp.has(o.id) || o.status === "Building (Hermes)" || o.status === "Queued for build")
+    );
     await Promise.all(need.map(load));
     (list || []).forEach(o => {
       const el = document.querySelector(`[data-bp="${CSS.escape(o.id)}"]`);
@@ -159,5 +171,5 @@
     if (p) return prefs(p.dataset.bpPref);
   });
 
-  OW.blueprints = { fill, required, html };
+  OW.blueprints = { fill, loadOne, required, html };
 })();

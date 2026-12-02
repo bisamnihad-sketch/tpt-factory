@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from PIL import Image
@@ -53,11 +53,14 @@ def _step(oid: str | None, label: str, item: str = "") -> None:
         return
     try:
         d = PRG.load(oid)
-        _close_stage(d)
+        if d.get("current_step") != label:
+            _close_stage(d)
+            d["stage_started_at"] = time.time()
+        elif not d.get("stage_started_at"):
+            d["stage_started_at"] = time.time()
         d["current_step"] = label
         if item:
             d["current_item"] = item
-        d["stage_started_at"] = time.time()
         PRG.save(oid, d)
     except Exception:
         pass
@@ -180,7 +183,7 @@ def _review_single(b: Path, e: dict, n: int) -> tuple[str, str]:
     return v, note
 
 
-def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str, str]]:
+def vision_review_sheets(b: Path, rep: dict, meta: dict, oid: str | None = None) -> list[tuple[int, str, str]]:
     awaiting = set(rep.get("awaiting_vision") or [])
     if not awaiting:
         return []
@@ -235,10 +238,22 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str,
             out_items.append((n, v, note))
         return out_items
 
-    all_verdicts: list[tuple[int, str, str]] = []
+    batches: list[list[tuple[int, str, str]]] = [[] for _ in plan]
+    done_s = 0
+    done_p = 0
+    total_p = len(awaiting)
     with ThreadPoolExecutor(max_workers=4) as ex:
-        for batch in ex.map(review_one, plan):
-            all_verdicts.extend(batch)
+        fut_to_idx = {ex.submit(review_one, item): idx for idx, item in enumerate(plan)}
+        for fut in as_completed(fut_to_idx):
+            idx = fut_to_idx[fut]
+            batch = fut.result()
+            batches[idx] = batch
+            done_s += 1
+            done_p += len(batch)
+            _step(oid, "5b Page Check (Vision)", f"sheet {done_s}/{len(plan)} ({done_p}/{total_p} pages)")
+    all_verdicts: list[tuple[int, str, str]] = []
+    for batch in batches:
+        all_verdicts.extend(batch)
     # A sheet verdict of "fail" gets its own page looked at: gutters and downscaling make a full page
     # read as half-empty, which blocked good builds (gratitude-preschool p5, winter-k p12).
     fails = [(i, n, note) for i, (n, v, note) in enumerate(all_verdicts) if v == "fail"]
@@ -257,7 +272,7 @@ def vision_review_sheets(b: Path, rep: dict, meta: dict) -> list[tuple[int, str,
     return all_verdicts
 
 
-def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
+def vision_review_marketing(b: Path, mrep: dict, oid: str | None = None) -> list[tuple[str, str, str]]:
     awaiting = [a for a in mrep.get("assets", []) if not a.get("vision")]
     if not awaiting:
         return []
@@ -288,8 +303,17 @@ def vision_review_marketing(b: Path, mrep: dict) -> list[tuple[str, str, str]]:
             note = f"{name}: header, subtitle pill, flat worksheet pages and hand placement verified clean"
         return (name, v, note)
 
+    ordered: list[tuple[str, str, str] | None] = [None] * len(awaiting)
+    done_m = 0
     with ThreadPoolExecutor(max_workers=5) as ex:
-        return list(ex.map(review_asset, awaiting))
+        fut_to_idx = {ex.submit(review_asset, a): idx for idx, a in enumerate(awaiting)}
+        for fut in as_completed(fut_to_idx):
+            idx = fut_to_idx[fut]
+            res = fut.result()
+            ordered[idx] = res
+            done_m += 1
+            _step(oid, "7 Marketing", f"visual QA {done_m}/{len(awaiting)} ({res[0]})")
+    return [r for r in ordered if r is not None]
 
 
 # Code whose change can change a marketing pixel. Editing any of these forces a fresh render.
@@ -476,6 +500,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     AL.check(cpath)   # reports repeats; the blocking gate is CC.check_content -> variety.check
     g = GR.load(b)
     if g is None or g.get("stale"):
+        _step(oid, "3 Content & Grade Check", "running grade review")
         g = GR.review(b)
     off = GR.offenders(g)
     if (off or not g.get("label_ok")) and repair:
@@ -485,6 +510,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         from . import draft as DR
         from .planning import ask as _cc_ask, MODEL as _CC_MODEL
 
+        _step(oid, "3 Content & Grade Check", "repairing grade feedback")
         errs = [f"p{o.get('i')} '{o.get('title')}': {o.get('why')}" for o in off]
         if not g.get("label_ok"):
             errs.append("the packet's grade label does not match its activities")
@@ -519,7 +545,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     aplan = b / "art_plan.json"
     if aplan.is_file():
         _step(oid, "4 Art", "generating / caching clipart")
-        ART.run(aplan)
+        ART.run(aplan, on_progress=lambda d, tot, name, _st: _step(oid, "4 Art", f"{d}/{tot} clipart ({name})"))
         _mark_pages(oid, "a*", "art")
 
     # 3. Step 5 & 5b: Packet draft + automated checks + parallel contact-sheet vision
@@ -541,7 +567,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
             PC.make_sheets(b, meta, awaiting=look)
         rep = dict(rep, awaiting_vision=look)
         _step(oid, "5b Page Check (Vision)", f"parallel vision review on {len(look)} changed page(s)")
-        verdicts = vision_review_sheets(b, rep, meta)
+        verdicts = vision_review_sheets(b, rep, meta, oid=oid)
         rep = PC.verdict(b, verdicts, by="autobuild-vision")
         (b / "qa" / "rechecked.json").write_text(json.dumps(keep))
     # Page 1 is the draft placeholder here; marketing has not rendered the real cover yet and
@@ -610,7 +636,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         print(MQA.summary(mrep))
         return 3
     if mrep.get("awaiting_vision"):
-        m_verdicts = vision_review_marketing(b, mrep)
+        m_verdicts = vision_review_marketing(b, mrep, oid=oid)
         mrep = MQA.verdict(b, m_verdicts, by="autobuild-vision")
     if mrep.get("status") != "pass":
         print(MQA.summary(mrep))
@@ -619,6 +645,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         _mark_pages(oid, m_id, "done")
 
     # Step 7.6: Splice cover-page.png into PDF page 1 in-place (in-process, keeps pages 2..N verdicts intact)
+    _step(oid, "7 Marketing", "splicing cover into PDF page 1")
     swap_script = Path(__file__).resolve().parents[1] / "scripts" / "swap_page1.py"
     try:
         import importlib.util
@@ -651,6 +678,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         'Return ONLY JSON: {"verdict":"pass"|"fail","note":"<what you actually see, 16+ chars>"}'
     )
     try:
+        _step(oid, "7 Marketing", "checking cover at print size")
         d1 = _vision_json(p1_png, p1_prompt)
         v1 = "fail" if str(d1.get("verdict", "")).lower() == "fail" else "pass"
         n1 = str(d1.get("note") or "").strip()

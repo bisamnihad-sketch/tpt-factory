@@ -2047,77 +2047,235 @@ def _last_action(o):
 def _count(d, pat):
     import glob
     return len(glob.glob(os.path.join(d, pat)))
-def progress_inferred(o, user=None):
-    """Estimate from files when Hermes has no progress.json (builds started with the old prompt)."""
-    proj = WS.project_root(user) if user else project_dir(); A = int(o.get("pages") or 20); K = A; slug = _slug_from_log(o)
+_STAGE_DEFS = (
+    ("plan", "Plan & content", 1),
+    ("art", "Art", 15),
+    ("layout", "Layout & draft", 40),
+    ("pagecheck", "Page QA & PDF", 55),
+    ("marketing", "Marketing", 75),
+    ("finalize", "Listing & QA", 92),
+)
+
+
+def _explicit_stage_index(step_label):
+    s = str(step_label or "").lower()
+    if any(k in s for k in ("8-9", "listing", "final qa", "done, ready")):
+        return 6
+    if "marketing" in s or re.match(r"^\s*7\b", s):
+        return 5
+    if "5b" in s or "page check" in s or "vision" in s:
+        return 4
+    if "layout" in s or re.match(r"^\s*5(?:\s|$|-)", s):
+        return 3
+    if "art" in s or re.match(r"^\s*4\b", s):
+        return 2
+    if any(k in s for k in ("2 ", "3 ", "plan", "content", "grade", "starting")):
+        return 1
+    return 1
+
+
+def _make_stages(active_idx, details, timings=None, done_all=False, warn_last=False):
+    out = []
+    tmap = timings or {}
+    for idx, (sid, label, _base) in enumerate(_STAGE_DEFS, 1):
+        if done_all:
+            st = "warn" if (warn_last and idx == len(_STAGE_DEFS)) else "done"
+        elif idx < active_idx:
+            st = "done"
+        elif idx == active_idx:
+            st = "active"
+        else:
+            st = "pending"
+        out.append({
+            "id": sid,
+            "label": label,
+            "status": st,
+            "detail": details.get(sid, ""),
+            "elapsed_s": tmap.get(idx),
+        })
+    return out
+
+
+def progress_inferred(o, user=None, slug_hint=None):
+    """Estimate 6-stage progress from real files on disk."""
+    proj = WS.project_root(user) if user else project_dir()
+    A = int(o.get("pages") or 20)
+    K = A
+    slug = slug_hint or _slug_from_log(o)
     if not slug:
-        # The slug only reaches the log when autobuild starts; before that the agent
-        # writes content.json/art_plan.json itself into build/<slug>/, so the phase
-        # clock sat at 1% "Starting / planning" through the whole content+grade stage
-        # (order d8b6bd3b, Nov 2026). Find the build dir that changed after this
-        # build began. With several candidates (two concurrent builds) only a dir
-        # whose name echoes the order's term is unambiguous enough to claim.
-        try: started = datetime.fromisoformat(o["hermes_started"]).timestamp()
-        except Exception: started = None
+        try:
+            started = datetime.fromisoformat(o["hermes_started"]).timestamp()
+        except Exception:
+            started = None
         if started:
             bd = os.path.join(proj, "build")
             fresh = []
             for name in (os.listdir(bd) if os.path.isdir(bd) else []):
                 p2 = os.path.join(bd, name)
-                if not os.path.isdir(p2) or name.startswith("_"): continue
-                if _newest_mtime(p2, cap=400) >= started: fresh.append(name)
+                if not os.path.isdir(p2) or name.startswith("_"):
+                    continue
+                if _newest_mtime(p2, cap=400) >= started:
+                    fresh.append(name)
             words = re.sub(r"[^a-z0-9 ]", "", str(o.get("term", "")).lower()).split()
             hit = [n for n in fresh if all(w in re.sub(r"[^a-z0-9]+", "-", n) for w in words)]
-            if len(hit) == 1: slug = hit[0]
-            elif len(fresh) == 1: slug = fresh[0]
-    b = os.path.join(proj, "build", slug) if slug else None; pr = os.path.join(proj, "products", slug) if slug else None
-    total = 3 * A + K + 15; r = {"mode": "estimated", "total_pages": total, "slug": slug, "pages": None}
+            if len(hit) == 1:
+                slug = hit[0]
+            elif len(fresh) == 1:
+                slug = fresh[0]
+
+    b = os.path.join(proj, "build", slug) if slug else None
+    pr = os.path.join(proj, "products", slug) if slug else None
+    expected_pdf_pages = A + K + 4
+    r = {
+        "mode": "estimated",
+        "total_pages": expected_pdf_pages,
+        "done_pages": 0,
+        "unit": "pages",
+        "slug": slug,
+        "pages": None,
+        "stage_index": 1,
+    }
     if not b or not os.path.isdir(b):
-        r.update(done_pages=0, percent=1, current_step="Starting / planning", current_item=_last_action(o)); return r
-    plan = rj(os.path.join(b, "art_plan.json"), {}) or {}
-    names = [i.get("name") for i in plan.get("items", [])]; scenes = [i.get("name") for i in plan.get("scenes", [])]
-    art_total = max(1, len(names)); art_done = sum(1 for n in names if os.path.exists(os.path.join(b, "art", "clean", n + ".png")))
-    has_content = os.path.exists(os.path.join(b, "content.json")); meta = rj(os.path.join(b, "meta.json"), None)
-    import glob
-    pdfs = [p for p in glob.glob(os.path.join(b, "*-packet.pdf"))]
-    hi = _count(b, "hi/p-*.png"); built = A + K if (pdfs or meta) else 0
-    keys_pages = K if built else 0; acts_pages = A if built else 0
-    mk = [os.path.join(b, "marketing", f) for f in ["cover.png"] + ["thumb-%d.png" % i for i in range(1, 5)]]
-    if pr and os.path.isdir(pr): mk += [os.path.join(pr, f) for f in ["cover.png"] + ["thumb-%d.png" % i for i in range(1, 5)]]
-    mk_done = min(5, len({os.path.basename(p) for p in mk if os.path.exists(p)}))
-    listing = any(os.path.exists(os.path.join(d, "listing.md")) for d in (b, pr) if d)
-    done = acts_pages + keys_pages + mk_done + (1 if listing else 0)
-    # weighted percent: plan 5, art 35, pages 35, marketing 20, listing 5
-    # Weighted by phase, not by page count. Pages are a bad clock: none of the 59
-    # page ids can be marked done during art (18 min) or content writing (17 min),
-    # and the c* check pages do not exist until the PDF is built. Counting pages
-    # therefore reads 0% for ~75% of a build and then jumps 0->40->75->100 in the
-    # last few minutes. Each phase below advances from files on disk, so the bar
-    # moves continuously and needs no cooperation from the agent.
-    #   plan 5 | content 15 | art 35 | layout 20 | marketing 20 | listing+qa 5
+        r.update(
+            percent=2,
+            current_step="1 Plan & content",
+            current_item=_last_action(o) or "starting build",
+            stages=_make_stages(1, {"plan": "starting"}),
+        )
+        return r
+
     def frac(n, d):
         return 0.0 if not d else max(0.0, min(1.0, n / d))
 
-    plan_ok = bool(plan)
-    content_ok = has_content
-    art_frac = frac(art_done, len(names))
-    # layout: the built flag flips only when the packet exists, so credit the
-    # answer keys first and the rendered page images second.
-    layout_frac = 1.0 if built else 0.5 * frac(hi, A + K)
+    has_content = os.path.exists(os.path.join(b, "content.json"))
+    grade_doc = rj(os.path.join(b, "qa", "grade.json"), None)
+    grade_ok = bool(isinstance(grade_doc, dict) and not grade_doc.get("stale"))
+
+    plan = rj(os.path.join(b, "art_plan.json"), {}) or {}
+    names = [i.get("name") for i in plan.get("items", []) if isinstance(i, dict) and i.get("name")]
+    scenes = [i.get("name") for i in plan.get("scenes", []) if isinstance(i, dict) and i.get("name")]
+    art_total = len(names)
+    art_done = sum(1 for n in names if os.path.exists(os.path.join(b, "art", "clean", n + ".png")))
+
+    has_draft_pdf = os.path.exists(os.path.join(b, "qa", "draft.pdf"))
+    pages_png = _count(b, os.path.join("qa", "pages", "p-*.png"))
+    meta = rj(os.path.join(b, "meta.json"), None)
+    if isinstance(meta, dict) and meta.get("NP"):
+        try:
+            expected_pdf_pages = int(meta["NP"])
+        except Exception:
+            pass
+
+    qa_pages_doc = rj(os.path.join(b, "qa", "pages.json"), None)
+    qa_list = qa_pages_doc.get("pages", []) if isinstance(qa_pages_doc, dict) else []
+    qa_total = len(qa_list)
+    qa_passed = sum(1 for x in qa_list if isinstance(x, dict) and x.get("ok"))
+
+    import glob
+    pdfs = [p for p in glob.glob(os.path.join(b, "*-packet.pdf"))]
+    has_final_pdf = bool(pdfs)
+
+    mk = [os.path.join(b, "marketing", f) for f in ["cover.png"] + ["thumb-%d.png" % i for i in range(1, 5)]]
+    if pr and os.path.isdir(pr):
+        mk += [os.path.join(pr, f) for f in ["cover.png"] + ["thumb-%d.png" % i for i in range(1, 5)]]
+    mk_done = min(5, len({os.path.basename(p) for p in mk if os.path.exists(p)}))
+
+    mq_doc = rj(os.path.join(b, "qa", "marketing.json"), None)
+    mq_assets = mq_doc.get("assets", []) if isinstance(mq_doc, dict) else []
+    mq_passed = sum(1 for a in mq_assets if isinstance(a, dict) and a.get("ok"))
+
+    has_listing = any(os.path.exists(os.path.join(d, "listing.json")) for d in (b, pr) if d) or os.path.exists(os.path.join(b, "listing.md"))
+    promoted = bool(pr and os.path.exists(os.path.join(pr, "listing.json")))
+
+    art_frac = frac(art_done, art_total) if art_total else (1.0 if (has_content and grade_ok and has_draft_pdf) else 0.0)
+    layout_frac = (0.5 if has_draft_pdf else 0.0) + 0.5 * frac(pages_png, max(1, expected_pdf_pages))
+    if has_final_pdf and layout_frac < 1.0:
+        layout_frac = 1.0
+    qa_frac = frac(qa_passed, qa_total) if qa_total else 0.0
+    if has_final_pdf and qa_frac < 1.0 and isinstance(qa_pages_doc, dict) and qa_pages_doc.get("status") == "pass":
+        qa_frac = 1.0
     mk_frac = frac(mk_done, 5)
-    tail_frac = 1.0 if listing else 0.0
-    pct = (5 * plan_ok + 15 * (1 if content_ok else 0) + 35 * art_frac
-           + 20 * layout_frac + 20 * mk_frac + 5 * tail_frac)
-    if listing and mk_done == 5: step = "8-9 Listing / QA"
-    elif mk_done or (scenes and any(os.path.exists(os.path.join(b, "scenes", n + ".png")) for n in scenes)): step = "7 Marketing"
-    elif built: step = "5-6 Rendering pages + answer keys"
-    elif hi: step = "5b Page images rendered (%d of %d)" % (hi, max(hi, A + K))
-    elif art_done: step = "4 Art (%d of %d pictures)" % (art_done, len(names))
-    elif has_content: step = "3 Content writing"
-    elif plan: step = "2 Activity plan done, starting content"
-    else: step = "2 Activity plan"
-    r.update(done_pages=done, percent=max(1, min(99, round(pct))), current_step=step, current_item=_last_action(o),
-             detail={"art": [art_done, len(names)], "content": has_content, "pdf": bool(pdfs), "page_images": hi, "marketing": mk_done, "listing": listing})
+    mq_frac = frac(mq_passed, 5)
+
+    pct = (
+        (8.0 if has_content else (3.0 if plan else 0.0))
+        + (7.0 if grade_ok else 0.0)
+        + 25.0 * art_frac
+        + 15.0 * layout_frac
+        + 15.0 * qa_frac
+        + (5.0 if has_final_pdf else 0.0)
+        + 10.0 * mk_frac
+        + 7.0 * mq_frac
+        + (3.0 if has_listing else 0.0)
+        + (4.0 if promoted else 0.0)
+    )
+
+    if promoted or has_listing:
+        stage_idx = 6
+        step = "8-9 Listing & final QA"
+        done_pages, total_pages, unit = (1 if promoted else 0), 1, "check"
+    elif mk_done > 0 or bool(mq_assets) or (scenes and any(os.path.exists(os.path.join(b, "scenes", n + ".png")) for n in scenes)):
+        stage_idx = 5
+        step = "7 Marketing"
+        done_pages, total_pages, unit = (mq_passed if mq_assets else mk_done), 5, "assets"
+    elif has_final_pdf or qa_total > 0:
+        stage_idx = 4
+        step = "5b Page Check (Vision)"
+        done_pages, total_pages, unit = qa_passed, max(1, qa_total or expected_pdf_pages), "pages"
+    elif has_draft_pdf or pages_png > 0:
+        stage_idx = 3
+        step = "5 Layout & draft"
+        done_pages, total_pages, unit = pages_png, max(1, expected_pdf_pages), "pages"
+    elif art_done > 0 or (has_content and grade_ok and art_total > 0):
+        stage_idx = 2
+        step = "4 Art (%d of %d)" % (art_done, art_total)
+        done_pages, total_pages, unit = art_done, max(1, art_total), "clipart"
+    else:
+        stage_idx = 1
+        step = "3 Content & grade check" if has_content else ("2 Activity plan" if plan else "1 Planning")
+        done_pages, total_pages, unit = (1 if has_content else 0) + (1 if grade_ok else 0), 2, "checks"
+
+    stage_details = {
+        "plan": "grade ok" if grade_ok else ("content ready" if has_content else ("planned" if plan else "")),
+        "art": ("%d/%d" % (art_done, art_total)) if art_total else "",
+        "layout": ("%d/%d" % (pages_png, expected_pdf_pages)) if pages_png else ("draft PDF" if has_draft_pdf else ""),
+        "pagecheck": ("%d/%d" % (qa_passed, qa_total)) if qa_total else ("PDF built" if has_final_pdf else ""),
+        "marketing": ("%d/5 QA" % mq_passed) if mq_assets else (("%d/5" % mk_done) if mk_done else ""),
+        "finalize": "promoted" if promoted else ("listing" if has_listing else ""),
+    }
+
+    r.update(
+        done_pages=done_pages,
+        total_pages=total_pages,
+        unit=unit,
+        stage_index=stage_idx,
+        percent=max(1, min(99, round(pct))),
+        current_step=step,
+        current_item=_last_action(o),
+        stages=_make_stages(stage_idx, stage_details),
+        _stage_details=stage_details,
+        _counts={
+            "art": [art_done, art_total],
+            "pages_png": pages_png,
+            "expected_pdf_pages": expected_pdf_pages,
+            "qa": [qa_passed, qa_total],
+            "mk": [mk_done, mq_passed, len(mq_assets)],
+        },
+        detail={
+            "art": [art_done, art_total],
+            "content": has_content,
+            "grade_ok": grade_ok,
+            "draft_pdf": has_draft_pdf,
+            "pdf": has_final_pdf,
+            "page_images": pages_png,
+            "qa_passed": qa_passed,
+            "qa_total": qa_total,
+            "marketing": mk_done,
+            "marketing_qa": mq_passed,
+            "listing": has_listing,
+            "promoted": promoted,
+        },
+    )
     return r
 def _newest_mtime(root, cap=4000):
     """Newest file mtime under a build tree, bounded so a poll stays cheap."""
@@ -2131,50 +2289,110 @@ def _newest_mtime(root, cap=4000):
     return newest
 
 
+def _stage_timings(p):
+    out = {}
+    if not isinstance(p, dict):
+        return out
+    for t in (p.get("timings") or []):
+        if not isinstance(t, dict):
+            continue
+        idx = _explicit_stage_index(t.get("stage", ""))
+        try:
+            out[idx] = round(out.get(idx, 0.0) + float(t.get("elapsed_s") or 0), 1)
+        except (TypeError, ValueError):
+            pass
+    cur_idx = _explicit_stage_index(p.get("current_step", ""))
+    if p.get("stage_started_at"):
+        try:
+            live_s = max(0.0, time.time() - float(p["stage_started_at"]))
+            out[cur_idx] = round(out.get(cur_idx, 0.0) + live_s, 1)
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
 def progress(o, user=None):
-    if not o.get("hermes_pid"): return None
+    if not o.get("hermes_pid"):
+        return None
     proj = WS.project_root(user) if user else project_dir()
     od = os.path.join(proj, "orders")
     p = rj(os.path.join(od, o["id"] + ".progress.json"), None)
-    # The agent reports progress by hand, so a report can be hours stale while the
-    # build moves on. If the tree changed after the last report, believe the files.
-    if p and p.get("pages") and p.get("updated_at"):
-        try:
-            newest = _newest_mtime(os.path.join(proj, "build"))
-            if newest and newest > datetime.fromisoformat(p["updated_at"]).timestamp() + 120:
-                p = None
-        except (TypeError, ValueError):
-            pass
+    slug_hint = (p or {}).get("slug") if isinstance(p, dict) else None
+    inf = progress_inferred(o, user, slug_hint=slug_hint)
+    stage_details = inf.pop("_stage_details", {})
+    counts = inf.pop("_counts", {})
+    timings = _stage_timings(p)
+
     if p and p.get("pages"):
-        tot = len(p["pages"]); dn = sum(1 for x in p["pages"] if x.get("status") == "done")
-        r = {"mode": "explicit", "total_pages": tot, "done_pages": dn, "percent": 0,
-             "current_step": p.get("current_step", ""), "current_item": p.get("current_item", ""),
-             "pages": [{"id": x.get("id"), "label": x.get("label"), "status": x.get("status", "pending")} for x in p["pages"]], "updated_at": p.get("updated_at")}
-        # Percent comes from the phase clock even when an explicit report exists.
-        # A hand-written report is a better *step label* and a worse *clock*: the
-        # agent marks relatively few pages, so done/total sits near 0 through art
-        # and content and then leaps. Take the larger of the two so an honest
-        # explicit report can only pull the bar forward, never drag it back.
-        try:
-            known = [x.get("id") for x in p["pages"]]
-            inf = progress_inferred(o, user)
-            if all(k in known for k in ("a1",)):
-                r["percent"] = max(round(100 * dn / max(1, tot)), inf.get("percent") or 0)
-                if inf.get("current_step") and inf["percent"] >= round(100 * dn / max(1, tot)):
-                    r["current_step"] = inf["current_step"]
-                r["total_pages"] = max(tot, inf.get("total_pages") or 0)
-        except Exception:
-            r["percent"] = round(100 * dn / max(1, tot))
-    else: r = progress_inferred(o, user)
+        exp_idx = _explicit_stage_index(p.get("current_step", ""))
+        inf_idx = inf.get("stage_index", 1)
+        stage_idx = max(exp_idx, inf_idx)
+        base_pct = dict((i, b) for i, (_, _, b) in enumerate(_STAGE_DEFS, 1)).get(stage_idx, 1)
+        pct = max(int(inf.get("percent") or 1), base_pct)
+        if exp_idx >= inf_idx and p.get("current_step"):
+            step = p["current_step"]
+            item = p.get("current_item") or inf.get("current_item") or ""
+        else:
+            step = inf.get("current_step", "")
+            item = inf.get("current_item") or p.get("current_item") or ""
+
+        # Keep done_pages/total_pages consistent with the active stage so the header never shows 0/63 at 75%
+        if stage_idx >= 5 and (counts.get("mk") or [0])[0]:
+            mk_done, mq_passed, mq_total = counts["mk"]
+            done_pages, total_pages, unit = (mq_passed if mq_total else mk_done), 5, "assets"
+        elif stage_idx == 4 and (counts.get("qa") or [0, 0])[1]:
+            done_pages, total_pages, unit = counts["qa"][0], counts["qa"][1], "pages"
+        elif stage_idx == 3 and counts.get("expected_pdf_pages"):
+            done_pages, total_pages, unit = counts.get("pages_png", 0), counts["expected_pdf_pages"], "pages"
+        elif stage_idx == 2 and (counts.get("art") or [0, 0])[1]:
+            done_pages, total_pages, unit = counts["art"][0], counts["art"][1], "clipart"
+        else:
+            done_pages = inf.get("done_pages", 0)
+            total_pages = inf.get("total_pages", 1)
+            unit = inf.get("unit", "pages")
+
+        r = {
+            "mode": "explicit",
+            "total_pages": total_pages,
+            "done_pages": done_pages,
+            "unit": unit,
+            "percent": max(1, min(99, pct)),
+            "stage_index": stage_idx,
+            "current_step": step,
+            "current_item": item,
+            "stages": _make_stages(stage_idx, stage_details, timings=timings),
+            "pages": [{"id": x.get("id"), "label": x.get("label"), "status": x.get("status", "pending")} for x in p["pages"]],
+            "updated_at": p.get("updated_at"),
+            "detail": inf.get("detail"),
+        }
+    else:
+        r = inf
+        r["stages"] = _make_stages(r.get("stage_index", 1), stage_details, timings=timings)
+
     st = o.get("status")
-    if st == "Hermes done": r.update(percent=100, done_pages=r["total_pages"], current_step="Done, ready for review")
-    if st == REVIEW: r.update(percent=100, done_pages=r["total_pages"],
-                              current_step="Finished, but its QA did not pass: check it before delivering")
+    if st == "Hermes done":
+        r.update(
+            percent=100,
+            done_pages=r["total_pages"],
+            stage_index=len(_STAGE_DEFS),
+            current_step="Done, ready for review",
+            stages=_make_stages(len(_STAGE_DEFS), stage_details, timings=timings, done_all=True),
+        )
+    elif st == REVIEW:
+        r.update(
+            percent=100,
+            done_pages=r["total_pages"],
+            stage_index=len(_STAGE_DEFS),
+            current_step="Finished, but its QA did not pass: check it before delivering",
+            stages=_make_stages(len(_STAGE_DEFS), stage_details, timings=timings, done_all=True, warn_last=True),
+        )
     r["state"] = "done" if st in ("Hermes done", REVIEW) else "failed" if st in ("Hermes failed", "Hermes stopped") else "building"
     r["elapsed_s"] = _elapsed(o) if st == "Building (Hermes)" else None
     if st != "Building (Hermes)" and o.get("hermes_finished"):
-        try: r["elapsed_s"] = int(datetime.fromisoformat(o["hermes_finished"]).timestamp() - datetime.fromisoformat(o["hermes_started"]).timestamp())
-        except Exception: pass
+        try:
+            r["elapsed_s"] = int(datetime.fromisoformat(o["hermes_finished"]).timestamp() - datetime.fromisoformat(o["hermes_started"]).timestamp())
+        except Exception:
+            pass
     return r
 def order_get(oid, user=None):
     f = ojson(user); os_ = rj(f, []); return f, os_, next((x for x in os_ if x["id"] == oid), None)
@@ -3074,11 +3292,20 @@ class H(BaseHTTPRequestHandler):
             if BU.get(oid):
                 # Tracked by build_worker(): keep GET read-only for status/result so it
                 # cannot race with _finish_build() or BU.stop() and clobber verdicts.
+                def _prog_sig(pr):
+                    if not isinstance(pr, dict):
+                        return None
+                    return (pr.get("percent"), pr.get("current_step"), pr.get("current_item"),
+                            pr.get("state"), pr.get("done_pages"), pr.get("total_pages"))
+
                 with LOCK:
                     f, os_, o = order_get(oid, user)
                     if o:
-                        o["hermes_progress"] = prog
-                        wj(f, os_)
+                        if _prog_sig(o.get("hermes_progress")) != _prog_sig(prog):
+                            o["hermes_progress"] = prog
+                            wj(f, os_)
+                        else:
+                            o["hermes_progress"] = prog
                         snap = dict(o)
                 st = snap.get("status")
                 r = {"state": st, "alive": pid_alive(snap.get("hermes_pid")), "pid": snap.get("hermes_pid"),

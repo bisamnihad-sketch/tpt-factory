@@ -1,63 +1,76 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Oak &amp; Wonder Studio · Control Center</title>
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light dark">
 <meta name="page-type" content="software">
 <meta name="site-kind" content="software">
 <meta name="description" content="Oak &amp; Wonder Studio TpT operator console: search term research, build orders, product pipeline and connections.">
 <script src="/static/theme-boot.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=theme-9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/theme.css?v=studio-1">
 </head>
 <body>
 
 <a class="skip-link" href="#main">Skip to content</a>
 
+<header class="mobile-bar">
+  <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation" aria-expanded="false">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <span class="mobile-brand"><span class="brand-mark brand-mark-sm" aria-hidden="true">OW</span><strong>Oak &amp; Wonder</strong></span>
+  <span class="mobile-badge" id="mobileActiveBadge" hidden></span>
+</header>
+<div class="rail-scrim" id="railScrim" hidden></div>
+
 <div class="app">
   <!-- ============================================================ rail -->
-  <aside class="rail">
+  <aside class="rail" id="rail">
     <div class="rail-brand">
       <span class="brand-mark" aria-hidden="true">O<span>&amp;</span>W</span>
       <span class="brand-text">
         <span class="brand-name">Oak &amp; Wonder</span>
-        <span class="brand-sub" id="sub">Control center</span>
+        <span class="brand-sub" id="sub">Studio Console</span>
         <span class="brand-use" id="useToday" hidden></span>
       </span>
     </div>
 
     <nav class="rail-nav" role="tablist" aria-label="Sections">
       <button type="button" class="tab on" data-t="discover" role="tab" aria-selected="true" aria-controls="discover" aria-label="Discover">
-        <span class="step-n">1</span>
-        <span class="step-copy"><span class="step-kicker">Find demand</span><span class="step-name">Discover</span></span>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+        <span class="nav-label">Discover</span>
       </button>
       <button type="button" class="tab" data-t="orders" role="tab" aria-selected="false" aria-controls="orders" aria-label="Orders">
-        <span class="step-n">2</span>
-        <span class="step-copy"><span class="step-kicker">Set the order</span><span class="step-name">Orders</span></span>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg></span>
+        <span class="nav-label">Orders</span>
+        <span class="nav-badge" id="navActiveBuilds" hidden></span>
       </button>
       <button type="button" class="tab" data-t="products" role="tab" aria-selected="false" aria-controls="products" aria-label="Products">
-        <span class="step-n">3</span>
-        <span class="step-copy"><span class="step-kicker">Watch the build</span><span class="step-name">Products</span></span>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+        <span class="nav-label">Products</span>
       </button>
       <button type="button" class="tab" data-t="bundles" role="tab" aria-selected="false" aria-controls="bundles" aria-label="Bundles">
-        <span class="step-n">4</span>
-        <span class="step-copy"><span class="step-kicker">Group &amp; save</span><span class="step-name">Bundles</span></span>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg></span>
+        <span class="nav-label">Bundles</span>
       </button>
-      <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Settings" hidden>
-        <span class="step-n">·</span>
-        <span class="step-copy"><span class="step-kicker">Settings</span><span class="step-name">Brand</span></span>
+
+      <div class="rail-sep" id="railAdminSep" hidden></div>
+
+      <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Brand" hidden>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6Z"/></svg></span>
+        <span class="nav-label">Brand</span>
       </button>
-      <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Admin" hidden>
-        <span class="step-n">·</span>
-        <span class="step-copy"><span class="step-kicker">Admin</span><span class="step-name">Users</span></span>
+      <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Users" hidden>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <span class="nav-label">Users</span>
       </button>
       <button type="button" class="tab" data-t="catalog" id="tabcatalog" role="tab" aria-selected="false" aria-controls="catalog" aria-label="Catalogue" hidden>
-        <span class="step-n">·</span>
-        <span class="step-copy"><span class="step-kicker">Admin</span><span class="step-name">Catalogue</span></span>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+        <span class="nav-label">Catalogue</span>
       </button>
     </nav>
 
@@ -71,9 +84,9 @@
         </div>
       </div>
       <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch colour theme">
-        <span class="theme-ico" aria-hidden="true">◐</span><span class="theme-lbl">Theme</span>
+        <span class="theme-ico" aria-hidden="true">☾</span><span class="theme-lbl">Dark mode</span>
       </button>
-      <p class="rail-note">Operated from the studio server</p>
+      <p class="rail-note">Studio server connected</p>
     </div>
   </aside>
 
@@ -139,20 +152,27 @@
       <section id="orders" class="panel" role="tabpanel" aria-label="Orders">
         <div class="page-head">
           <div class="page-title">
-            <p class="kicker">Build queue</p>
-            <h1>Set the order</h1>
-            <p class="lede">Every order becomes one activity pack: the pages you choose plus an answer key page for each one. The builder runs the production pass and the dashboard tracks it to delivery.</p>
+            <h1>Orders &amp; live builds</h1>
+            <p class="lede">Track active packet builds step by step, review blueprints, or queue new packets for the studio server.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="toggleBatchForm" aria-expanded="false">Batch (up to 5)</button>
+            <button type="button" class="btn btn-primary" id="toggleOrderForm" aria-expanded="false">+ New order</button>
           </div>
         </div>
 
-        <div class="card form-card">
+        <div class="card form-card collapsible-form" id="orderFormCard" hidden>
+          <div class="form-head">
+            <h2 class="subhead">New order</h2>
+            <button type="button" class="btn btn-sm btn-ghost" id="closeOrderForm">Close</button>
+          </div>
           <div class="form-grid">
             <div class="field-wrap span2">
               <span class="label" id="oterm-l">Term <span class="opt">chosen in Discover</span></span>
               <div class="picked">
                 <input id="oterm" type="hidden">
                 <span class="picked-term none" id="otermv">No term chosen yet</span>
-                <button type="button" class="btn btn-secondary btn-sm" id="otodisc">Choose in Discover →</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="otodisc">Choose in Discover</button>
               </div>
               <p class="hint" id="owarn"></p>
               <p class="hint warn" id="odup" hidden></p>
@@ -189,9 +209,12 @@
           </div>
         </div>
 
-        <div class="card form-card" id="batchCard">
-          <h2 class="subhead">Queue up to 5</h2>
-          <p class="hint">Pick up to 5 terms in Discover. Set grade, pages and notes here. Plan A is chosen for you. Starts are 10 minutes apart.</p>
+        <div class="card form-card collapsible-form" id="batchCard" hidden>
+          <div class="form-head">
+            <h2 class="subhead">Queue up to 5</h2>
+            <button type="button" class="btn btn-sm btn-ghost" id="closeBatchForm">Close</button>
+          </div>
+          <p class="hint" style="margin-bottom:12px">Pick up to 5 terms in Discover. Set grade, pages and notes here. Plan A is chosen for you. Starts are 10 minutes apart.</p>
           <div id="batchRows"></div>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary" id="batchAdd">Choose in Discover</button>
@@ -199,9 +222,20 @@
           </div>
         </div>
 
-        <div class="section-head">
-          <h2 class="subhead">Queue</h2>
-          <span class="muted small mono" id="qcount"></span>
+        <div id="qActive" class="active-builds" hidden></div>
+
+        <div class="toolbar ord-toolbar" id="ordToolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <div class="seg seg-sm" id="ordFilters" role="group" aria-label="Filter orders">
+              <button type="button" data-of="all" class="on" aria-pressed="true">All</button>
+              <button type="button" data-of="active" aria-pressed="false">Active</button>
+              <button type="button" data-of="attention" aria-pressed="false">Needs action</button>
+              <button type="button" data-of="done" aria-pressed="false">Done</button>
+            </div>
+            <input id="ordSearch" class="field search" type="search" placeholder="Search orders by term, grade, or ID…" aria-label="Search orders">
+            <span class="spacer"></span>
+            <span class="muted small mono" id="qcount"></span>
+          </div>
         </div>
         <div class="queue" id="qb" aria-live="polite">
           <div class="skeleton-list" aria-hidden="true"><span></span><span></span></div>
@@ -642,13 +676,13 @@
 
 <noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
 
-<script defer src="/static/theme-toggle.js"></script>
-<script defer src="/static/app.js?v=4"></script>
+<script defer src="/static/theme-toggle.js?v=2"></script>
+<script defer src="/static/app.js?v=5"></script>
 <script defer src="/static/discover.js?v=4"></script>
 <script defer src="/static/admin.js?v=5"></script>
 <script defer src="/static/catalog.js?v=5"></script>
-<script defer src="/static/blueprints.js?v=3"></script>
-<script defer src="/static/orders.js?v=7"></script>
+<script defer src="/static/blueprints.js?v=4"></script>
+<script defer src="/static/orders.js?v=8"></script>
 <script defer src="/static/products.js?v=3"></script>
 <script defer src="/static/bundles.js?v=3"></script>
 <script defer src="/static/settings.js?v=3"></script>

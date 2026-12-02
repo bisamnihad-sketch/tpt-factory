@@ -1,9 +1,9 @@
 "use strict";
 
-/* Orders: order form + build queue (Hermes builds only). */
+/* Orders: order form + live 6-stage pipeline + compact searchable queue. */
 (function () {
   const OW = window.OW;
-  const { $, $$, esc, api, toast, fmt, dur, gradeClass, GRADES } = OW;
+  const { $, $$, esc, api, toast, fmt, shortDate, dur, gradeClass, debounce, GRADES } = OW;
 
   const STATUSES = ["New", "Queued for build", "Building (Hermes)", "Hermes done", "Needs review", "Hermes failed",
     "Hermes stopped", "In progress", "Done", "Cancelled"];
@@ -12,17 +12,58 @@
     "Hermes done": "ok", "Needs review": "warn", "Hermes failed": "danger", "Hermes stopped": "warn",
     "In progress": "info", "Done": "ok", "Cancelled": "danger",
   };
-  const PAGE_COLORS = { pending: "#E7DCCB", art: "#E8A93C", layout: "#5B9BD5", key: "#9B6BD1", done: "#2F7D4F" };
+  const PAGE_COLORS = { pending: "#d5d9e0", art: "#e8a93c", layout: "#3b82f6", key: "#8b5cf6", done: "#168a5b" };
+  const FALLBACK_STAGES = [
+    { id: "plan", label: "Plan & content" },
+    { id: "art", label: "Art" },
+    { id: "layout", label: "Layout & draft" },
+    { id: "pagecheck", label: "Page QA & PDF" },
+    { id: "marketing", label: "Marketing" },
+    { id: "finalize", label: "Listing & QA" },
+  ];
 
   let editId = null;
   let selected = { K: true };
   let pollTimer = null;
+  let elapsedTimer = null;
   let polling = false;
+  let lastQueueReloadAt = 0;
+  let curFilter = "all";
+  let curSearch = "";
+  const expandedIds = new Set();
 
   const orders = () => OW.state.orders || [];
+  const isActiveStatus = st => st === "Building (Hermes)" || st === "Queued for build";
+  const isAttentionStatus = st => ["Needs review", "Hermes failed", "Hermes stopped", "New"].includes(st);
+  const isDoneStatus = st => st === "Hermes done" || st === "Done";
 
   const nogoLabel = r => "NO-GO · " + (/recent[^;]*NO-GO/i.test(r.reason || "") && !/(median|max|total)[^;]*NO-GO/i.test(r.reason || "")
     ? "few recent sales" : "high competition");
+
+  function durShort(s) {
+    if (s == null || isNaN(s)) return "";
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + "s";
+    const m = Math.floor(s / 60), rem = s % 60;
+    return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m ${rem}s`;
+  }
+
+  /* ------------------------------------------------------------ collapsible forms */
+  function setOrderFormOpen(open) {
+    const card = $("#orderFormCard");
+    const btn = $("#toggleOrderForm");
+    if (card) card.hidden = !open;
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) setBatchFormOpen(false);
+  }
+
+  function setBatchFormOpen(open) {
+    const card = $("#batchCard");
+    const btn = $("#toggleBatchForm");
+    if (card) card.hidden = !open;
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) setOrderFormOpen(false);
+  }
 
   /* ------------------------------------------------------------ form */
   const orderText = (term, grades, pages) =>
@@ -50,11 +91,10 @@
     const o = cur();
     const ok = Boolean(o.term && o.grades.length && o.pages > 0);
 
-    // the term itself is picked in Discover; this row only displays it
     const termEl = $("#otermv");
     termEl.textContent = o.term || "No term chosen yet";
     termEl.classList.toggle("none", !o.term);
-    $("#otodisc").textContent = o.term ? "Change term →" : "Choose in Discover →";
+    $("#otodisc").textContent = o.term ? "Change term" : "Choose in Discover";
 
     const preview = $("#otext");
     preview.textContent = ok
@@ -81,8 +121,6 @@
     $("#ocancel").hidden = !editId;
   }
 
-  /* Products already made for this term + grade, in every account. Same term + same grade gives
-     nearly the same packet, so the operator should add a twist in the notes or pick another term. */
   let dupKey = "", dupTimer = null;
   function checkDuplicates(o) {
     const el = $("#odup");
@@ -102,7 +140,7 @@
         const others = r.others_list ? "" : (r.others ? ` (+${r.others} in other stores)` : "");
         el.textContent = `Already made ${r.count}× for this term and grade` +
           (names.length ? ": " + names.slice(0, 4).join(", ") + (names.length > 4 ? "…" : "") : "") + others +
-          ". The same term gives a very similar packet: add a twist in the notes (theme, skill focus) or pick another term.";
+          ". Add a twist in the notes (theme, skill focus) or pick another term.";
         el.hidden = false;
       } catch (e) { el.hidden = true; }
     }, 350);
@@ -113,9 +151,12 @@
     $("#oterm").value = term || "";
     if (grade && GRADES.includes(grade)) selected = { [grade]: true };
     renderForm();
+    setOrderFormOpen(true);
+    const card = $("#orderFormCard");
+    if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  function resetForm() {
+  function resetForm(closeAfter = false) {
     editId = null;
     $("#oterm").value = "";
     $("#onotes").value = "";
@@ -123,6 +164,7 @@
     if ($("#oblueprint")) $("#oblueprint").checked = false;
     selected = { K: true };
     renderForm();
+    if (closeAfter) setOrderFormOpen(false);
   }
 
   async function submitForm() {
@@ -142,40 +184,68 @@
       if (editId) await api("/api/orders/" + editId, "PUT", o);
       else await api("/api/orders", "POST", o);
       toast(editId ? "Order saved" : "Added to the queue", "ok");
-      resetForm();
+      resetForm(true);
       await loadQueue();
     } catch (x) {
       toast(x.message, "error");
     }
   }
 
-  /* ------------------------------------------------------------ progress */
+  /* ------------------------------------------------------------ live pipeline stepper */
+  function stepperHtml(p, orderStatus) {
+    const stages = (p && Array.isArray(p.stages) && p.stages.length)
+      ? p.stages
+      : FALLBACK_STAGES.map((s, idx) => ({
+          ...s,
+          status: orderStatus === "Hermes done" ? "done" : (idx === 0 ? "active" : "pending"),
+          detail: "",
+          elapsed_s: null,
+        }));
+
+    return `<ol class="stepper" aria-label="Build pipeline stages">${stages.map(s => {
+      const icon = s.status === "done"
+        ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+        : s.status === "warn"
+        ? "!"
+        : `<span class="step-pulse"></span>`;
+      const meta = [s.detail, s.elapsed_s != null ? durShort(s.elapsed_s) : ""].filter(Boolean).join(" · ");
+      return `<li class="step-item is-${esc(s.status)}">
+        <span class="step-dot" aria-hidden="true">${icon}</span>
+        <span class="step-meta">
+          <span class="step-lbl">${esc(s.label)}</span>
+          ${meta ? `<span class="step-sub">${esc(meta)}</span>` : ""}
+        </span>
+      </li>`;
+    }).join("")}</ol>`;
+  }
+
   function pbar(o) {
     const p = o.hermes_progress;
     if (!p || p.mode === "error") return "";
-    // a stopped build keeps its last progress numbers; showing them reads as live
     if (o.status === "Hermes stopped" || o.status === "Cancelled") return "";
     const state = p.state === "done" ? "is-done" : p.state === "failed" ? "is-failed" : "is-building";
     const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+    const unit = p.unit || "pages";
+    const elapsedVal = o.status === "Building (Hermes)" && o.hermes_started
+      ? Math.max(0, Math.floor((Date.now() - new Date(o.hermes_started).getTime()) / 1000))
+      : p.elapsed_s;
+
     let html = `<div class="prog ${state}">
+      ${stepperHtml(p, o.status)}
       <div class="prog-head">
         <span class="prog-pct">${pct}%</span>
-        <span class="prog-count">${p.done_pages} of ${p.total_pages} pages</span>
-        ${p.elapsed_s != null ? `<span class="prog-elapsed">${dur(p.elapsed_s)} elapsed</span>` : ""}
+        <span class="prog-count">${esc(p.done_pages)} of ${esc(p.total_pages)} ${esc(unit)}</span>
+        ${elapsedVal != null ? `<span class="prog-elapsed" data-elapsed-id="${esc(o.id)}" data-started="${esc(o.status === "Building (Hermes)" ? (o.hermes_started || "") : "")}">${dur(elapsedVal)} elapsed</span>` : ""}
       </div>
       <div class="track" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="fill" style="width:${pct}%"></span></div>
       <div class="prog-step">${esc(p.current_step || "")}${p.current_item ? ` <span class="prog-item">— ${esc(p.current_item)}</span>` : ""}</div>`;
 
-    if (p.mode === "estimated") html += `<div class="prog-note">estimated from files</div>`;
-    if (p.pages) {
+    if (p.pages && p.pages.length) {
       const chips = p.pages.map(x => {
         const colour = p.state === "done" ? PAGE_COLORS.done : (PAGE_COLORS[x.status] || PAGE_COLORS.pending);
         return `<span title="${esc(x.label)}: ${esc(x.status)}" style="background:${colour}"></span>`;
       }).join("");
-      const legend = p.state === "building"
-        ? `<div class="plegend">${["pending", "art", "layout", "key", "done"].map(key => `<em><i style="background:${PAGE_COLORS[key]}"></i>${key}</em>`).join("")}</div>`
-        : "";
-      html += `<div class="pchips-wrap"><div class="pchips">${chips}</div>${legend}</div>`;
+      html += `<details class="pchips-details"><summary class="small muted">Page map (${p.pages.length} tracked units)</summary><div class="pchips-wrap"><div class="pchips">${chips}</div></div></details>`;
     }
     return html + `</div>`;
   }
@@ -184,20 +254,19 @@
 
   function hermesInfo(o) {
     const r = o.hermes_result || {};
-    // a build can fail before it ever gets a pid: the reason and the log matter most then
     if (!o.hermes_pid && !RESULT_STATES.includes(o.status)) return "";
     const meta = o.hermes_pid
       ? `Hermes PID ${esc(o.hermes_pid)} · started ${esc(fmt(o.hermes_started))}`
       : esc(o.status);
-    let html = (o.hermes_pid ? pbar(o) : "") + `<div class="run-row">
+    let html = (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : "") + `<div class="run-row">
       <span class="run-meta">${meta}</span>
-      <a class="link" href="/api/orders/${esc(o.id)}/hermes/log" target="_blank" rel="noopener">View log ↗</a>
+      <a class="link" href="/api/orders/${esc(o.id)}/hermes/log" target="_blank" rel="noopener">View log</a>
     </div>`;
     if (o.status === "Hermes done") {
       html += `<p class="note ok">Done${r.output_folder ? ": " + esc(r.output_folder) : ""}${r.summary ? " — " + esc(String(r.summary).slice(0, 200)) : ""}</p>`;
     }
     if (o.status === "Needs review") {
-      html += `<p class="note bad">Finished, but the build's own QA did not pass, so it was not sent to Drive. Check the product${r.summary ? " (" + esc(String(r.summary).slice(0, 160)) + ")" : ""} and deliver it from Products, or build again.</p>`;
+      html += `<p class="note bad">Finished, but QA did not pass. Check the product${r.summary ? " (" + esc(String(r.summary).slice(0, 160)) + ")" : ""} in Products, or rebuild.</p>`;
     }
     if (o.status === "Hermes failed" || o.status === "Hermes stopped") {
       html += `<p class="note bad">${esc(o.status)}: ${esc(String(r.reason || "").slice(0, 240))}</p>`;
@@ -205,90 +274,214 @@
     return html;
   }
 
-  /* ------------------------------------------------------------ cards */
+  /* ------------------------------------------------------------ cards & rows */
   function buildCta(o) {
     const building = o.status === "Building (Hermes)";
     if (building) {
       return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Stop Hermes</button>
-        <span class="hint">Running on the studio server.</span>`;
+        <span class="hint">Running on studio server</span>`;
     }
     const r = o.hermes_result || {};
     if (o.status === "Hermes done" && (r.blueprint_ready || o.blueprint_only)) {
       return `<button type="button" class="btn btn-primary btn-sm" data-approve-bp="${esc(o.id)}">Approve Blueprint &amp; Build Full Packet</button>
-        <span class="hint">Blueprint + sample page ready. Click to finish all pages &amp; art.</span>`;
+        <span class="hint">Blueprint + sample page ready.</span>`;
     }
     if (o.status === "Queued for build") {
-      return `<span class="hint">Queued. Hermes starts when a build slot is free. Plan ${esc(o.chosen_blueprint || o.bp_preferred || "A")}.</span>`;
+      return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Cancel queued build</button>
+        <span class="hint">Waiting for a free build slot · Plan ${esc(o.chosen_blueprint || o.bp_preferred || "A")}.</span>`;
     }
     if (OW.blueprints && OW.blueprints.required(o)) {
       if (o.bp_auto !== false) {
         return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
-          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} as soon as plans are ready. Turn auto-build off to pick one.</span>`;
+          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} once ready.</span>`;
       }
       return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
-        <span class="hint">Choose one of the three blueprints above first.</span>`;
+        <span class="hint">Choose a blueprint first.</span>`;
     }
     const again = /^(Hermes (stopped|failed|done)|Needs review)$/.test(o.status || "");
-    return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>
-      <span class="hint">${o.blueprint_only ? "Stops after plan + sample p4." : "Runs the build on the studio server."}</span>`;
+    return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>`;
   }
 
-  function orderCard(o) {
+  function activeCard(o) {
     const building = o.status === "Building (Hermes)";
-    const tone = STATUS_TONE[o.status] || "neutral";
-    const statuses = STATUSES.includes(o.status) ? STATUSES : [o.status, ...STATUSES];
-    return `<article class="order-card${building ? " is-building" : ""}" data-id="${esc(o.id)}">
+    const tone = STATUS_TONE[o.status] || "info";
+    return `<article class="order-card active-card${building ? " is-building" : " is-queued"}" data-id="${esc(o.id)}">
       <header class="order-head">
         <div class="order-title">
-          <h3 class="order-term">${esc(o.term)}</h3>
+          <div class="order-title-top">
+            <span class="badge badge-${tone === "active" ? "active" : "info"}">${esc(building ? "Building now" : "Queued")}</span>
+            <h3 class="order-term">${esc(o.term)}</h3>
+          </div>
           <div class="order-tags">
             ${(o.grades || []).map(g => `<span class="gtag ${gradeClass(g)}">${esc(g)}</span>`).join("")}
-            <span class="order-pages">${esc(o.pages)} + ${esc(o.pages)} pages</span>
-            ${o.batch_id ? `<span class="order-pages">batch ${Number(o.batch_seq) + 1}</span>` : ""}
+            <span class="order-pages">${esc(o.pages)} + ${esc(o.pages)} pp</span>
+            ${o.chosen_blueprint ? `<span class="order-pages">Plan ${esc(o.chosen_blueprint)}${o.chosen_blueprint_name ? " · " + esc(o.chosen_blueprint_name) : ""}</span>` : ""}
             <span class="order-id">#${esc(o.id)}</span>
           </div>
         </div>
-        <div class="order-status">
-          <label class="label" for="st-${esc(o.id)}">Status</label>
-          <select class="field field-sm status-select tone-${tone}" id="st-${esc(o.id)}" data-s="${esc(o.id)}">
-            ${statuses.map(s => `<option value="${esc(s)}"${s === o.status ? " selected" : ""}>${esc(s)}</option>`).join("")}
-          </select>
+        <div class="active-head-actions">
+          <a class="btn btn-sm btn-ghost" href="/api/orders/${esc(o.id)}/hermes/log" target="_blank" rel="noopener">Log</a>
+          <button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">${building ? "Stop" : "Cancel"}</button>
         </div>
       </header>
-      ${o.notes ? `<p class="order-notes">${esc(o.notes)}</p>` : ""}
-      ${o.chosen_blueprint ? `<p class="order-notes"><b>Plan:</b> blueprint ${esc(o.chosen_blueprint)} · ${esc(o.chosen_blueprint_name || "")}</p>` : ""}
-      <div class="order-meta">
-        <span>Created ${esc(fmt(o.created))}</span>
-      </div>
-      ${hermesInfo(o)}
-      <div class="bp-slot" data-bp="${esc(o.id)}">${OW.blueprints ? OW.blueprints.html(o) : ""}</div>
-      <div class="build-row" data-build="${esc(o.id)}">
-        <div class="build-cta">${buildCta(o)}</div>
-      </div>
-      <footer class="order-actions">
-        <button type="button" class="btn btn-sm btn-ghost" data-c="${esc(o.id)}">Copy</button>
-        <button type="button" class="btn btn-sm btn-ghost" data-e="${esc(o.id)}">Edit</button>
-        <button type="button" class="btn btn-sm btn-danger" data-d="${esc(o.id)}">Delete</button>
-      </footer>
+      ${building
+        ? (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : `<p class="hint" style="margin-top:10px">Starting Hermes worker…</p>`)
+        : `<p class="hint" style="margin-top:10px">Queued behind the active build. Starts automatically as soon as the slot clears.</p>`}
     </article>`;
   }
 
-  function renderOrders() {
-    const list = orders().slice().reverse();
-    $("#qb").innerHTML = list.length
-      ? list.map(orderCard).join("")
-      : `<div class="empty">
-          <strong>The queue is empty.</strong>
-          <span>Add an order above, or pick a term in Search terms and press “Order”.</span>
-        </div>`;
-    $("#qcount").textContent = orders().length ? orders().length + (orders().length === 1 ? " order" : " orders") : "";
-    if (OW.blueprints) OW.blueprints.fill(list);
+  function orderCard(o) {
+    const open = expandedIds.has(o.id);
+    const tone = STATUS_TONE[o.status] || "neutral";
+    const statuses = STATUSES.includes(o.status) ? STATUSES : [o.status, ...STATUSES];
+    const quickBuild = (!isActiveStatus(o.status) && !(OW.blueprints && OW.blueprints.required(o)))
+      ? `<button type="button" class="btn btn-sm btn-secondary" data-h="${esc(o.id)}">${/^(Hermes|Needs review)/.test(o.status || "") ? "Rebuild" : "Build"}</button>`
+      : "";
+
+    return `<article class="order-row${open ? " is-open" : ""}" data-id="${esc(o.id)}">
+      <div class="order-row-head">
+        <button type="button" class="order-row-toggle" data-toggle-order="${esc(o.id)}" aria-expanded="${open ? "true" : "false"}">
+          <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+          <span class="order-row-main">
+            <span class="order-row-title">${esc(o.term)}</span>
+            <span class="order-row-sub">
+              ${(o.grades || []).map(g => `<span class="gtag ${gradeClass(g)}">${esc(g)}</span>`).join("")}
+              <span class="order-pages">${esc(o.pages)}+${esc(o.pages)}p</span>
+              ${o.chosen_blueprint_name ? `<span class="order-bp-chip">${esc(o.chosen_blueprint_name)}</span>` : ""}
+              <span class="order-id">#${esc(o.id)} · ${esc(shortDate(o.created))}</span>
+            </span>
+          </span>
+        </button>
+        <div class="order-row-right">
+          <span class="badge badge-${tone === "ok" ? "ok" : tone === "danger" ? "danger" : tone === "warn" ? "warn" : tone === "info" ? "info" : "neutral"}">${esc(o.status)}</span>
+          ${quickBuild}
+          <button type="button" class="btn btn-sm btn-ghost row-chev" data-toggle-order="${esc(o.id)}" aria-label="${open ? "Collapse" : "Expand"} order">${open ? "Hide" : "Details"}</button>
+        </div>
+      </div>
+
+      ${open ? `<div class="order-row-body">
+        <div class="order-detail-top">
+          <div class="order-meta">
+            <span>Created ${esc(fmt(o.created))}</span>
+            ${o.batch_id ? `<span>Batch #${Number(o.batch_seq) + 1}</span>` : ""}
+            ${o.chosen_blueprint ? `<span>Plan ${esc(o.chosen_blueprint)}</span>` : ""}
+          </div>
+          <div class="order-status">
+            <label class="label" for="st-${esc(o.id)}">Status</label>
+            <select class="field field-sm status-select tone-${tone}" id="st-${esc(o.id)}" data-s="${esc(o.id)}">
+              ${statuses.map(s => `<option value="${esc(s)}"${s === o.status ? " selected" : ""}>${esc(s)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        ${o.notes ? `<p class="order-notes">${esc(o.notes)}</p>` : ""}
+        ${hermesInfo(o)}
+        <div class="bp-slot" data-bp="${esc(o.id)}">${OW.blueprints ? OW.blueprints.html(o) : ""}</div>
+        <div class="build-row" data-build="${esc(o.id)}">
+          <div class="build-cta">${buildCta(o)}</div>
+          <div class="order-actions">
+            <button type="button" class="btn btn-sm btn-ghost" data-c="${esc(o.id)}">Copy</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-e="${esc(o.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-d="${esc(o.id)}">Delete</button>
+          </div>
+        </div>
+      </div>` : ""}
+    </article>`;
   }
 
+  function updateNavBadge() {
+    const activeCount = orders().filter(o => isActiveStatus(o.status)).length;
+    const navBadge = $("#navActiveBuilds");
+    const mobBadge = $("#mobileActiveBadge");
+    if (navBadge) {
+      navBadge.textContent = activeCount ? String(activeCount) : "";
+      navBadge.hidden = !activeCount;
+    }
+    if (mobBadge) {
+      mobBadge.textContent = activeCount ? `${activeCount} building` : "";
+      mobBadge.hidden = !activeCount;
+    }
+  }
 
-  /* ------------------------------------------------------------ loading + polling */
+  function updateFilterCounts(all) {
+    const counts = {
+      all: all.length,
+      active: all.filter(o => isActiveStatus(o.status)).length,
+      attention: all.filter(o => isAttentionStatus(o.status)).length,
+      done: all.filter(o => isDoneStatus(o.status)).length,
+    };
+    const labels = { all: "All", active: "Active", attention: "Needs action", done: "Done" };
+    $$("#ordFilters button").forEach(b => {
+      const f = b.dataset.of;
+      b.classList.toggle("on", f === curFilter);
+      b.setAttribute("aria-pressed", f === curFilter ? "true" : "false");
+      b.textContent = `${labels[f] || f} (${counts[f] ?? 0})`;
+    });
+  }
+
+  function renderOrders() {
+    const all = orders().slice().reverse();
+    updateNavBadge();
+    updateFilterCounts(all);
+
+    const activeList = all.filter(o => isActiveStatus(o.status));
+    const qActive = $("#qActive");
+    if (qActive) {
+      qActive.hidden = !activeList.length;
+      qActive.innerHTML = activeList.length
+        ? `<div class="active-head"><h2 class="subhead">Live pipeline</h2><span class="muted small mono">${activeList.length} active</span></div>`
+          + activeList.map(activeCard).join("")
+        : "";
+    }
+
+    const q = curSearch.trim().toLowerCase();
+    const list = all.filter(o => {
+      if (curFilter === "all" && isActiveStatus(o.status)) return false;
+      if (curFilter === "active" && !isActiveStatus(o.status)) return false;
+      if (curFilter === "attention" && !isAttentionStatus(o.status)) return false;
+      if (curFilter === "done" && !isDoneStatus(o.status)) return false;
+      if (q) {
+        const hay = `${o.term || ""} ${(o.grades || []).join(" ")} ${o.id || ""} ${o.chosen_blueprint_name || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const qb = $("#qb");
+    if (qb) {
+      qb.innerHTML = list.length
+        ? list.map(orderCard).join("")
+        : `<div class="empty">
+            <strong>${all.length ? "No matching orders" : "The queue is empty."}</strong>
+            <span>${all.length ? "Try clearing your filter or search query." : "Add an order above, or pick a term in Discover."}</span>
+          </div>`;
+    }
+    const qcnt = $("#qcount");
+    if (qcnt) qcnt.textContent = list.length ? `${list.length} shown` : "0 shown";
+    if (OW.blueprints) OW.blueprints.fill(list.filter(o => expandedIds.has(o.id) || OW.blueprints.required(o) || o.blueprints_state === "running"), expandedIds);
+    syncElapsedTimer();
+  }
+
+  /* ------------------------------------------------------------ zero-lag polling */
+  function syncElapsedTimer() {
+    const hasBuilding = orders().some(o => o.status === "Building (Hermes)" && o.hermes_started);
+    if (hasBuilding && !elapsedTimer) {
+      elapsedTimer = setInterval(() => {
+        $$("[data-elapsed-id][data-started]").forEach(el => {
+          const started = el.dataset.started;
+          if (!started) return;
+          const sec = Math.max(0, Math.floor((Date.now() - new Date(started).getTime()) / 1000));
+          el.textContent = dur(sec) + " elapsed";
+        });
+      }, 1000);
+    } else if (!hasBuilding && elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
+  }
+
   async function loadQueue() {
     OW.state.orders = await api("/api/orders");
+    lastQueueReloadAt = Date.now();
     renderOrders();
     schedulePoll();
   }
@@ -296,22 +489,47 @@
   async function pollHermes() {
     if (polling) return;
     polling = true;
+    let statusChanged = false;
     try {
       const building = orders().filter(o => o.status === "Building (Hermes)");
-      await Promise.all(building.map(o => api("/api/orders/" + o.id + "/hermes/status").catch(() => null)));
+      const queued = orders().filter(o => o.status === "Queued for build");
+
+      if (building.length) {
+        const resList = await Promise.all(
+          building.map(o => api("/api/orders/" + o.id + "/hermes/status").then(r => ({ id: o.id, r })).catch(() => null))
+        );
+        for (const item of resList) {
+          if (!item || !item.r) continue;
+          const idx = orders().findIndex(x => x.id === item.id);
+          if (idx < 0) continue;
+          const prev = orders()[idx];
+          const updatedOrder = item.r.order ? { ...item.r.order, hermes_progress: item.r.progress || item.r.order.hermes_progress } : { ...prev, hermes_progress: item.r.progress };
+          if (updatedOrder.status !== prev.status) {
+            statusChanged = true;
+          }
+          orders()[idx] = updatedOrder;
+          // Patch ONLY the progress block inside the active card — zero DOM thrashing
+          $$(`[data-progress="${CSS.escape(item.id)}"]`).forEach(slot => {
+            slot.innerHTML = pbar(updatedOrder);
+          });
+        }
+      }
+
+      if (statusChanged || (queued.length && Date.now() - lastQueueReloadAt > 12000)) {
+        await loadQueue().catch(() => {});
+      }
     } finally {
       polling = false;
+      schedulePoll();
     }
-    await loadQueue().catch(() => {});
   }
-
-  const ACTIVE = ["Building (Hermes)", "Queued for build"];
 
   function schedulePoll() {
     clearTimeout(pollTimer);
-    const building = orders().filter(o => ACTIVE.includes(o.status));
-    if (!building.length) return;
-    pollTimer = setTimeout(pollHermes, building.some(o => !o.hermes_progress) ? 2000 : 5000);
+    const active = orders().filter(o => isActiveStatus(o.status));
+    if (!active.length) return;
+    const building = active.some(o => o.status === "Building (Hermes)");
+    pollTimer = setTimeout(pollHermes, building ? 2500 : 6000);
   }
 
   /* ------------------------------------------------------------ actions */
@@ -338,9 +556,9 @@
     selected = {};
     (o.grades || []).forEach(g => { selected[g] = true; });
     renderForm();
-    const form = $("#oterm");
-    form.scrollIntoView({ block: "center", behavior: "smooth" });
-    form.focus({ preventScroll: true });
+    setOrderFormOpen(true);
+    const form = $("#orderFormCard");
+    if (form) form.scrollIntoView({ block: "nearest", behavior: "smooth" });
     toast("Editing “" + o.term + "”", "info");
   }
 
@@ -389,6 +607,7 @@
     if (!go) return;
     try {
       await api("/api/orders/" + id, "DELETE");
+      expandedIds.delete(id);
       toast("Order deleted", "ok");
       await loadQueue();
     } catch (x) {
@@ -429,8 +648,9 @@
       notes: "",
     }));
     renderBatch();
+    setBatchFormOpen(true);
     const card = $("#batchCard");
-    if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (card) card.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   function onBatchInput(e) {
@@ -461,10 +681,47 @@
       toast(bad ? `Queued ${n}. ${bad} blueprint${bad === 1 ? "" : "s"} did not start.` : `Queued ${n}. Plan A will auto-build.`, bad ? "warn" : "ok");
       batchRows = [];
       renderBatch();
+      setBatchFormOpen(false);
       await loadQueue();
     } catch (x) {
       toast(x.message, "error");
     }
+  }
+
+  async function handleOrderClick(e) {
+    const toggleBtn = e.target.closest("[data-toggle-order]");
+    if (toggleBtn && !e.target.closest("button:not([data-toggle-order])")) {
+      const oid = toggleBtn.dataset.toggleOrder;
+      if (expandedIds.has(oid)) expandedIds.delete(oid);
+      else expandedIds.add(oid);
+      renderOrders();
+      if (expandedIds.has(oid) && OW.blueprints && OW.blueprints.loadOne) {
+        const o = orders().find(x => x.id === oid);
+        if (o) OW.blueprints.loadOne(o);
+      }
+      return;
+    }
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.hasAttribute("data-approve-bp")) {
+      const oid = btn.dataset.approveBp;
+      try {
+        await api("/api/orders/" + oid, "PUT", { blueprint_only: false });
+        const r = await api("/api/orders/" + oid + "/hermes", "POST", {});
+        toast(r.ok ? "Blueprint approved — building full packet" : r.error, r.ok ? "ok" : "error");
+        await loadQueue();
+      } catch (err) { toast(err.message, "error"); }
+      return;
+    }
+    if (btn.hasAttribute("data-h")) return buildWithHermes(btn.dataset.h);
+    if (btn.hasAttribute("data-hs")) return stopHermes(btn.dataset.hs);
+    if (btn.hasAttribute("data-c")) {
+      const o = orders().find(x => x.id === btn.dataset.c);
+      if (o) OW.copy(orderText(o.term, o.grades, o.pages) + (o.notes ? " · notes: " + o.notes : ""));
+      return;
+    }
+    if (btn.hasAttribute("data-e")) return editOrder(btn.dataset.e);
+    if (btn.hasAttribute("data-d")) return deleteOrder(btn.dataset.d);
   }
 
   /* ------------------------------------------------------------ init */
@@ -482,12 +739,23 @@
       if (el) el.addEventListener("change", renderForm);
     });
 
+    if ($("#toggleOrderForm")) $("#toggleOrderForm").addEventListener("click", () => {
+      const card = $("#orderFormCard");
+      setOrderFormOpen(card ? card.hidden : true);
+    });
+    if ($("#closeOrderForm")) $("#closeOrderForm").addEventListener("click", () => resetForm(true));
+    if ($("#toggleBatchForm")) $("#toggleBatchForm").addEventListener("click", () => {
+      const card = $("#batchCard");
+      setBatchFormOpen(card ? card.hidden : true);
+    });
+    if ($("#closeBatchForm")) $("#closeBatchForm").addEventListener("click", () => setBatchFormOpen(false));
+
     $("#oadd").addEventListener("click", submitForm);
     $("#ocopy").addEventListener("click", () => {
       if ($("#otext").classList.contains("empty")) return toast("Nothing to copy yet", "warn");
       OW.copy($("#otext").textContent);
     });
-    $("#ocancel").addEventListener("click", () => { resetForm(); toast("Edit cancelled", "info"); });
+    $("#ocancel").addEventListener("click", () => { resetForm(true); toast("Edit cancelled", "info"); });
     $("#otodisc").addEventListener("click", () => OW.showPanel("discover"));
     $("#batchAdd").addEventListener("click", () => OW.showPanel("discover"));
     $("#batchGo").addEventListener("click", submitBatch);
@@ -500,32 +768,26 @@
       renderBatch();
     });
 
+    if ($("#ordFilters")) {
+      $("#ordFilters").addEventListener("click", e => {
+        const b = e.target.closest("button[data-of]");
+        if (!b) return;
+        curFilter = b.dataset.of;
+        renderOrders();
+      });
+    }
+    if ($("#ordSearch")) {
+      $("#ordSearch").addEventListener("input", debounce(e => {
+        curSearch = e.target.value || "";
+        renderOrders();
+      }, 120));
+    }
+
     renderBatch();
     if (OW.data && OW.data.loadTerms) OW.data.loadTerms().then(() => renderBatch()).catch(() => {});
 
-    $("#qb").addEventListener("click", async e => {
-      const btn = e.target.closest("button");
-      if (!btn) return;
-      if (btn.hasAttribute("data-approve-bp")) {
-        const oid = btn.dataset.approveBp;
-        try {
-          await api("/api/orders/" + oid, "PUT", { blueprint_only: false });
-          const r = await api("/api/orders/" + oid + "/hermes", "POST", {});
-          toast(r.ok ? "Blueprint approved — building full packet" : r.error, r.ok ? "ok" : "error");
-          await loadQueue();
-        } catch (err) { toast(err.message, "error"); }
-        return;
-      }
-      if (btn.hasAttribute("data-h")) return buildWithHermes(btn.dataset.h);
-      if (btn.hasAttribute("data-hs")) return stopHermes(btn.dataset.hs);
-      if (btn.hasAttribute("data-c")) {
-        const o = orders().find(x => x.id === btn.dataset.c);
-        if (o) OW.copy(orderText(o.term, o.grades, o.pages) + (o.notes ? " · notes: " + o.notes : ""));
-        return;
-      }
-      if (btn.hasAttribute("data-e")) return editOrder(btn.dataset.e);
-      if (btn.hasAttribute("data-d")) return deleteOrder(btn.dataset.d);
-    });
+    $("#qb").addEventListener("click", handleOrderClick);
+    if ($("#qActive")) $("#qActive").addEventListener("click", handleOrderClick);
 
     $("#qb").addEventListener("change", e => {
       const sel = e.target.closest("select[data-s]");

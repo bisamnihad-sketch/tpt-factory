@@ -292,7 +292,7 @@ def image_size_for(out: Path, raw: Path, plan: dict | None = None) -> str:
     return ILLUSTRATION_SIZE if Path(out).parent == Path(raw) else MARKETING_SIZE
 
 
-def run(plan_path: Path, dry=False, only=None, workers=None):
+def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
     P = json.loads(plan_path.read_text(encoding="utf-8")); base = plan_path.parent
     raw, clean = base / "art/raw", base / "art/clean"; jobs = []
     for it in P.get("items", []):
@@ -419,8 +419,21 @@ def run(plan_path: Path, dry=False, only=None, workers=None):
     w = workers or int(os.environ.get("ART_CONCURRENCY", str(WORKERS)))
     todo = [j for j in jobs if not j[3].exists()]
     print(f"{len(jobs)} job(s), {len(todo)} to generate, {w} in parallel", flush=True)
+    from concurrent.futures import as_completed
+    results = [None] * len(jobs)
+    done_count = 0
     with ThreadPoolExecutor(max_workers=max(1, w)) as ex:
-        results = list(ex.map(one, jobs))
+        fut_to_idx = {ex.submit(one, job): idx for idx, job in enumerate(jobs)}
+        for fut in as_completed(fut_to_idx):
+            idx = fut_to_idx[fut]
+            res = fut.result()
+            results[idx] = res
+            done_count += 1
+            if on_progress is not None:
+                try:
+                    on_progress(done_count, len(jobs), res[1], res[0])
+                except Exception:
+                    pass
     failed = [(n, e) for s, n, e in results if s == "fail"]
     for s, n, _ in results: print("skip (exists)" if s == "skip" else "cached" if s == "cached" else "ok" if s == "ok" else "FAILED", n)
     if failed:

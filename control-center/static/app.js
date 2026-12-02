@@ -214,6 +214,8 @@
     if (ctab) ctab.hidden = me.role !== "owner";
     const stab = $("#tabsettings");
     if (stab) stab.hidden = me.role !== "owner";
+    const rsep = $("#railAdminSep");
+    if (rsep) rsep.hidden = me.role !== "owner";
     const pull = $("#tspull");                 // owner-only research tools
     if (pull) pull.hidden = me.role !== "owner";
 
@@ -351,8 +353,20 @@
       location.replace("/login");
     });
   }
+  function setRailOpen(open) {
+    const rail = $("#rail");
+    const scrim = $("#railScrim");
+    const btn = $("#mobileMenuBtn");
+    if (!rail) return;
+    rail.classList.toggle("is-open", open);
+    if (scrim) scrim.hidden = !open;
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+    document.body.classList.toggle("rail-open", open);
+  }
+
   function showPanel(name) {
     if (!TABS.includes(name)) name = "discover";
+    setRailOpen(false);
     $$(".tab").forEach(b => {
       const on = b.dataset.t === name;
       b.classList.toggle("on", on);
@@ -385,6 +399,10 @@
   /* ------------------------------------------------------------ boot */
   async function boot() {
     $$(".tab").forEach(b => { b.addEventListener("click", () => showPanel(b.dataset.t)); });
+    const mbtn = $("#mobileMenuBtn");
+    const mscrim = $("#railScrim");
+    if (mbtn) mbtn.addEventListener("click", () => setRailOpen(!($("#rail") && $("#rail").classList.contains("is-open"))));
+    if (mscrim) mscrim.addEventListener("click", () => setRailOpen(false));
     wireAccount();
     await whoami();
     document.dispatchEvent(new CustomEvent("ow:me", { detail: OW.me || null }));

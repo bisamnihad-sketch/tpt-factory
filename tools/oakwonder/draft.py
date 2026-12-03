@@ -467,28 +467,16 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
         for e in errors[:8]:
             print("  -", e)
 
-        # Repair in place first; if validation still fails, allow autonomous swap to another
-        # on-grade, on-subject renderer with a working schema.
-        for allow_swap in (False, True):
-            before_types = [a.get("type") for a in (content.get("activities") or [])]
-            fixed = _repair(content, errors, _cc_ask, _CC_MODEL, allow_swap=allow_swap)
-            if fixed is None:
-                if allow_swap:
-                    break
-                continue
-            content = fixed
-            cpath.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
-            _sync_art_plan_file(apath, content, slug)
-            for idx, (old_t, new_t) in enumerate(zip(before_types, [a.get("type") for a in (content.get("activities") or [])]), 1):
-                if old_t != new_t:
-                    print(f"  swap: p{idx} {old_t} -> {new_t}")
-            res = CC.check_content(cpath)
-            print(f"  repair({'swap' if allow_swap else 'in-place'}): content_check {'PASS' if res.get('ok') else 'FAIL'}")
-            if res.get("ok"):
-                return 0
-            errors = [str(e) for e in res.get("errors") or []]
-            for e in errors[:8]:
-                print("  -", e)
+        # One gate for every writer: repair the pages the validator named (with the catalogue
+        # rules spelled out) and only accept content that passes. A rejected candidate never
+        # replaces content.json, so the next attempt starts from a file the gate can read.
+        from . import contentrepair as CR
+
+        if CR.enforce(cpath, _cc_ask, _CC_MODEL, label=f"attempt {attempt + 1}"):
+            _sync_art_plan_file(apath, json.loads(cpath.read_text(encoding="utf-8")), slug)
+            return 0
+        res = CC.check_content(cpath)
+        errors = [str(e) for e in res.get("errors") or []]
 
     print("draft failed: content_check still rejects the content")
     return 2

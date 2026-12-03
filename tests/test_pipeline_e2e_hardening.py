@@ -638,7 +638,11 @@ class AutonomousSwapTests(unittest.TestCase):
             "term": "winter math",
             "activities": [{"type": "compare_quantities", "title": "Compare Cups", "params": {"items": [{"art": "cup"}]}}],
         }
-        with mock.patch.object(DR, "_repair", return_value=swapped_doc):
+        # The gate itself is covered by tests/test_content_gate_repair.py; here the swap log is
+        # the subject, so the repair is allowed to pass the gate.
+        with mock.patch.object(DR, "_repair", return_value=swapped_doc), \
+             mock.patch("oakwonder.contentrepair.CC.check_content",
+                        return_value={"ok": True, "errors": [], "warnings": []}):
             ok = OWB._repair_content(b, ["p1 failed"], allow_swap=True, swaps=swaps)
         self.assertTrue(ok)
         self.assertEqual(swaps, ["p1 shape_hunt->compare_quantities"])

@@ -510,10 +510,15 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
 
     # 1. Step 3b: deterministic content_check + grade review
     _step(oid, "3 Content & Grade Check", "validating content.json")
-    cc = CC.check_content(cpath)
-    if not cc["ok"]:
-        print("CONTENT_CHECK FAILED:", json.dumps(cc["errors"], indent=2))
+    from . import contentrepair as CR
+    from .planning import ask as _cr_ask, MODEL as _cr_model
+
+    if not CR.enforce(cpath, _cr_ask, _cr_model, label="entry gate"):
+        cc = CC.check_content(cpath)
+        print("CONTENT_CHECK FAILED:", json.dumps(cc.get("errors"), indent=2))
         return 2
+    C = json.loads(cpath.read_text(encoding="utf-8"))
+    CR.sync_art_plan(b, C)
     AL.check(cpath)   # reports repeats; the blocking gate is CC.check_content -> variety.check
     g = GR.load(b)
     if g is None or g.get("stale"):
@@ -532,28 +537,19 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         if not g.get("label_ok"):
             errs.append("the packet's grade label does not match its activities")
         print("grade review: repairing", len(errs), "item(s)")
-        content_now = json.loads(cpath.read_text(encoding="utf-8"))
-        fixed = DR._repair(content_now, errs, _cc_ask, _CC_MODEL)
-        if fixed:
-            cpath.write_text(json.dumps(fixed, indent=1, ensure_ascii=False), encoding="utf-8")
+        # The reviewer's fix is a content rewrite like any other: it goes through the same gate,
+        # so a repair can never reintroduce a catalogue repeat and hand it to the next step.
+        if not CR.enforce(cpath, _cr_ask, _cr_model, label="grade repair", extra_errors=errs):
             cc = CC.check_content(cpath)
-            if not cc["ok"]:
-                # The reviewer's fix can break a structural rule (page fill, page mix).
-                # One more pass with those errors beats ending the build here.
-                fixed = DR._repair(json.loads(cpath.read_text(encoding="utf-8")),
-                                   [str(e) for e in cc["errors"]], _cc_ask, _CC_MODEL)
-                if fixed:
-                    cpath.write_text(json.dumps(fixed, indent=1, ensure_ascii=False), encoding="utf-8")
-                    cc = CC.check_content(cpath)
-            if not cc["ok"]:
-                print("CONTENT_CHECK FAILED after grade repair:", json.dumps(cc["errors"], indent=2))
-                return 2
-            try:
-                (b / "qa/grade.json").unlink()
-            except OSError:
-                pass
-            g = GR.review(b)
-            off = GR.offenders(g)
+            print("CONTENT_CHECK FAILED after grade repair:", json.dumps(cc.get("errors"), indent=2))
+            return 2
+        CR.sync_art_plan(b, json.loads(cpath.read_text(encoding="utf-8")))
+        try:
+            (b / "qa/grade.json").unlink()
+        except OSError:
+            pass
+        g = GR.review(b)
+        off = GR.offenders(g)
     if off or not g.get("label_ok"):
         print("GRADE REVIEW NEEDS ADJUSTMENT:", json.dumps({"label_ok": g.get("label_ok"), "offenders": off}, indent=2))
         return 2

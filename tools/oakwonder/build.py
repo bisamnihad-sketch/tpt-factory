@@ -188,8 +188,15 @@ def _repair_content(b: Path, errs: list[str], allow_swap: bool = False, swaps: l
         for idx, (old_t, new_t) in enumerate(zip(before_types, after_types), 1):
             if old_t != new_t:
                 swaps.append(f"p{idx} {old_t}->{new_t}")
-    _wj(cpath, fixed)
-    _sync_art_plan(b, fixed)
+    # Same gate as every other writer: the repair is only accepted if content_check passes,
+    # so a post-build fix cannot land a catalogue repeat and strand the next attempt.
+    from . import contentrepair as CR
+
+    accepted = CR.commit(cpath, fixed, _cc_ask, _CC_MODEL, label="post-build repair",
+                         extra_errors=errs)
+    if accepted is None:
+        return False
+    _sync_art_plan(b, accepted)
     # Invalidate cached grade review when content changed
     try:
         (b / "qa" / "grade.json").unlink()

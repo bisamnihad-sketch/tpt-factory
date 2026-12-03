@@ -53,8 +53,8 @@
 
   function when(ts) {
     if (!ts) return "—";
-    try { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
-    catch (_) { return ts.slice(0, 10); }
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
 
   function formatQuota(used, lim, extra) {
@@ -84,7 +84,7 @@
       const pills = [];
       if (ch.drive) pills.push(`<span class="badge ${tone(ch.drive.status)}" title="${esc(ch.drive.latest_error || "")}">Drive: ${esc(ch.drive.status)}${ch.drive.failed_24h ? ` (${ch.drive.failed_24h} fail)` : ""}</span>`);
       if (ch.pinterest && ch.pinterest.configured) pills.push(`<span class="badge ${tone(ch.pinterest.status)}">Pinterest: ${esc(ch.pinterest.status)} (${ch.pinterest.pending ?? 0} pending)</span>`);
-      if (ch.upload_browser) pills.push(`<span class="badge ${tone(ch.upload_browser.status)}">TpT Browser :${ch.upload_browser.cdp_port || 9666} ${ch.upload_browser.cdp_ok ? "OK" : "DOWN"}${ch.upload_browser.queued ? ` · ${ch.upload_browser.queued} q` : ""}</span>`);
+      if (ch.upload_browser) pills.push(`<span class="badge ${tone(ch.upload_browser.status)}">TpT Browser: ${ch.upload_browser.cdp_port || 9666} ${ch.upload_browser.cdp_ok ? "OK" : "DOWN"}${ch.upload_browser.queued ? ` · ${ch.upload_browser.queued} q` : ""}</span>`);
       if (ch.builds) pills.push(`<span class="badge ${tone(ch.builds.status)}">Builds: ${(ch.builds.stuck || []).length ? `${ch.builds.stuck.length} stuck` : "healthy"}</span>`);
       if (ch.backlog) pills.push(`<span class="badge badge-neutral">Backlog: ${ch.backlog.live ?? 0} live · ${ch.backlog.drafts ?? 0} draft · ${ch.backlog.ready_to_upload ?? 0} ready</span>`);
       subEl.innerHTML = pills.join("");
@@ -97,7 +97,11 @@
         alEl.innerHTML = "";
       } else {
         alEl.hidden = false;
-        alEl.innerHTML = als.map(a => `<div><strong>${esc(a.title)}</strong>: ${esc(a.detail)}</div>`).join("");
+        const crit = als.some(a => a.severity === "critical");
+        alEl.classList.toggle("error", crit);
+        alEl.classList.toggle("warn", !crit);
+        alEl.setAttribute("role", crit ? "alert" : "status");
+        alEl.innerHTML = als.map(a => `<div class="alert-line is-${a.severity === "critical" ? "critical" : "warn"}"><strong>${esc(a.title)}</strong>: ${esc(a.detail)}</div>`).join("");
       }
     }
   }
@@ -670,12 +674,6 @@
       if (e.target.closest("[data-modal-close]")) closeModal();
     });
     load();
-    setInterval(() => {
-      const adm = document.getElementById("admin");
-      if (!adm || !adm.classList.contains("on")) return;
-      if ($("#modal") && $("#modal").open) return;
-      loadBuilds().catch(() => {});
-    }, 5000);
   }
 
   OW.admin = { load, open: load };

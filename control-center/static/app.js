@@ -32,8 +32,13 @@
     return data;
   }
 
-  const fmt = s => (s ? new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—");
-  const shortDate = s => (s ? new Date(s).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—");
+  const STATUS_LABELS = { "Building (Hermes)": "Building", "Hermes done": "Build done", "Hermes failed": "Build failed", "Hermes stopped": "Build stopped" };
+  const statusLabel = s => STATUS_LABELS[s] || s || "—";
+  const BUILDER_LABELS = { Hermes: "Studio build", other: "Manual" };
+  const builderLabel = s => BUILDER_LABELS[s] || s || "—";
+  const parseDate = s => { if (!s) return null; const d = new Date(s); return isNaN(d.getTime()) ? null : d; };
+  const fmt = s => { const d = parseDate(s); return d ? d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"; };
+  const shortDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—"; };
   function dur(s) {
     if (s == null) return "";
     s = Math.max(0, s | 0);
@@ -56,12 +61,12 @@
     if (!box) return;
     const el = document.createElement("div");
     el.className = "toast toast-" + kind;
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.setAttribute("role", kind === "error" || kind === "warn" ? "alert" : "status");
     el.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg">${esc(message)}</span>`;
     box.appendChild(el);
     requestAnimationFrame(() => el.classList.add("in"));
     const kill = () => { el.classList.remove("in"); setTimeout(() => el.remove(), 180); };
-    const timer = setTimeout(kill, kind === "error" ? 5600 : 2800);
+    const timer = setTimeout(kill, kind === "error" || kind === "warn" ? 5600 : 2800);
     el.addEventListener("click", () => { clearTimeout(timer); kill(); });
     while (box.children.length > 4) box.firstElementChild.remove();
   }
@@ -362,6 +367,7 @@
     if (scrim) scrim.hidden = !open;
     if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
     document.body.classList.toggle("rail-open", open);
+    if (!open && btn && rail.contains(document.activeElement)) btn.focus();
   }
 
   function showPanel(name) {
@@ -383,10 +389,31 @@
     if (lightbox && !lightbox.hidden) lightbox.hidden = true;
     const drawer = document.getElementById("exdrawer");
     if (drawer && !drawer.hidden) { drawer.hidden = true; document.body.classList.remove("ex-open"); }
-    const panel = document.getElementById(name);
-    if (panel) panel.scrollIntoView({ block: "start" });
+    // Tab switches start at the top of the page; no offset nudge on desktop.
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
     if (name === "orders" || name === "products") refreshQuota();
     document.dispatchEvent(new CustomEvent("ow:panel", { detail: name }));
+  }
+
+  /* ------------------------------------------------------------ responsive tables */
+  // Tables marked .reflow become stacked cards on narrow screens (CSS). The cell
+  // labels come from the header row so every renderer gets them for free.
+  function labelRows(table) {
+    const heads = $$("thead th", table).map(th => th.textContent.trim());
+    $$("tbody > tr", table).forEach(tr => {
+      const cells = Array.from(tr.children);
+      if (cells.length !== heads.length) { tr.classList.add("reflow-span"); return; }
+      tr.classList.remove("reflow-span");
+      cells.forEach((td, i) => { if (heads[i] && td.getAttribute("data-label") !== heads[i]) td.setAttribute("data-label", heads[i]); });
+    });
+  }
+  function wireReflowTables() {
+    $$("table.reflow").forEach(t => {
+      const body = t.tBodies[0];
+      if (!body) return;
+      labelRows(t);
+      new MutationObserver(() => labelRows(t)).observe(body, { childList: true });
+    });
   }
 
   /* ------------------------------------------------------------ broken images */
@@ -399,10 +426,30 @@
   /* ------------------------------------------------------------ boot */
   async function boot() {
     $$(".tab").forEach(b => { b.addEventListener("click", () => showPanel(b.dataset.t)); });
+    // WAI-ARIA tabs: arrow keys / Home / End move between visible sections.
+    const tablist = $(".rail-nav");
+    if (tablist) tablist.addEventListener("keydown", e => {
+      const keys = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
+      if (!keys.includes(e.key)) return;
+      const tabs = $$(".tab", tablist).filter(t => !t.hidden);
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      let n = i;
+      if (e.key === "Home") n = 0;
+      else if (e.key === "End") n = tabs.length - 1;
+      else n = (i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[n].focus();
+      showPanel(tabs[n].dataset.t);
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && document.body.classList.contains("rail-open")) setRailOpen(false);
+    });
     const mbtn = $("#mobileMenuBtn");
     const mscrim = $("#railScrim");
     if (mbtn) mbtn.addEventListener("click", () => setRailOpen(!($("#rail") && $("#rail").classList.contains("is-open"))));
     if (mscrim) mscrim.addEventListener("click", () => setRailOpen(false));
+    wireReflowTables();
     wireAccount();
     await whoami();
     document.dispatchEvent(new CustomEvent("ow:me", { detail: OW.me || null }));
@@ -446,7 +493,7 @@
   /* ------------------------------------------------------------ export */
   Object.assign(OW, {
     $, $$, esc, api, toast, copy, modal, confirm: confirmOpts, btnClass,
-    fmt, shortDate, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
+    fmt, shortDate, statusLabel, builderLabel, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
     refreshQuota, openAccountModal,
     state: OW.state || { terms: null, orders: [], products: null, webhook: null, queue: null },
     GRADES: ["PreK", "K", "1st", "2nd"],

@@ -92,7 +92,7 @@
       <div class="p-cell p-grades" data-label="Grades">${(p.grades || []).map(g => `<span class="gtag ${gradeClass(g)}">${esc(g)}</span>`).join(" ") || "—"}</div>
       <div class="p-cell num" data-label="Pages">${p.pages ?? "—"}</div>
       <div class="p-cell num" data-label="Act. / keys">${ak}</div>
-      <div class="p-cell" data-label="Built by">${esc(p.built_by || "—")}</div>
+      <div class="p-cell" data-label="Built by">${esc(OW.builderLabel(p.built_by))}</div>
       <div class="p-cell" data-label="Built">${shortDate(p.built)}</div>
       <div class="p-cell p-status" data-label="Status">
         <select class="field field-sm status-select tone-${tone}" data-st="${esc(p.id)}" aria-label="Status for ${esc(p.title)}">${opts}</select>
@@ -251,7 +251,7 @@
         <div>
           <p class="kicker">Product</p>
           <h2>${esc(p.title || p.id)}</h2>
-          <p class="muted small">products/${esc(p.id)}${p.rebuild_of ? " · rebuild of " + esc(p.rebuild_of) : ""} · ${p.pages ?? "—"} pages · built by ${esc(p.built_by || "—")} · ${shortDate(p.built)}</p>
+          <p class="muted small">products/${esc(p.id)}${p.rebuild_of ? " · rebuild of " + esc(p.rebuild_of) : ""} · ${p.pages ?? "—"} pages · built by ${esc(OW.builderLabel(p.built_by))} · ${shortDate(p.built)}</p>
           <div class="det-badges">
             ${qaPill(qp && qp.status)} <span class="muted small">page check</span>
             ${qaPill(qm && qm.status)} <span class="muted small">marketing check</span>
@@ -363,7 +363,7 @@
 
     const closeBtn = $("#pdet-close") || $("#pdetx");
     if (closeBtn) { closeBtn.focus(); }
-    $$("#pdet-close, #pdetx").forEach(b => b.addEventListener("click", closeDetail));
+    $$("#pdet-close, #pdetx").forEach(b => { b.onclick = closeDetail; }); // assign, never stack handlers on the persistent button
     $$("[data-lbm]", body).forEach(b => b.addEventListener("click", () => lightbox(mkList, Math.max(0, mkList.findIndex(m => m.cap === b.dataset.lbm)))));
     $$("[data-lbp]", body).forEach(b => b.addEventListener("click", () => lightbox(pg, +b.dataset.lbp)));
   }
@@ -551,14 +551,14 @@
     }
     toast("Order created for products/" + o.output_slug, "ok");
     const start = await OW.confirm({
-      title: "Start the Hermes build now?",
+      title: "Start the build now?",
       body: "The order is in the queue. Building it will use your Google image credits.",
-      ok: "Start Hermes",
+      ok: "Start build",
     });
     if (start) {
       try {
         const r = await api("/api/orders/" + o.id + "/hermes", "POST", {});
-        toast(r.ok ? (r.pid ? "Hermes started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : r.error, r.ok ? "ok" : "error");
+        toast(r.ok ? (r.pid ? "Build started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : r.error, r.ok ? "ok" : "error");
       } catch (x) {
         toast(x.message, "error");
       }
@@ -652,10 +652,18 @@
         const was = menu.classList.contains("open");
         $$(".menu.open").forEach(m => { m.classList.remove("open", "drop-up"); const b = m.querySelector("[data-menu]"); if (b) b.setAttribute("aria-expanded", "false"); });
         if (!was) {
-          const rect = menuBtn.getBoundingClientRect();
-          if (window.innerHeight - rect.bottom < 160 && rect.top > 160) menu.classList.add("drop-up");
           menu.classList.add("open");
           menuBtn.setAttribute("aria-expanded", "true");
+          // The list is position:fixed so the scrolling table card cannot clip it.
+          const list = menu.querySelector(".menu-list");
+          if (list) {
+            const rect = menuBtn.getBoundingClientRect();
+            const w = list.offsetWidth, h = list.offsetHeight;
+            const left = Math.max(8, Math.min(rect.right - w, window.innerWidth - w - 8));
+            const below = rect.bottom + 6;
+            const top = (below + h > window.innerHeight - 8 && rect.top - 6 - h > 8) ? rect.top - 6 - h : Math.max(8, Math.min(below, window.innerHeight - h - 8));
+            list.style.left = left + "px"; list.style.top = top + "px"; list.style.right = "auto"; list.style.bottom = "auto";
+          }
         }
         return;
       }
@@ -767,6 +775,9 @@
     });
   }
   document.addEventListener("click", closeMenus);
+  window.addEventListener("resize", closeMenus);
+  window.addEventListener("scroll", closeMenus, true);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 
   OW.products = { init, load: loadProducts };
 })();

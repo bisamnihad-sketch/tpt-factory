@@ -2972,6 +2972,7 @@ class H(BaseHTTPRequestHandler):
             "notes": u.get("notes") or "",
             "must_change_password": bool(u.get("must_change_password")),
             "created_at": u.get("created_at"),
+            "deleted_at": u.get("deleted_at"),
             "last_login": u.get("last_login"),
             "products_today": int(today.get("started") or 0),
             "products_finished": int(today.get("finished") or 0),

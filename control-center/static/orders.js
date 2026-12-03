@@ -292,8 +292,8 @@
     const r = o.hermes_result || {};
     if (!o.hermes_pid && !RESULT_STATES.includes(o.status)) return "";
     const meta = o.hermes_pid
-      ? `Hermes PID ${esc(o.hermes_pid)} · started ${esc(fmt(o.hermes_started))}`
-      : esc(o.status);
+      ? `Build PID ${esc(o.hermes_pid)} · started ${esc(fmt(o.hermes_started))}`
+      : esc(OW.statusLabel(o.status));
     let html = (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : "") + `<div class="run-row">
       <span class="run-meta">${meta}</span>
       <a class="link" href="/api/orders/${esc(o.id)}/hermes/log" target="_blank" rel="noopener">View log</a>
@@ -305,7 +305,7 @@
       html += `<p class="note bad">Finished, but QA did not pass. Check the product${r.summary ? " (" + esc(String(r.summary).slice(0, 160)) + ")" : ""} in Products, or rebuild.</p>`;
     }
     if (o.status === "Hermes failed" || o.status === "Hermes stopped") {
-      html += `<p class="note bad">${esc(o.status)}: ${esc(String(r.reason || "").slice(0, 240))}</p>`;
+      html += `<p class="note bad">${esc(OW.statusLabel(o.status))}: ${esc(String(r.reason || "").slice(0, 240))}</p>`;
     }
     return html;
   }
@@ -314,7 +314,7 @@
   function buildCta(o) {
     const building = o.status === "Building (Hermes)";
     if (building) {
-      return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Stop Hermes</button>
+      return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Stop build</button>
         <span class="hint">Running on studio server</span>`;
     }
     const r = o.hermes_result || {};
@@ -328,14 +328,14 @@
     }
     if (OW.blueprints && OW.blueprints.required(o)) {
       if (o.bp_auto !== false) {
-        return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
+        return `<button type="button" class="btn btn-primary btn-sm" disabled>Build</button>
           <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} once ready.</span>`;
       }
-      return `<button type="button" class="btn btn-primary btn-sm" disabled>Build with Hermes</button>
+      return `<button type="button" class="btn btn-primary btn-sm" disabled>Build</button>
         <span class="hint">Choose a blueprint first.</span>`;
     }
     const again = /^(Hermes (stopped|failed|done)|Needs review)$/.test(o.status || "");
-    return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build with Hermes")}</button>`;
+    return `<button type="button" class="btn btn-primary btn-sm" data-h="${esc(o.id)}">${again ? "Build again" : (o.blueprint_only ? "Build Blueprint + 1 Page" : "Build")}</button>`;
   }
 
   function activeCard(o) {
@@ -361,7 +361,7 @@
         </div>
       </header>
       ${building
-        ? (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : `<p class="hint" style="margin-top:10px">Starting Hermes worker…</p>`)
+        ? (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : `<p class="hint" style="margin-top:10px">Starting build worker…</p>`)
         : `<p class="hint" style="margin-top:10px">Queued behind the active build. Starts automatically as soon as the slot clears.</p>`}
     </article>`;
   }
@@ -389,7 +389,7 @@
           </span>
         </button>
         <div class="order-row-right">
-          <span class="badge badge-${tone === "ok" ? "ok" : tone === "danger" ? "danger" : tone === "warn" ? "warn" : tone === "info" ? "info" : "neutral"}">${esc(o.status)}</span>
+          <span class="badge badge-${tone === "ok" ? "ok" : tone === "danger" ? "danger" : tone === "warn" ? "warn" : tone === "info" ? "info" : "neutral"}">${esc(OW.statusLabel(o.status))}</span>
           ${quickBuild}
           <button type="button" class="btn btn-sm btn-ghost row-chev" data-toggle-order="${esc(o.id)}" aria-label="${open ? "Collapse" : "Expand"} order">${open ? "Hide" : "Details"}</button>
         </div>
@@ -405,7 +405,7 @@
           <div class="order-status">
             <label class="label" for="st-${esc(o.id)}">Status</label>
             <select class="field field-sm status-select tone-${tone}" id="st-${esc(o.id)}" data-s="${esc(o.id)}">
-              ${statuses.map(s => `<option value="${esc(s)}"${s === o.status ? " selected" : ""}>${esc(s)}</option>`).join("")}
+              ${statuses.map(s => `<option value="${esc(s)}"${s === o.status ? " selected" : ""}>${esc(OW.statusLabel(s))}</option>`).join("")}
             </select>
           </div>
         </div>
@@ -601,14 +601,14 @@
   async function buildWithHermes(id) {
     const o = orders().find(x => x.id === id);
     const go = await OW.confirm({
-      title: "Build with Hermes?",
+      title: "Start this build?",
       body: `Start the build for “${esc(o ? o.term : "this order")}”? It will use your Google image credits.`,
       ok: "Start build",
     });
     if (!go) return;
     try {
       const r = await api("/api/orders/" + id + "/hermes", "POST", {});
-      toast(r.ok ? (r.pid ? "Hermes started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : "Could not start: " + r.error, r.ok ? "ok" : "error");
+      toast(r.ok ? (r.pid ? "Build started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : "Could not start: " + r.error, r.ok ? "ok" : "error");
     } catch (x) {
       toast(x.message, "error");
     }
@@ -617,15 +617,15 @@
 
   async function stopHermes(id) {
     const go = await OW.confirm({
-      title: "Stop this Hermes build?",
-      body: "The build stops and the order is marked “Hermes stopped”. Partial files stay in the build folder.",
+      title: "Stop this build?",
+      body: "The build stops and the order is marked “Build stopped”. Partial files stay in the build folder.",
       ok: "Stop build",
       danger: true,
     });
     if (!go) return;
     try {
       const r = await api("/api/orders/" + id + "/hermes/stop", "POST", {});
-      toast(r.ok ? "Hermes stopped" : r.error, r.ok ? "ok" : "error");
+      toast(r.ok ? "Build stopped" : r.error, r.ok ? "ok" : "error");
     } catch (x) {
       toast(x.message, "error");
     }

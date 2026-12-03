@@ -16,8 +16,8 @@
 
   function when(ts) {
     if (!ts) return "—";
-    try { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
-    catch (_) { return String(ts).slice(0, 10); }
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? "—" : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   }
   const ago = ts => {
     if (!ts) return "—";

@@ -1,7 +1,7 @@
 "use strict";
 
 /* Bundles: suggested bundle groups from the finished catalogue, custom bundles,
-   and "Launch Bundle Order" (creates the order + starts the Hermes bundle build).
+   and "Launch Bundle Order" (creates the order + starts the bundle build).
    Works against the live server only: /api/products + /api/orders — no new backend. */
 (function () {
   const OW = window.OW;
@@ -248,14 +248,14 @@
     } catch (x) { toast(x.message, "error"); return; }
     toast("Bundle order #" + order.id + " created", "ok");
     const go = await OW.confirm({
-      title: "Start the Hermes bundle build now?",
-      body: `Hermes will assemble <b>${esc(title)}</b> from ${chosen.length} packets into <code>products/${esc(bundleSlug)}/</code> — no new art, done in about a minute.`,
+      title: "Start the bundle build now?",
+      body: `The studio will assemble <b>${esc(title)}</b> from ${chosen.length} packets into <code>products/${esc(bundleSlug)}/</code> — no new art, done in about a minute.`,
       ok: "Start build",
     });
     if (go) {
       try {
         const r = await api("/api/orders/" + order.id + "/hermes", "POST", {});
-        toast(r.ok ? "Hermes bundle build started" : "Could not start: " + r.error, r.ok ? "ok" : "error");
+        toast(r.ok ? "Bundle build started" : "Could not start: " + r.error, r.ok ? "ok" : "error");
       } catch (x) { toast(x.message, "error"); }
     }
     OW.showPanel("orders");
@@ -302,6 +302,7 @@
     const latest = new Map();
     for (const p of all) {
       if (isBundle(p)) continue;
+      if (!p.pdf) continue; // empty/in-progress folders (e.g. products/missing-lst) cannot go into a bundle
       const base = baseSlug(p.id);
       const cur = latest.get(base);
       if (!cur || versionOf(p.id) >= versionOf(cur.id)) latest.set(base, p);

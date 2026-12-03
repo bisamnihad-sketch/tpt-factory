@@ -49,6 +49,8 @@ def _write(path: Path, content: dict) -> None:
                 content[k] = v
     if not content.get("title") and content.get("term"):
         content["title"] = str(content["term"]).title()
+    from . import heal as HL
+    HL.normalize_content(content)      # deterministic text hygiene on every write (thanks_line length, spacing)
     tmp = path.with_name(path.name + ".candidate")
     tmp.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)

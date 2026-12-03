@@ -29,6 +29,9 @@ from . import progress as PRG
 from . import rebuild_prep as RP
 
 
+HEAL_ROUNDS = int(os.environ.get("TPT_HEAL_ROUNDS", "6"))   # bounded: reruns of the autobuild per order
+
+
 def _rj(path: Path, default=None):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -147,6 +150,10 @@ def _failure_errors_for_repair(b: Path, exit_code: int) -> tuple[str, list[str]]
             act_i = page_to_act.get(act_p)
             auto_bad = [c.get("check") for c in (e.get("auto") or []) if not c.get("ok")]
             vnote = (e.get("vision") or {}).get("note") or ""
+            # A page that has no failed check and no failed verdict is only WAITING for its look
+            # (the vision step did not run because another page failed first). It is not a fault.
+            if not auto_bad and not vnote and (e.get("vision") in (None, {}) or (e.get("vision") or {}).get("verdict") in (None, "")):
+                continue
             msg = ", ".join(filter(None, auto_bad + ([vnote] if vnote else []))) or "page check failed"
             if act_i:
                 errs.append(f"activity #{act_i} (pdf p{n} '{e.get('title')}'): {msg}")
@@ -430,19 +437,30 @@ def run_order(
         last_step = "autobuild"
         last_reason = "autobuild failed"
 
-        for attempt in range(max_repairs + 1):
+        from . import art as ART
+        from . import heal as HL
+
+        rounds = max(int(max_repairs), HEAL_ROUNDS)
+        healer = HL.Healer(
+            b,
+            repair_fn=lambda e, sw: _repair_content(b, e, allow_swap=sw, swaps=swaps),
+            art_fn=lambda names: ART.run(b / "art_plan.json", only=names),
+            deadline=lambda: deadline - time.monotonic(),
+        )
+        for attempt in range(rounds + 1):
             if timed_out.is_set() or time.monotonic() >= deadline:
                 _write_failed(order_id, f"build exceeded hard {timeout_min}-minute timeout", last_step, slug=slug)
                 return 124
 
+            exc_text = ""
             try:
                 last_rc = AB.run_autobuild(b, order_id=order_id, repair=True)
             except SystemExit as exc:
                 last_rc = exc.code if isinstance(exc.code, int) else 4
             except Exception as exc:
                 last_rc = 1
-                last_reason = str(exc)
-                break
+                exc_text = f"{type(exc).__name__}: {exc}"[:300]
+                last_reason = exc_text
 
             if last_rc == 0:
                 pdir = CM.ROOT / "products" / slug
@@ -455,19 +473,22 @@ def run_order(
                     True,
                     _build_summary(slug, b, repairs_used, swaps),
                     slug=slug,
+                    healed=list(healer.history),
                 )
                 return 0
 
             last_step, errs = _failure_errors_for_repair(b, last_rc)
+            if exc_text and not errs:
+                errs = [exc_text]
             last_reason = "; ".join(errs[:4]) or f"autobuild exited with code {last_rc}"
-            if attempt >= max_repairs or last_rc not in (2, 3) or not errs:
+            if attempt >= rounds:
                 break
-            if time.monotonic() >= deadline - 120:
+            # Self-healing: diagnose, apply a targeted fix, rerun. Every gate runs again on the rerun.
+            res = healer.heal(last_rc, errs, last_step)
+            if res.give_up:
+                last_reason = f"{res.give_up} | last error: {last_reason}"[:600]
                 break
-            repaired = _repair_content(b, errs, allow_swap=(attempt > 0), swaps=swaps)
-            if not repaired and attempt == 0:
-                repaired = _repair_content(b, errs, allow_swap=True, swaps=swaps)
-            if not repaired:
+            if not res.progress:
                 break
             repairs_used += 1
 

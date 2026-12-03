@@ -34,7 +34,7 @@ from . import draft as DR
 ROUNDS = int(os.environ.get("TPT_CONTENT_REPAIR_ROUNDS", "3"))
 
 # Errors that can only be answered by changing a page's type: allow the swap immediately.
-VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg")
+VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg", "PreK-only", "needs params.")
 
 
 def _write(path: Path, content: dict) -> None:
@@ -102,6 +102,11 @@ def commit(cpath: Path, content: dict, ask, model: str, rounds: int | None = Non
             fixed = DR._repair(candidate, ask_errors, ask, model, allow_swap=swap)
             if not fixed:
                 print(f"  {label} gate: repair returned nothing; keeping the last valid file")
+                break
+            if fixed == candidate:
+                # Four identical rounds used to burn the build's whole repair budget before the
+                # order died on the same error (b266cd89). A no-op repair is a stop, not progress.
+                print(f"  {label} gate: repair changed nothing; keeping the last valid file")
                 break
             candidate = fixed
         return None

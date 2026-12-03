@@ -197,6 +197,20 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
 # model) or arithmetic. The PreK reviewer rejected every one of these on new builds (DeepSeek never
 # kept one; the few that shipped were hand-reviewed), and each rejection cost a rewrite plus a
 # 2-5 minute re-review. Catching them here costs nothing.
+K_NOT_ON_GRADE = {
+    "match_same": "matching identical pictures is PreK visual discrimination (PK.MD.2)",
+    "pattern_ab": "continuing AB picture patterns is PreK pattern work (PK.MD.1)",
+    "bigger_smaller": "picking the bigger of two pictures is PreK size readiness (PK.MD.1)",
+    "sequence_123": "ordering three story pictures is PreK sequencing (PK.MD.3)",
+    "dot_to_dot": "joining numbered dots is PreK number order (PK.CC.1)",
+    "order_by_size": "ordering three sizes is PreK measurement readiness (K compares two objects)",
+    "find_and_color": "finding and colouring pictures is PreK; K counts and records what it finds",
+}
+
+K_POOL = ("count_and_circle, count_and_write, ten_frames, addition_pictures, subtraction_crossout, "
+          "missing_numbers, picture_graph, compare_quantities, category_sort, shape_hunt, "
+          "trace_numbers, color_by_code")
+
 PREK_NOT_ON_GRADE = {
     "count_and_write": "writing the numeral with no dotted model",
     "missing_numbers": "writing missing numerals with no dotted model",
@@ -238,6 +252,9 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
                        f"treats as Kindergarten; PreK answers are circled, traced, colored or matched "
                        f"(count_and_circle, trace_numbers, pattern_ab, color_by_code, match_same, category_sort, trace_words).")
         elif key == "k":
+            if t in K_NOT_ON_GRADE:
+                out.append(f"Kindergarten activity #{i} '{title}' is {t} ({K_NOT_ON_GRADE[t]}) - PreK-only "
+                           f"work in a K packet; replace this page's mechanic with a K one ({K_POOL}).")
             nums = []
             for lk in ("items", "numbers"):
                 for n in (p.get(lk) or []):

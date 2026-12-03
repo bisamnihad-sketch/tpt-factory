@@ -238,11 +238,11 @@ def title_rule(content: dict, texts: list[str], share=0.5, both=0.3) -> list[str
     wants_ela = bool(re.search(ELA_WORDS_RX, primary, re.I))
     wants_math = bool(re.search(MATH_WORDS_RX, primary, re.I))
     if wants_ela and not wants_math and acts:
-        math_pages = [f"p{i+4} '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_math(a)]
+        math_pages = [f"activity #{i+1} (pdf p{i+4}) '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_math(a)]
         if math_pages:
             bad.append(f"ELA/Reading/Writing packet ('{content.get('term') or content.get('title')}') contains math activity page(s): {', '.join(math_pages)}. Replace all math pages with ELA/reading/writing activities.")
     elif wants_math and not wants_ela and acts:
-        ela_pages = [f"p{i+4} '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_ela(a) and not _is_math(a)]
+        ela_pages = [f"activity #{i+1} (pdf p{i+4}) '{a.get('title', '')}'" for i, a in enumerate(acts) if _is_ela(a) and not _is_math(a)]
         if ela_pages:
             bad.append(f"Math packet ('{content.get('term') or content.get('title')}') contains ELA/literacy page(s): {', '.join(ela_pages)}. Replace all ELA pages with math activities.")
     return bad

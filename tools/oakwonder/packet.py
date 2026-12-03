@@ -392,7 +392,9 @@ def act_color_by_code(art, p, workdir: Path):
         b = ""
         for i, (num, (word, hx)) in enumerate(sorted(code.items())):
             y = legend_y + i * pitch
-            b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx if k else 'white'}' stroke='#000' stroke-width='2.5'/>"
+            # The swatch is filled on BOTH pages: a colour-by-number legend that prints only
+            # colour names asks a K child to read "orange" to colour (reviewer, b266cd89 p12).
+            b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx}' stroke='#000' stroke-width='2.5'/>"
             b += T(le + 2 * r + 14, y + 6, f"({num}) {word}", fs, "start")
         b += art.img(88, art_y, bw, bh, name, colored if k else None)
         for x, y, c in regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True)

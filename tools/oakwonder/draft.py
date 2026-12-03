@@ -174,8 +174,11 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
         band = (f"- This is PreK: NEVER use these types, they are Kindergarten work: {bad}.\n"
                 "  PreK answers are circled, traced, coloured or matched.")
     elif gkey in ("k", "kindergarten"):
+        bad = ", ".join(sorted(GR.K_NOT_ON_GRADE))
         band = (f"- This is Kindergarten: numbers stay within 1-{GR.K_MAX}, and every write task "
-                "needs a model or a word bank.")
+                "needs a model or a word bank.\n"
+                f"- NEVER use these PreK-only mechanics in a K packet: {bad}. "
+                f"Use on-grade K mechanics instead: {GR.K_POOL}.")
     band += "\n- Match the same grade expectations the cold reviewer uses:\n" + GR.ANCHORS[gkey]
     band += (f"\n- dot_to_dot pictures are limited to these outlines: {', '.join(sorted(AE._OUTLINES))}.")
     band += "\n" + _structure_rules(n, gkey)

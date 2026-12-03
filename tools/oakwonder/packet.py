@@ -39,6 +39,23 @@ PARAM_ALIASES = {
 }
 
 
+def normalise_params(p: dict) -> dict:
+    """Map planner synonyms onto the contract names the renderers read directly.
+
+    The gate accepts "groups" for "items" (_params), but a renderer that does p.get("items")
+    then draws empty rows: activity #13 of b266cd89 shipped a blank key that way. Normalise
+    once, at the boundary, so the renderer and the gate agree on one spelling.
+    """
+    out = dict(p or {})
+    for key, alts in PARAM_ALIASES.items():
+        if not out.get(key):
+            for alt in alts:
+                if out.get(alt):
+                    out[key] = out[alt]
+                    break
+    return out
+
+
 def _params(p: dict, key: str, default=None):
     """Read a params value under its contract name, or the synonyms the planner uses."""
     for k in (key, *PARAM_ALIASES.get(key, ())):
@@ -1250,7 +1267,7 @@ def preflight(C: dict) -> list[str]:
     """
     out: list[str] = []
     for i, a in enumerate(C.get("activities") or [], 1):
-        p = a.get("params") or a
+        p = normalise_params(a.get("params") or a)
         kind = a.get("type") or ""
         title = a.get("title") or kind or "activity %d" % i
         where = 'activity #%d "%s"' % (i, title)
@@ -1318,7 +1335,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     for a in acts:
         maker = TYPES[a["type"]]
         try:
-            fn = maker(art, a.get("params", {}), out) if a["type"] == "color_by_code" else maker(art, a.get("params", {}))
+            fn = maker(art, normalise_params(a.get("params", {})), out) if a["type"] == "color_by_code" else maker(art, normalise_params(a.get("params", {})))
             n = len(pages) + 1; b, _ = fn(False)
         except SystemExit:
             raise

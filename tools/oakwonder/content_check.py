@@ -48,6 +48,28 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     if len(acts) != want:
         errors.append(f"content has {len(acts)} activities but activity_pages={want}")
 
+    # Two pages that are the same page twice are padding: a buyer sees it, and it is the reason
+    # b266cd89 shipped two "Count the Penguins" pages that every gate had passed.
+    seen_titles: dict[str, int] = {}
+    seen_pairs: dict[tuple[str, str], int] = {}
+    for i, a in enumerate(acts, 1):
+        title_key = " ".join(str(a.get("title") or "").lower().split())
+        if title_key:
+            if title_key in seen_titles:
+                errors.append(f"activity #{i} '{a.get('title')}' repeats the title of activity "
+                              f"#{seen_titles[title_key]} - give each page its own title")
+            else:
+                seen_titles[title_key] = i
+        prm = a.get("params") or {}
+        art_key = str(prm.get("art") or prm.get("target_art") or "")
+        if art_key:
+            pair = (str(a.get("type") or ""), art_key)
+            if pair in seen_pairs:
+                errors.append(f"activity #{i} '{a.get('title')}' is {pair[0]} on '{art_key}' again "
+                              f"(activity #{seen_pairs[pair]} already does that) - change the picture or the page type")
+            else:
+                seen_pairs[pair] = i
+
     is_rebuild = bool(C.get("rebuild_of"))
     legacy = GR.is_legacy(p.parent)
 

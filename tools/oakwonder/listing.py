@@ -306,8 +306,19 @@ def compile_listing(target_dir: Path) -> dict:
         return fname
 
     price = float(existing.get("price") or 5.99)
-    subj = existing.get("tpt_subjects") or existing.get("subjects") or _derive_subjects(content, slug, title)
-    tags_ = existing.get("tpt_tags") or _derive_tpt_tags(slug, title, keywords)
+    # Keep earlier picks only when they are already valid for the TpT form: 3 selectable leaves
+    # (a parent such as "Math" is a disabled header and lands on "Math Test Prep") and the
+    # 6 formula tags. Anything else is re-derived instead of being passed through.
+    from . import tpt_vocab as TV
+    _leaves = set(TV.SUBJECT_SLUGS.values()) - {"Math Test Prep", "ELA Test Prep"}
+    _tags = set(TV.TAG_SLUGS.values())
+    _base = {"TPT Sellers", "Parents", "Printables", "Worksheets", "Activities"}
+    subj = existing.get("tpt_subjects") or existing.get("subjects") or []
+    if len(set(subj)) != 3 or not all(s in _leaves for s in subj):
+        subj = _derive_subjects(content, slug, title)
+    tags_ = existing.get("tpt_tags") or []
+    if len(set(tags_)) != 6 or not all(t in _tags for t in tags_) or not _base <= set(tags_):
+        tags_ = _derive_tpt_tags(slug, title, keywords)
     listing_obj = {
         "title": title,
         "description": desc,
@@ -321,6 +332,7 @@ def compile_listing(target_dir: Path) -> dict:
         "standards_ccss": standards[:15],
         "page_count": page_count,
         "answer_key": "Included" if n_keys else "Not Included",
+        "teaching_duration": existing.get("teaching_duration") or "40 Minutes",
         "price": price,
         "price_approved": True,
         "files": {

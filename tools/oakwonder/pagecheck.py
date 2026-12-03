@@ -108,19 +108,16 @@ def cbc_issues(act: dict, art_dir: Path, svg: str = "", key_im=None, is_key: boo
             have = {}
             for ax, ay, cid, _t in at:
                 have.setdefault(cid, []).append((ax, ay))
-            rmin = L["rmin"]; dist = L["dist"]; far = 1.6 * L["spacing"]
+            rmin = L["rmin"]; dist = L["dist"]
             for cp in L["comps"]:
                 if cp["r"] < rmin:
                     continue                                     # too thin for a numeral: reported in the notes, not a fail
-                mine = have.get(cp["id"])
-                if not mine:
+                if not have.get(cp["id"]):
                     out.append(f"a region of about {cp['area']} px has no numeral"); break
-                ys, xs = np.nonzero((lab == cp["id"]) & (dist >= rmin))
-                if len(xs):
-                    sel = np.arange(0, len(xs), 4)
-                    d = np.min([np.hypot(xs[sel] - x, ys[sel] - y) for x, y in mine], axis=0)
-                    if d.max() > far:
-                        out.append(f"part of a region (about {cp['area']} px) has no numeral anywhere near it"); break
+            if not out:                                          # a distinct part (lobe joined by a neck) with none
+                for cid, x, y, r in PK.lineart.parts(lab, L["comps"], dist, rmin):
+                    if not any(np.hypot(ax - x, ay - y) <= 0.8 * r + 4 for ax, ay in have.get(cid, [])):
+                        out.append("a distinct part of the picture (a wing, foot or similar) has no numeral"); break
         if is_key and not out:
             for ax, ay, cid, t in at:
                 lbs = [lb for lb in L["labels"] if lb["id"] == cid]

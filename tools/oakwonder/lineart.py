@@ -147,35 +147,52 @@ def cbc_components(png: Path, min_px: int = 600):
     return comps, lab, (W, H)
 
 
-def place_labels(lab, comps, size, rmin: float, spacing: float):
-    """Where the numerals go. Every region gets one at its deepest point; a region too big and winding
-    for one numeral to serve (a penguin's outer ring running round the wings and feet) gets more: the
-    next numeral goes at the deepest remaining point that is more than `spacing` px from every numeral
-    already in that region. Returns ({comp_id: [(x_frac, y_frac, r_px)]}, distance_map)."""
+def parts(lab, comps, dist, rmin: float, neck: float = 0.5):
+    """The distinct parts a child must colour inside each connected region. Candidate peaks are the deepest
+    points, deepest first. A peak starts a new part only when, shrinking the region to the points at least
+    `neck` x that peak's depth from the outline, it is cut off from every deeper peak already kept: i.e. a
+    narrow neck separates it. A blob, a slat or a long even runner is therefore one part; a ring that runs out
+    into wings and feet is several. Returns [(comp_id, x_px, y_px, r_px)]."""
+    import numpy as np
+    from scipy import ndimage
+    out = []
+    for c in comps:
+        sl = ndimage.find_objects((lab == c["id"]).astype(int))[0]
+        sl = (slice(max(0, sl[0].start - 1), sl[0].stop + 1), slice(max(0, sl[1].start - 1), sl[1].stop + 1))
+        m = lab[sl] == c["id"]; d = np.where(m, dist[sl], 0.0)
+        pk = (d == ndimage.maximum_filter(d, size=9)) & (d >= rmin)
+        ys, xs = np.nonzero(pk)
+        order = np.argsort(-d[ys, xs])[:80]
+        kept = []
+        for i in order:
+            y, x = int(ys[i]), int(xs[i]); r = float(d[y, x])
+            if kept:
+                pl, _n = ndimage.label(d >= neck * r)
+                if pl[y, x] and any(pl[ky, kx] == pl[y, x] for ky, kx, _kr in kept):
+                    continue                  # joined to a deeper part without a neck: the same part
+            if any(((y - ky) ** 2 + (x - kx) ** 2) ** .5 < 2.0 * (r + kr) for ky, kx, kr in kept):
+                continue                      # crowded against a deeper part (the bits round a smile): same part
+            kept.append((y, x, r))
+        if not kept:
+            continue
+        for y, x, r in kept:
+            out.append((c["id"], float(x + sl[1].start), float(y + sl[0].start), r))
+    return out
+
+
+def place_labels(lab, comps, size, rmin: float, spacing: float = 0.0):
+    """Where the numerals go: one per distinct part (see parts()), at its deepest point, and always one at each
+    region's own interior point. Returns ({comp_id: [(x_frac, y_frac, r_px)]}, distance_map)."""
     import numpy as np
     from scipy import ndimage
     W, H = size
-    ids = [c["id"] for c in comps]
-    dist = ndimage.distance_transform_edt(np.isin(lab, ids))
-    out = {}
+    dist = ndimage.distance_transform_edt(np.isin(lab, [c["id"] for c in comps]))
+    out = {c["id"]: [] for c in comps}
+    for cid, x, y, r in parts(lab, comps, dist, rmin):
+        out[cid].append(((x + .5) / W, (y + .5) / H, r))
     for c in comps:
-        px, py = c["x"] * W - .5, c["y"] * H - .5
-        pts = [(px, py, c["r"])]
-        ys, xs = np.nonzero((lab == c["id"]) & (dist >= rmin))
-        if len(xs):
-            sel = np.arange(0, len(xs), 3)
-            ys, xs = ys[sel], xs[sel]
-            dv = dist[ys, xs]
-            order = np.argsort(-dv)
-            ys, xs, dv = ys[order], xs[order], dv[order]
-            near = np.hypot(xs - px, ys - py)
-            ok = near > spacing
-            while ok.any():
-                i = int(np.argmax(ok))              # deepest candidate that is far enough from every numeral
-                pts.append((float(xs[i]), float(ys[i]), float(dv[i])))
-                near = np.minimum(near, np.hypot(xs - xs[i], ys - ys[i]))
-                ok = near > spacing
-        out[c["id"]] = [((x + .5) / W, (y + .5) / H, r) for x, y, r in pts]
+        if not out[c["id"]]:
+            out[c["id"]] = [(c["x"], c["y"], c["r"])]
     return out, dist
 
 

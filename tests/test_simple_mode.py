@@ -252,12 +252,17 @@ class ColourByNumberReadabilityTest(unittest.TestCase):
         self.assertEqual(PKG.ink_for("#F58A1F"), "#000000")
         self.assertEqual(PKG.ink_for("#000000"), "#ffffff")
 
-    def test_a_long_ring_gets_several_numerals(self):
-        ring = [lb for lb in self.L["labels"] if lb["code"] == "2" or lb["code"] == "1"]
+    def test_a_ring_gets_few_numerals_and_a_lobed_region_one_per_lobe(self):
         by_id = {}
-        for lb in ring:
+        for lb in self.L["labels"]:
             by_id.setdefault(lb["id"], []).append(lb)
-        self.assertGreaterEqual(max(len(v) for v in by_id.values()), 3)
+        self.assertTrue(all(len(v) <= 2 for v in by_id.values()), by_id)
+        import numpy as np
+        import oakwonder.lineart as LA
+        lab = np.zeros((200, 400), int); lab[60:140, 20:120] = 1; lab[60:140, 280:380] = 1; lab[95:105, 120:280] = 1
+        comps = [{"id": 1, "x": .1, "y": .5, "r": 40.0, "area": 1}]
+        pts, _ = LA.place_labels(lab, comps, (400, 200), 6.0)
+        self.assertEqual(len(pts[1]), 2)                 # two blobs joined by a thin neck: one numeral each
 
     def test_good_page_passes_black_on_black_and_a_missing_part_fail(self):
         import oakwonder.pagecheck as PCK
@@ -267,11 +272,7 @@ class ColourByNumberReadabilityTest(unittest.TestCase):
         bad = PCK.cbc_issues(self.act, self.art, self.svg(self.L["labels"], dark), None, is_key=True)
         self.assertTrue(any("unreadable" in m for m in bad), bad)
         self.assertEqual(PCK.cbc_issues(self.act, self.art, self.svg(self.L["labels"], dark), None, is_key=False), [])
-        # drop every numeral of the longest region except one: part of it has no numeral
-        by_id = {}
-        for lb in self.L["labels"]:
-            by_id.setdefault(lb["id"], []).append(lb)
-        big = max(by_id.values(), key=len)
-        kept = [lb for lb in self.L["labels"] if lb not in big[1:]]
+        # drop one numeral: that region has none
+        kept = self.L["labels"][:-1]
         miss = PCK.cbc_issues(self.act, self.art, self.svg(kept), None, is_key=False)
         self.assertTrue(any("no numeral" in m for m in miss), miss)

@@ -102,7 +102,10 @@ def _placeholder_cover(C: dict) -> str:
     so it must look like a clean cover rather than carry long banner text that runs off
     the page - that used to fail the whole build on a page that never ships.
     """
-    lines, size = _wrap_title(C["title"])
+    # A repaired file once arrived wrapped in "content_top" and lost its title, which surfaced
+    # as KeyError: 'title' after the art was already paid for (b266cd89). The cover can
+    # always fall back to the order term: a missing title is not a reason to kill a build.
+    lines, size = _wrap_title(C.get("title") or C.get("term") or "Printable Practice")
     block_h = len(lines) * int(size * 1.25)
     y = 430 - block_h // 2
     out = "".join(T(408, y + i * int(size * 1.25) + size, line, size, bold=True)

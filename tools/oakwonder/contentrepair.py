@@ -38,6 +38,16 @@ VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg", "PreK-only", "
 
 
 def _write(path: Path, content: dict) -> None:
+    # A repair may hand back the packet wrapped in "content_top" (it copies the shape reference
+    # it is shown), which silently drops title/term/grade to the root and kills the build later
+    # with KeyError: 'title'. Flatten it here, keeping whatever the root already has.
+    top = content.pop("content_top", None)
+    if isinstance(top, dict):
+        for k, v in top.items():
+            if content.get(k) in (None, "", [], {}):
+                content[k] = v
+    if not content.get("title") and content.get("term"):
+        content["title"] = str(content["term"]).title()
     tmp = path.with_name(path.name + ".candidate")
     tmp.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(path)

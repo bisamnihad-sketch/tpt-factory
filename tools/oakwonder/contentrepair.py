@@ -106,6 +106,13 @@ def commit(cpath: Path, content: dict, ask, model: str, rounds: int | None = Non
                 print("    -", e[:180])
             if round_no >= rounds:
                 break
+            # Deterministic fixes first (no model call, no lost round): a dot count the band cannot
+            # use, a standard the renderer cannot honour, a title that promises what the pages do not.
+            from . import heal as HL
+            det = HL.apply_deterministic(candidate, errors)
+            if det:
+                print(f"  {label} gate: fixed without a model: " + "; ".join(det)[:200])
+                continue
             hints = forbidden_pairs(candidate, cpath.parent)
             ask_errors = (extra + errors + hints) if round_no == 0 else (errors + hints)
             # A mechanic-count error can only be fixed by changing a page's type, so the

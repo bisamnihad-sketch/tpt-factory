@@ -26,7 +26,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import competitors as CP, corpus as CO, grade as GR, mqa as MQA, packet as PK, variety as VY
+from . import competitors as CP, corpus as CO, grade as GR, gradeband as GB, mqa as MQA, packet as PK, variety as VY
 
 # Page types a blueprint may use per grade band. PreK is limited to answers a 4-year-old gives by
 # circling, tracing, coloring or matching (grade.PREK_NOT_ON_GRADE); the rest follow ANCHORS.
@@ -313,7 +313,9 @@ def _subject_mode(term: str) -> str:
 
 def allowed_types(band: str, term: str = "") -> list[str]:
     have = set(PK.TYPES) - {"custom_svg", "maze"}
-    base = [t for t in BAND_TYPES.get(band, BAND_TYPES["k"]) if t in have]
+    # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
+    # build dies at the gate with a plan the owner already approved (7f05d1b8).
+    base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]
     mode = _subject_mode(term)
     if mode == "ela":
         filtered = [t for t in base if t not in _ELA_EXCLUDED]

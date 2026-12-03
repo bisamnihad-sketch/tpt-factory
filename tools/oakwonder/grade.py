@@ -15,6 +15,7 @@ from __future__ import annotations
 import json, re, sys
 from pathlib import Path
 from .common import STUDIO
+from . import gradeband as GB
 
 # What "on grade" looks like, as a brief for the reviewer - deliberately prose, not limits.
 ANCHORS = {
@@ -170,17 +171,18 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
             for lk in ("items", "numbers"):
                 for n in (p.get(lk) or []):
                     c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
-                    if isinstance(c, (int, float)) and c > 10:
-                        out.append(f"PreK activity p{i} '{title}' uses number/count {c} > 10 (PreK max is 10, ideally 5).")
+                    if isinstance(c, (int, float)) and c > GB.BANDS["prek"]["legacy_max"]:
+                        out.append(f"PreK activity p{i} '{title}' uses number/count {c} > {GB.BANDS['prek']['legacy_max']} "
+                                   f"(PreK hard max; the band is numbers to {GB.BANDS['prek']['max_number']}).")
                     # The answer choices are what the child sees. Every PreK activity here states
                     # a numbers-to-5 band, so a choice of 6 on a five-object set teaches that 6
                     # is a plausible answer. The reviewer flagged this on three pages of a shipped
                     # packet while check_limits stayed silent (it only looked for >10).
                     if isinstance(n, dict):
                         for ch in (n.get("choices") or []):
-                            if isinstance(ch, (int, float)) and ch > 5:
+                            if isinstance(ch, (int, float)) and ch > GB.BANDS["prek"]["choice_max"]:
                                 out.append(f"PreK activity p{i} '{title}' offers choice {ch}, above "
-                                           f"the packet's own numbers-to-5 band.")
+                                           f"the packet's own numbers-to-{GB.BANDS['prek']['choice_max']} band.")
         elif key == "k":
             if t == "trace_sentences" and p.get("copy") is True:
                 out.append(f"Kindergarten activity p{i} '{title}' has trace_sentences copy=True "
@@ -188,8 +190,9 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
             for lk in ("items", "numbers"):
                 for n in (p.get(lk) or []):
                     c = (n.get("count") or n.get("whole") or n.get("total") or (int(n.get("a", 0)) + int(n.get("b", 0)))) if isinstance(n, dict) else n
-                    if isinstance(c, (int, float)) and c > 20:
-                        out.append(f"Kindergarten activity p{i} '{title}' uses number/count {c} > 20 (K max is 20).")
+                    if isinstance(c, (int, float)) and c > GB.BANDS["k"]["legacy_max"]:
+                        out.append(f"Kindergarten activity p{i} '{title}' uses number/count {c} > {GB.BANDS['k']['legacy_max']} "
+                                   f"(K hard max; new K pages stay within {GB.BANDS['k']['max_number']}).")
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
 
 
@@ -197,43 +200,18 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
 # model) or arithmetic. The PreK reviewer rejected every one of these on new builds (DeepSeek never
 # kept one; the few that shipped were hand-reviewed), and each rejection cost a rewrite plus a
 # 2-5 minute re-review. Catching them here costs nothing.
-K_NOT_ON_GRADE = {
-    "match_same": "matching identical pictures is PreK visual discrimination (PK.MD.2)",
-    "pattern_ab": "continuing AB picture patterns is PreK pattern work (PK.MD.1)",
-    "bigger_smaller": "picking the bigger of two pictures is PreK size readiness (PK.MD.1)",
-    "sequence_123": "ordering three story pictures is PreK sequencing (PK.MD.3)",
-    "dot_to_dot": "joining numbered dots is PreK number order (PK.CC.1)",
-    "order_by_size": "ordering three sizes is PreK measurement readiness (K compares two objects)",
-    "find_and_color": "finding and colouring pictures is PreK; K counts and records what it finds",
-}
+K_NOT_ON_GRADE = GB.K_NOT_ON_GRADE
 
 K_POOL = ("count_and_circle, count_and_write, ten_frames, addition_pictures, subtraction_crossout, "
           "missing_numbers, picture_graph, compare_quantities, category_sort, shape_hunt, "
           "trace_numbers, color_by_code")
 
-PREK_NOT_ON_GRADE = {
-    "count_and_write": "writing the numeral with no dotted model",
-    "missing_numbers": "writing missing numerals with no dotted model",
-    "number_bonds": "number bonds (part-part-whole is K)",
-    "number_line_jumps": "adding or subtracting on a number line",
-    "compare_quantities": "writing <, > or = symbols",
-    "addition_pictures": "addition (K)",
-    "subtraction_crossout": "subtraction (K)",
-    "letter_sound_write": "writing the letter for a sound with no dotted model",
-    "syllable_clap": "writing syllable count numeral with no dotted model",
-    "beginning_sound": "letter-sound work, which the PreK anchor leaves to Kindergarten "
-                       "(PreK is no reading beyond a name)",
-    "picture_sentence": "independent sentence writing with no dotted model",
-    "how_to_writing": "multi-step paragraph writing (1st-2nd grade)",
-    "opinion_writing": "opinion + reasons writing (1st-2nd grade)",
-    "fix_sentence": "sentence editing for capitalization and punctuation (1st-2nd grade)",
-    "friendly_letter": "five-part friendly letter writing (1st-2nd grade)",
-}
+PREK_NOT_ON_GRADE = GB.PREK_NOT_ON_GRADE
 
 # The on-grade page types per band, in one place: the planner's allowed list and this
 # checker disagreeing is how a PreK plan got approved for two beginning_sound pages and
 # died at the grade gate four steps into the build.
-K_MAX = 10              # matches ANCHORS["k"]: the reviewer judges against "numbers to 10"
+K_MAX = GB.BANDS["k"]["max_number"]       # one table: gradeband.BANDS
 K_WORD_SEARCH = {"words": 8, "letters": 6, "size": 8}
 
 
@@ -247,6 +225,12 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
     key = _grade_key(meta if _has_grade(meta) else content); out = []
     for i, a in enumerate(content.get("activities") or [], 1):
         t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        if key == "prek" and t == "dot_to_dot":
+            pic = str(p.get("picture") or "star").lower()
+            if pic not in GB.dot_pictures("prek") or int(p.get("max_num") or 10) > GB.BANDS["prek"]["dots"]:
+                out.append(f"PreK activity p{i} '{title}' is a dot_to_dot of '{pic}' with {p.get('max_num') or 10} dots; "
+                           f"PreK counts to {GB.BANDS['prek']['dots']}, so use one of "
+                           f"{', '.join(GB.dot_pictures('prek'))} with max_num {GB.BANDS['prek']['dots']} or fewer.")
         if key == "prek" and t in PREK_NOT_ON_GRADE:
             out.append(f"PreK activity p{i} '{title}' is {t} ({PREK_NOT_ON_GRADE[t]}), which the reviewer "
                        f"treats as Kindergarten; PreK answers are circled, traced, colored or matched "

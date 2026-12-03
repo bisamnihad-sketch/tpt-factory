@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -41,6 +42,88 @@ THANKS_MAX = 100          # characters; the thank-you page wraps at 60 per line
 THANKS_MAX_ERROR = 240
 
 
+_STOP = {"the", "a", "an", "and", "of", "to", "in", "on", "it", "for", "with", "your", "my", "by", "at", "is"}
+
+
+def _stem(w: str) -> str:
+    if w.endswith("ing") and len(w) > 5:
+        w = w[:-3]
+    if w.endswith("e") and len(w) > 3:
+        w = w[:-1]
+    for suf in ("ies", "es", "s"):
+        if w.endswith(suf) and len(w) > len(suf) + 2:
+            return w[: -len(suf)] + ("y" if suf == "ies" else "")
+    return w
+
+
+def title_tokens(title, act: dict | None = None) -> frozenset:
+    """Meaningful words of a page title: lower case, no stop words, singular. Numbers stay: Page 2 is not Page 3."""
+    words = re.findall(r"[a-z]+|\d+", str(title or "").lower())
+    return frozenset(_stem(w) for w in words if w not in _STOP and (len(w) > 1 or w.isdigit()))
+
+
+def _same_title(a: frozenset, b: frozenset) -> bool:
+    if not a or not b:
+        return False
+    return a == b or (min(len(a), len(b)) >= 2 and len(a & b) / len(a | b) >= 0.75)
+
+
+def collect_arts(obj) -> list[str]:
+    """Every picture name a page's params mention, at any depth (art, target_art, picture, others...)."""
+    out: list[str] = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("art", "target_art", "target", "picture", "name") and isinstance(v, str) and v.strip() and k != "name":
+                out.append(v.strip())
+            elif k in ("others", "arts") and isinstance(v, list):
+                out += [x for x in v if isinstance(x, str) and x.strip()]
+            else:
+                out += collect_arts(v)
+    elif isinstance(obj, list):
+        for x in obj:
+            out += collect_arts(x)
+    return out
+
+
+def _has_word(x) -> bool:
+    """An entry names something (a picture, a word); a bare numeral does not make a page distinct."""
+    if isinstance(x, str):
+        return len(x.strip()) > 1 and not x.strip().isdigit()
+    if isinstance(x, dict):
+        return any(_has_word(v) for v in x.values())
+    if isinstance(x, list):
+        return any(_has_word(v) for v in x)
+    return False
+
+
+def item_signature(prm: dict) -> frozenset:
+    """The entries a page asks about, as canonical strings (items, rows, words, pairs, sentences).
+    Bare numerals are left out: two PreK pages that both trace 1 to 5 are not the same entries."""
+    sig = set()
+    for key in ("items", "rows", "words", "pairs", "sentences"):
+        v = prm.get(key)
+        if isinstance(v, list):
+            for x in v:
+                if _has_word(x):
+                    sig.add(f"{key}:" + (x.strip().lower() if isinstance(x, str) else json.dumps(x, sort_keys=True, ensure_ascii=False)))
+    return frozenset(sig)
+
+
+def duplicate_items(prm: dict) -> list[str]:
+    """Identical entries inside one items/rows list (the same question printed twice)."""
+    dups = []
+    for key in ("items", "rows", "pairs", "sentences"):
+        v = prm.get(key)
+        if isinstance(v, list) and len(v) > 1:
+            seen = set()
+            for x in v:
+                sig = json.dumps(x, sort_keys=True, ensure_ascii=False) if not isinstance(x, str) else x.strip().lower()
+                if sig in seen:
+                    dups.append(f"{key}: {str(sig)[:50]}")
+                seen.add(sig)
+    return dups
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -56,14 +139,28 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     # b266cd89 shipped two "Count the Penguins" pages that every gate had passed.
     seen_titles: dict[str, int] = {}
     seen_pairs: dict[tuple[str, str], int] = {}
+    seen_sigs: list[tuple[int, str, frozenset]] = []
+    seen_loose: list[tuple[int, frozenset, str]] = []
+    dup_warnings: list[str] = []
     for i, a in enumerate(acts, 1):
         title_key = " ".join(str(a.get("title") or "").lower().split())
+        exact = bool(title_key) and title_key in seen_titles
         if title_key:
-            if title_key in seen_titles:
+            if exact:
                 errors.append(f"activity #{i} '{a.get('title')}' repeats the title of activity "
                               f"#{seen_titles[title_key]} - give each page its own title")
             else:
                 seen_titles[title_key] = i
+        # A title with one word changed ("Count the Penguins" / "Count the Penguin Friends") is the
+        # same page twice to a buyer. Compare titles by their meaningful words.
+        toks = title_tokens(a.get("title"), a)
+        if len(toks) >= 2:
+            hit = None if exact else next((j for j, t0, ty0 in seen_loose
+                                           if ty0 == str(a.get("type") or "") and _same_title(toks, t0)), None)
+            if hit:
+                errors.append(f"activity #{i} '{a.get('title')}' is nearly the same title as activity "
+                              f"#{hit} - name what this page does differently")
+            seen_loose.append((i, toks, str(a.get("type") or "")))
         prm = a.get("params") or {}
         art_key = str(prm.get("art") or prm.get("target_art") or "")
         if art_key:
@@ -73,7 +170,30 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                               f"(activity #{seen_pairs[pair]} already does that) - change the picture or the page type")
             else:
                 seen_pairs[pair] = i
+        # The same mechanic can hide inside params.items / rows / words: two pages of one type whose
+        # entries are (nearly) the same entries are one page twice, whatever the top-level art says.
+        t_ = str(a.get("type") or "")
+        isig = item_signature(prm)
+        if isig:
+            for j, t0, s0 in seen_sigs:
+                if t0 == t_ and len(isig) >= 2 and len(s0) >= 2 and len(isig & s0) / len(isig | s0) >= 0.8:
+                    errors.append(f"activity #{i} '{a.get('title')}' is {t_} with the same entries as activity "
+                                  f"#{j} - change what the child is asked, or the page type")
+                    break
+            seen_sigs.append((i, t_, isig))
+        elif prm and collect_arts(prm):
+            whole = frozenset([json.dumps(prm, sort_keys=True, ensure_ascii=False)])
+            for j, t0, s0 in seen_sigs:
+                if t0 == t_ and whole == s0:
+                    errors.append(f"activity #{i} '{a.get('title')}' is exactly activity #{j} again ({t_}, same params)")
+                    break
+            seen_sigs.append((i, t_, whole))
+        dup_items = duplicate_items(prm)
+        if dup_items:
+            dup_warnings.append(f"activity #{i} '{a.get('title')}' lists the same item more than once "
+                                f"({dup_items[0]})")
 
+    warnings.extend(dup_warnings)
     is_rebuild = bool(C.get("rebuild_of"))
     legacy = GR.is_legacy(p.parent)
 

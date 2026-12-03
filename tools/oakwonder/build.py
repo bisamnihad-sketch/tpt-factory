@@ -446,6 +446,7 @@ def run_order(
             repair_fn=lambda e, sw: _repair_content(b, e, allow_swap=sw, swaps=swaps),
             art_fn=lambda names: ART.run(b / "art_plan.json", only=names),
             deadline=lambda: deadline - time.monotonic(),
+            log=lambda m: (print(m, flush=True), PRG.heal_note(order_id, m.replace("heal: ", "", 1))),
         )
         for attempt in range(rounds + 1):
             if timed_out.is_set() or time.monotonic() >= deadline:

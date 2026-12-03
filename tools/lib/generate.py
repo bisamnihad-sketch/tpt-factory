@@ -1060,18 +1060,33 @@ class GenerationLog:
     def assets(self) -> set[str]:
         return {entry["asset"] for entry in self.entries()}
 
-    def cost_estimate(self, prices: dict[str, float] | None = None) -> float:
-        """Total estimated spend for this log, using published per-image prices."""
+    # Magnific bills in credits (GPT Image 2: 33 / 152 / 640 per image at low / medium / high, x1 / x2 / x3
+    # at 1K / 2K / 4K - docs.magnific.com) and publishes no per-image dollar price for the models this
+    # pipeline uses, so its cost is reported as UNKNOWN rather than invented.
+    UNPRICED_MODELS = ("gpt-2-mini",)
+
+    def cost_report(self, prices: dict[str, float] | None = None) -> dict:
+        """{'usd': known spend, 'images': n, 'unknown': n images with no published price, 'cached': n}"""
         table = prices or {"1K": 0.0336, "2K": 0.0504, "4K": 0.0756}
-        total = 0.0
-        for entry in self.entries():
-            if str(entry.get("model", "")).startswith("grok-imagine"):
+        total, unknown, cached = 0.0, 0, 0
+        entries = self.entries()
+        for entry in entries:
+            model = str(entry.get("model", ""))
+            if model == "cache" or str(entry.get("source", "")).startswith("cache:"):
+                cached += 1                          # a reused picture costs nothing
+            elif model.startswith("grok-imagine"):
                 total += 0.04
-            elif str(entry.get("model", "")) == "z-image":
+            elif model == "z-image":
                 total += 0.004                      # Kie.ai z-image, flat per image
+            elif model in self.UNPRICED_MODELS or model.startswith("magnific") or ":gpt-2" in model:
+                unknown += 1
             else:
                 total += table.get(entry.get("image_size", "1K"), 0.0)
-        return round(total, 4)
+        return {"usd": round(total, 4), "images": len(entries), "unknown": unknown, "cached": cached}
+
+    def cost_estimate(self, prices: dict[str, float] | None = None) -> float:
+        """Known spend only (see cost_report for how many images have no published price)."""
+        return self.cost_report(prices)["usd"]
 
 
 def generate_pair(

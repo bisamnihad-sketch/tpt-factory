@@ -24,6 +24,19 @@ def save(oid, d):
     os.replace(tmp, p)                                   # atomic: the dashboard never reads half a file
 def load(oid): return json.loads(path(oid).read_text(encoding="utf-8"))
 
+def heal_note(oid, text):
+    """Record a self-healing action on the progress file (dashboard-readable, never raises)."""
+    try:
+        d = load(oid)
+        h = d.setdefault("healed", [])
+        if text not in h:
+            h.append(str(text)[:240])
+        d["healed"] = h[-20:]
+        save(oid, d)
+    except Exception:  # noqa: BLE001 - visibility must never break a build
+        pass
+
+
 def init(oid, n, slug=""):
     pages = [{"id": f"a{i}", "label": f"Activity {i}", "status": "pending"} for i in range(1, n + 1)]
     pages += [{"id": f"k{i}", "label": f"Answer key {i}", "status": "pending"} for i in range(1, n + 1)]

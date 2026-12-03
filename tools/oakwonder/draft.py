@@ -180,8 +180,11 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
                 f"- NEVER use these PreK-only mechanics in a K packet: {bad}. "
                 f"Use on-grade K mechanics instead: {GR.K_POOL}.")
     band += "\n- Match the same grade expectations the cold reviewer uses:\n" + GR.ANCHORS[gkey]
-    band += (f"\n- dot_to_dot pictures are limited to these outlines: {', '.join(sorted(AE._OUTLINES))}.")
     band += "\n" + _structure_rules(n, gkey)
+    from . import gradeband as GB
+    gl = GB.prompt_lines(gkey)
+    if gl:
+        band += "\nGRADE LIMITS (one table, enforced by the gate):\n" + "\n".join(gl)
     shape = ""
     if example:
         first = example["activities"][0]
@@ -362,7 +365,7 @@ def _named_pages(errors: list[str], n_acts: int) -> list[int]:
     for e in errors:
         # "pdf p3 (front): ..." names a PDF page, not activity 3; the cover, the contents and
         # the thank-you page are not activities. Never aim an activity repair at them.
-        if re.match(r"\s*(pdf p\d+|packet:|marketing|title_rule|art:)", e):
+        if re.match(r"\s*(pdf p\d+|packet:|marketing|title_rule|art:)", e) and "activity #" not in e:
             continue
         act_nums = [int(m) for m in re.findall(r"activity #(\d+)\b", e)]
         if act_nums:

@@ -329,18 +329,21 @@ class HealerTest(unittest.TestCase):
         self.assertEqual(len(self.repairs), 1)
 
     def test_repair_returning_nothing_escalates_to_a_swap(self):
+        (self.b / "content.json").write_text(json.dumps({"thanks_line": "Thanks!", "activities": []}))
         h = self.healer(repair=lambda e, sw: sw)
-        res = h.heal(2, ["activity #3 'X': needs params.items"], "3")
+        res = h.heal(2, ["activity #3 'X': the directions are too long for the grade"], "3")
         self.assertTrue(res.progress)
         self.assertEqual([sw for _e, sw in self.repairs], [False, True])
 
     def test_nothing_works_gives_a_plain_reason(self):
+        (self.b / "content.json").write_text(json.dumps({"thanks_line": "Thanks!", "activities": []}))
         h = self.healer(repair=lambda e, sw: False)
         res = h.heal(2, ["activity #3 'X': needs params.items"], "3")
         self.assertFalse(res.progress)
         self.assertIn("needs params.items", res.give_up)
 
     def test_same_failure_is_not_retried_forever(self):
+        (self.b / "content.json").write_text(json.dumps({"thanks_line": "Thanks!", "activities": []}))
         h = self.healer(repair=lambda e, sw: True)
         n = 0
         while True:

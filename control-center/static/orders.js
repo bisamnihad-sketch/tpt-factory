@@ -299,13 +299,13 @@
       <a class="link" href="/api/orders/${esc(o.id)}/hermes/log" target="_blank" rel="noopener">View log</a>
     </div>`;
     if (o.status === "Hermes done") {
-      html += `<p class="note ok">Done${r.output_folder ? ": " + esc(r.output_folder) : ""}${r.summary ? " — " + esc(String(r.summary).slice(0, 200)) : ""}</p>`;
+      html += `<p class="note ok">Done${r.output_folder ? ": " + esc(r.output_folder) : ""}${r.summary ? " — " + esc(OW.plain(String(r.summary).slice(0, 200))) : ""}</p>`;
     }
     if (o.status === "Needs review") {
-      html += `<p class="note bad">Finished, but QA did not pass. Check the product${r.summary ? " (" + esc(String(r.summary).slice(0, 160)) + ")" : ""} in Products, or rebuild.</p>`;
+      html += `<p class="note bad">Finished, but QA did not pass. Check the product${r.summary ? " (" + esc(OW.plain(String(r.summary).slice(0, 160))) + ")" : ""} in Products, or rebuild.</p>`;
     }
     if (o.status === "Hermes failed" || o.status === "Hermes stopped") {
-      html += `<p class="note bad">${esc(OW.statusLabel(o.status))}: ${esc(String(r.reason || "").slice(0, 240))}</p>`;
+      html += `<p class="note bad">${esc(OW.statusLabel(o.status))}: ${esc(OW.plain(String(r.reason || "").slice(0, 240)))}</p>`;
     }
     return html;
   }

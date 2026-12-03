@@ -2003,9 +2003,9 @@ def hermes_start(o, user=None):
     exe = os.path.expanduser(c["bin"])
     if runner == "hermes":
         if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
-            return {"ok": False, "error": "hermes not found at %s (set hermes.bin in config.json)" % exe}
+            return {"ok": False, "error": "build runner not found at %s (check build settings in config.json)" % exe}
         if not os.path.isfile(os.path.join(proj, "HERMES_PLAYBOOK.md")):
-            return {"ok": False, "error": "HERMES_PLAYBOOK.md not found in %s" % proj}
+            return {"ok": False, "error": "build instructions file not found in %s" % proj}
     now = datetime.now().astimezone().isoformat(timespec="seconds")
     clean_term = SBX.sanitize_text(o.get("term") or "", max_len=120)
     clean_notes = SBX.sanitize_text(o.get("notes") or "", max_len=500)
@@ -2077,7 +2077,7 @@ def hermes_check(o, user=None):
     elif not alive and o.get("status") == "Building (Hermes)":
         pr = PROCS.get(o["hermes_pid"]); code = pr.returncode if pr else None
         o["status"] = "Hermes failed"; o["hermes_finished"] = now
-        o["hermes_result"] = {"reason": "Hermes exited (code %s) without writing done.json or failed.json; see the log" % code}
+        o["hermes_result"] = {"reason": "The build stopped (code %s) without reporting a result; see the log" % code}
     stale = alive and o.get("status") == "Building (Hermes)"
     return {"state": o["status"], "alive": alive, "pid": o["hermes_pid"],
             "result": None if stale else o.get("hermes_result")}
@@ -2841,12 +2841,27 @@ class H(BaseHTTPRequestHandler):
             self.wfile.write(b)
 
     def send_file(self, code, path, ctype="application/octet-stream", headers=None):
-        size = os.path.getsize(path)
+        st = os.stat(path); size = st.st_size
+        # Images (covers, thumbnails, page renders) may be re-used by the browser for a minute and are
+        # revalidated by ETag after that. "no-store" made every list refresh refetch every cover, which
+        # showed as blank squares. Everything else (JSON, JS, CSS, PDFs) stays uncached.
+        is_img = code == 200 and ctype.startswith("image/")
+        etag = '"%x-%x"' % (int(st.st_mtime), size) if is_img else None
+        if etag and etag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            self.send_response(304); self.cors()
+            for k, v in self.SECURITY_HEADERS.items(): self.send_header(k, v)
+            self.send_header("ETag", etag); self.send_header("Cache-Control", "private, max-age=60, must-revalidate")
+            self.send_header("Content-Length", "0"); self.end_headers()
+            return
         self.send_response(code); self.send_header("Content-Type", ctype + "; charset=utf-8"); self.cors()
         for k, v in self.SECURITY_HEADERS.items(): self.send_header(k, v)
         for k, v in (headers or {}).items(): self.send_header(k, v)
         self.send_header("Vary", "Accept-Encoding")
-        self.send_header("Content-Length", str(size)); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(size))
+        if etag:
+            self.send_header("ETag", etag); self.send_header("Cache-Control", "private, max-age=60, must-revalidate")
+        else:
+            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if getattr(self, "command", "GET") != "HEAD":
             with open(path, "rb") as f:

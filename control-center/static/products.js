@@ -21,6 +21,7 @@
 
   let psort = store.get("ow.prodSort", null) || { key: "built", dir: -1 };
   let loading = false;
+  let lastSig = "";
   let lastFocus = null;
   const LB = { list: [], i: 0 };
 
@@ -76,22 +77,26 @@
     const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 160) : purl(p, p.thumb)) : "";
     const img = p.thumb
       ? `<img class="pthumb" width="44" height="44" alt="" src="${tsrc}" data-img> `
-      : `<div class="pthumb none">no image</div>`;
-    const ak = p.activities != null ? `${p.activities} / ${p.keys ?? "—"}` : "—";
+      : `<div class="pthumb none">${p.empty ? "empty" : "no image"}</div>`;
+    const ak = p.bundle_members ? `${p.bundle_members} packets`
+      : p.activities != null ? `${p.activities} / ${p.keys ?? "—"}` : "—";
+    const akTip = p.bundle_members ? "Bundle of " + p.bundle_members + " packets"
+      : p.activities != null ? `${p.activities} activity pages / ${p.keys ?? 0} answer-key pages in the PDF` : "";
+    const emptyBadge = p.empty ? `<span class="badge badge-neutral" title="This folder has no files yet: nothing was built here">Empty folder</span>` : "";
     const tone = STATUS_TONE[p.status] || "neutral";
     const opts = (data().statuses || []).map(s => `<option${s === p.status ? " selected" : ""}>${esc(s)}</option>`).join("");
 
     return `<div class="prow" data-detail="${esc(p.id)}" tabindex="0" role="button" aria-label="Open details for ${esc(p.title)}">
       <div class="pthumb-cell">${img}</div>
       <div class="p-main">
-        <div class="p-title">${esc(p.title)}${mkBadge(p)}${tptBadge(p)}</div>
+        <div class="p-title">${esc(p.title)}${emptyBadge}${p.empty ? "" : mkBadge(p)}${p.empty ? "" : tptBadge(p)}</div>
         <div class="p-sub">products/${esc(p.id)}${p.rebuild_of ? " · rebuild of " + esc(p.rebuild_of) : ""}</div>
         ${p.review ? `<div class="p-links"><a href="${purl(p, p.review)}" target="_blank" rel="noopener">REVIEW.md</a>${p.notes ? " · " + esc(p.notes) : ""}</div>`
           : p.notes ? `<div class="p-links">${esc(p.notes)}</div>` : ""}
       </div>
       <div class="p-cell p-grades" data-label="Grades">${(p.grades || []).map(g => `<span class="gtag ${gradeClass(g)}">${esc(g)}</span>`).join(" ") || "—"}</div>
       <div class="p-cell num" data-label="Pages">${p.pages ?? "—"}</div>
-      <div class="p-cell num" data-label="Act. / keys">${ak}</div>
+      <div class="p-cell num" data-label="Activities / keys"${akTip ? ` title="${esc(akTip)}"` : ""}>${ak}</div>
       <div class="p-cell" data-label="Built by">${esc(OW.builderLabel(p.built_by))}</div>
       <div class="p-cell" data-label="Built">${shortDate(p.built)}</div>
       <div class="p-cell p-status" data-label="Status">
@@ -177,11 +182,16 @@
     </div>`).join("");
   }
 
-  async function loadProducts() {
+  async function loadProducts(force) {
     if (loading) return;
     loading = true;
     try {
       const d = await api("/api/products");
+      const sig = JSON.stringify(d);
+      // Same data as last time: leave the rows alone so covers don't reload and an open
+      // status dropdown isn't torn down by the 15-second refresh.
+      if (!force && sig === lastSig && $("#pb").children.length) { OW.state.products = d; return; }
+      lastSig = sig;
       OW.state.products = d;
       const curStatus = $("#pstat").value;
       $("#pstat").innerHTML = '<option value="">All statuses</option>'
@@ -437,7 +447,7 @@
       else if (s.state === "form_filled_not_submitted") toast("Form filled, not submitted", "info");
       else if (s.state) toast("Upload finished: " + s.state, "error");
       else toast("Upload stopped — see tpt-upload.log", "error");
-      try { await loadProducts(); } catch (x) { /* noop */ }
+      try { await loadProducts(true); } catch (x) { /* noop */ }
     };
     setTimeout(tick, 5000);
   }
@@ -580,7 +590,7 @@
       try {
         const rep = await api("/api/uploads/reconcile", "POST", {});
         toast(`TpT sync: ${rep.live_count || 0} live, ${(rep.draft_verified || []).length} draft, ${(rep.ready_to_upload || []).length} ready`, "ok");
-        await loadProducts();
+        await loadProducts(true);
       } catch (x) { toast(x.message, "error"); }
       finally { syncBtn.disabled = false; syncBtn.textContent = old; }
     });
@@ -622,7 +632,7 @@
       try {
         const res = await api("/api/uploads/queue", "POST", { slugs, submit: true });
         toast(`Queued ${(res.queued || []).length} product(s) for TpT draft upload`, "ok");
-        await loadProducts();
+        await loadProducts(true);
       } catch (x) { toast(x.message, "error"); }
     });
 
@@ -694,7 +704,7 @@
         try {
           await api("/api/products/" + encodeURIComponent(p.id) + "/remove", "POST", {});
           toast("Moved to the archive", "ok");
-          await loadProducts();
+          await loadProducts(true);
         } catch (x) { toast(x.message, "error"); }
         return;
       }
@@ -712,8 +722,8 @@
       const sel = e.target.closest("select[data-st]");
       if (!sel) return;
       api("/api/products/" + encodeURIComponent(sel.dataset.st), "PUT", { status: sel.value })
-        .then(() => { toast("Status saved", "ok"); return loadProducts(); })
-        .catch(x => toast(x.message, "error"));
+        .then(() => { toast("Status saved", "ok"); return loadProducts(true); })
+        .catch(x => { toast(x.message, "error"); loadProducts(true).catch(() => {}); });
     });
 
     $("#prl").addEventListener("click", async e => {
@@ -722,7 +732,7 @@
       try {
         await api("/api/products/" + encodeURIComponent(b.dataset.restore) + "/restore", "POST", { path: b.dataset.path });
         toast("Product restored", "ok");
-        await loadProducts();
+        await loadProducts(true);
       } catch (x) { toast(x.message, "error"); }
     });
 
@@ -779,5 +789,5 @@
   window.addEventListener("scroll", closeMenus, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 
-  OW.products = { init, load: loadProducts };
+  OW.products = { init, load: () => loadProducts(true) };
 })();

@@ -1064,7 +1064,7 @@ body.rail-open, body.det-open { overflow: hidden; }
   .d-act .btn { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .thead-disc, .drow { grid-template-columns: 40px minmax(110px, 1fr) 104px 70px 88px 60px 78px 86px 246px; gap: 8px; min-width: 0; }
   .tlist-head.thead-terms, .trow { min-width: 0; grid-template-columns: 54px minmax(130px, 2fr) 130px minmax(80px, 1fr) 44px 70px 84px 74px 58px minmax(150px, 210px); }
-  .tlist-head.thead-products, .prow { min-width: 0; grid-template-columns: 44px minmax(160px, 2.4fr) 76px 48px 70px 80px 88px 120px 54px 120px; gap: 8px; }
+  .tlist-head.thead-products, .prow { min-width: 0; grid-template-columns: 44px minmax(160px, 2.4fr) 76px 52px 108px 80px 88px 120px 54px 100px; gap: 8px; }
 }
 @media (min-width: 961px) and (max-width: 1180px) {
   .tlist-head.thead-terms, .trow, .tlist-head.thead-products, .prow, .thead-disc, .drow { min-width: 980px; }
@@ -1127,3 +1127,36 @@ body.rail-open, body.det-open { overflow: hidden; }
   .cat-kpi { padding: 11px 12px; }
   .cat-kpi-n { font-size: 18px; }
 }
+
+
+/* ============================================================================
+   Pass 3 (2026-12-03): safe areas on every fixed or edge-anchored surface.
+   env(safe-area-inset-*) is 0 on screens without a notch / home bar, so these
+   only change anything on notched phones and in landscape.
+   ========================================================================== */
+main { padding-left: calc(var(--pad) + var(--safe-l)); padding-right: calc(var(--pad) + var(--safe-r)); padding-bottom: calc(56px + var(--safe-b)); }
+.rail { padding-left: calc(12px + var(--safe-l)); }
+.detail-pane { padding-top: calc(22px + var(--safe-t)); padding-right: calc(24px + var(--safe-r)); padding-bottom: calc(40px + var(--safe-b)); }
+.pdet-x { top: calc(14px + var(--safe-t)); right: calc(16px + var(--safe-r)); }
+.lb-close { top: calc(20px + var(--safe-t)); right: calc(24px + var(--safe-r)); }
+.lb-nav.prev { left: calc(24px + var(--safe-l)); }
+.lb-nav.next { right: calc(24px + var(--safe-r)); }
+.lightbox figure { max-width: calc(100vw - 2 * max(16px, var(--safe-l), var(--safe-r))); max-height: calc(100vh - 2 * max(16px, var(--safe-t), var(--safe-b))); }
+@supports (height: 100dvh) { .lightbox figure { max-height: calc(100dvh - 2 * max(16px, var(--safe-t), var(--safe-b))); } }
+.modal { max-width: calc(100vw - 2 * max(12px, var(--safe-l), var(--safe-r))); max-height: calc(100vh - 24px - var(--safe-t) - var(--safe-b)); }
+@supports (height: 100dvh) { .modal { max-height: calc(100dvh - 24px - var(--safe-t) - var(--safe-b)); } }
+.toast-stack { bottom: calc(18px + var(--safe-b)); }
+@media (max-width: 960px) {
+  .rail { padding-left: calc(12px + var(--safe-l)); }
+}
+@media (max-width: 640px) {
+  main { padding-bottom: calc(40px + var(--safe-b)); }
+  /* the 640px toast rule sets left/right to 14px; keep it clear of the notch edges */
+  .toast-stack { left: calc(14px + var(--safe-l)); right: calc(14px + var(--safe-r)); bottom: calc(14px + var(--safe-b)); }
+  .modal { width: min(96vw, calc(100vw - 2 * max(12px, var(--safe-l), var(--safe-r)))); }
+}
+
+/* Product cover boxes: a fixed square with a neutral fill, so a cover still decoding
+   never collapses the row or flashes a different colour. */
+.pthumb-cell { background: var(--surface-2); }
+.pthumb.none { display: grid; place-items: center; width: 100%; height: 100%; font-size: 10px; color: var(--ink-3); text-align: center; }

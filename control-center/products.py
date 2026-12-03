@@ -200,6 +200,16 @@ def scan(ctx, orders, user_id=None):
         if not isinstance(s, str): s = json.dumps(s, ensure_ascii=False)
         mm = re.search(r"(\d+)\s+activit\w*\s+pages?\D{0,30}?(\d+)\s+(?:matching\s+)?answer\s+keys?", s, re.I)
         if mm: acts, keys = int(mm.group(1)), int(mm.group(2))
+        # Activities / answer keys: count them from the page check of the finished PDF when it exists.
+        # The order summary text is free-form, often stale after a rebuild, and the old fallback copied
+        # the activity count into "keys" even when the packet has fewer answer-key pages.
+        members = None
+        pc = _rj(os.path.join(d, "qa", "pages.json"), None)
+        if isinstance(pc, dict) and isinstance(pc.get("pages"), list) and pc["pages"]:
+            kinds = [str((e or {}).get("kind") or "") for e in pc["pages"] if isinstance(e, dict)]
+            na, nk, nm = kinds.count("activity"), kinds.count("key"), kinds.count("bundle-member")
+            if nm and not na: members = nm; acts = keys = None
+            elif na: acts, keys = na, nk
         built_by = pj.get("built_by") or ("Hermes" if ln.get("order_id") else "other")
         if pdf: built = _iso(os.path.getmtime(os.path.join(d, pdf)))
         elif files: built = _iso(max(os.path.getmtime(os.path.join(d, f)) for f in files))
@@ -207,7 +217,7 @@ def scan(ctx, orders, user_id=None):
         built = ln.get("finished") or pj.get("built_at") or built
         status = m.get("status") or (m.get("stage") if m.get("stage") in STATUSES else None) or ("Ready for review" if ln.get("qa_passed") else "Draft")
         rows.append({"id": slug, "title": title, "grades": grades, "pages": pdf_pages(os.path.join(d, pdf)) if pdf else None,
-            "activities": acts, "keys": keys, "built_by": built_by, "built": built, "status": status,
+            "activities": acts, "keys": keys, "bundle_members": members, "empty": not files, "built_by": built_by, "built": built, "status": status,
             "qa_passed": ln.get("qa_passed", pj.get("qa_passed")), "pdf": pdf, "thumb": thumb, "cover": cover,
             "listing": "listing.json" if lj else ("listing.md" if "listing.md" in files else None),
             "review": "REVIEW.md" if "REVIEW.md" in files else None, "order_id": ln.get("order_id"),

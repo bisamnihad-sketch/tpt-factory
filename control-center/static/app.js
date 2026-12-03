@@ -24,7 +24,7 @@
       if (res.status === 401 && path !== "/api/auth/login" && !location.pathname.startsWith("/login")) {
         location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
       }
-      const err = new Error(data.error || "HTTP " + res.status);
+      const err = new Error(plain(data.error) || "HTTP " + res.status);
       err.status = res.status;
       err.data = data;
       throw err;
@@ -36,6 +36,14 @@
   const statusLabel = s => STATUS_LABELS[s] || s || "—";
   const BUILDER_LABELS = { Hermes: "Studio build", other: "Manual" };
   const builderLabel = s => BUILDER_LABELS[s] || s || "—";
+  // Older build records and a few server messages still name the internal build worker. Show plain wording.
+  const plain = t => String(t ?? "").replace(/\b(the )?Hermes( agent)?\b/gi, (m, the, ag, off) => off === 0 ? "The studio build" : "the studio build");
+  // Minutes from the server (e.g. 654.1) as "10h 54m"; start-to-finish clock time, so waiting and restarts count.
+  const minLabel = m => {
+    if (m == null || isNaN(m)) return "—";
+    const t = Math.round(m);
+    return t >= 60 ? Math.floor(t / 60) + "h " + (t % 60) + "m" : (m < 1 ? "<1m" : t + "m");
+  };
   const parseDate = s => { if (!s) return null; const d = new Date(s); return isNaN(d.getTime()) ? null : d; };
   const fmt = s => { const d = parseDate(s); return d ? d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "—"; };
   const shortDate = s => { const d = parseDate(s); return d ? d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—"; };
@@ -62,7 +70,7 @@
     const el = document.createElement("div");
     el.className = "toast toast-" + kind;
     el.setAttribute("role", kind === "error" || kind === "warn" ? "alert" : "status");
-    el.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg">${esc(message)}</span>`;
+    el.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg">${esc(plain(message))}</span>`;
     box.appendChild(el);
     requestAnimationFrame(() => el.classList.add("in"));
     const kill = () => { el.classList.remove("in"); setTimeout(() => el.remove(), 180); };
@@ -286,7 +294,7 @@
             <td>${esc(b.term || b.id)}${b.error ? `<div class="muted small">${esc(b.error.slice(0, 90))}</div>` : ""}</td>
             <td class="mono small">${esc((b.grades || []).join(", ") || "—")}</td>
             <td><span class="pill">${esc(b.status || "—")}</span></td>
-            <td class="r mono small">${b.duration_min != null ? esc(b.duration_min + "m") : "—"}</td>
+            <td class="r mono small"${b.duration_min != null ? ` title="Start to finish, including any time spent waiting or restarted (${esc(b.duration_min)} min)"` : ""}>${esc(minLabel(b.duration_min))}</td>
             <td class="r mono small">${b.images != null ? esc(b.images) : "—"}</td>
           </tr>`).join("")
         + `</tbody></table>`
@@ -302,7 +310,7 @@
           <div class="cat-kpi"><span class="cat-kpi-n">${esc(q.bonus_credits || 0)}</span><span class="cat-kpi-l">Bonus credits</span></div>
         </div>
         <p class="small muted" style="margin-bottom:10px">
-          Store: <b>${esc(me.store_name || "—")}</b> · Drive: <b>${esc(me.drive_folder_name || me.store_name || "—")}</b> (${esc(me.drive_email || "not set")})
+          Store: <b>${esc(me.store_name || "—")}</b> · Drive folder: <b>${esc(me.drive_folder_name || me.store_name || "—")}</b>${me.drive_email ? ` · shared with ${esc(me.drive_email)}` : " · not shared with a Gmail address"}
           ${q.reset_at ? " · Daily reset " + esc(new Date(q.reset_at).toLocaleString()) : ""}
         </p>
         <h3 class="subhead" style="margin:10px 0 6px">Recent builds</h3>
@@ -493,7 +501,7 @@
   /* ------------------------------------------------------------ export */
   Object.assign(OW, {
     $, $$, esc, api, toast, copy, modal, confirm: confirmOpts, btnClass,
-    fmt, shortDate, statusLabel, builderLabel, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
+    fmt, shortDate, statusLabel, plain, minLabel, builderLabel, dur, gradeClass, debounce, store, showPanel, imgFail, data: api_data,
     refreshQuota, openAccountModal,
     state: OW.state || { terms: null, orders: [], products: null, webhook: null, queue: null },
     GRADES: ["PreK", "K", "1st", "2nd"],

@@ -192,7 +192,7 @@
       const stageTxt = b.current_step
         ? `<div class="small muted">${b.percent != null ? esc(String(b.percent)) + "% · " : ""}${esc(b.current_step)}${b.current_item ? " — " + esc(b.current_item.slice(0, 60)) : ""}</div>`
         : b.error
-          ? `<div class="small" style="color:var(--danger,#b91c1c)">${esc(b.error.slice(0, 120))}</div>`
+          ? `<div class="small" style="color:var(--danger,#b91c1c)">${esc(OW.plain(b.error.slice(0, 120)))}</div>`
           : "";
       const canPause = b.status === "building" || b.status === "queued";
       const canResume = b.status === "paused";

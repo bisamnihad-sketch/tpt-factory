@@ -210,55 +210,161 @@ def summarise(products: list[dict], grade: str | None = None) -> dict:
     }
 
 
+_GRADE_TOK = {"k": "kindergarten", "kinder": "kindergarten", "kindergarten": "kindergarten",
+              "prek": "prek", "pre-k": "prek", "preschool": "prek", "pk": "prek",
+              "first": "1st", "1st": "1st", "second": "2nd", "2nd": "2nd", "third": "3rd", "3rd": "3rd"}
+
+
+def _norm_query(term: str | None, grade: str | None = None) -> tuple:
+    """Order-kept, de-duplicated word tuple of a TpT search, grade words folded together.
+
+    'thanksgiving activities kindergarten' + grade 'K' and the cache entry for the plain query
+    'thanksgiving activities kindergarten' are the same search; 'thanksgiving math games' K and
+    'thanksgiving math games' 1st are NOT.
+    """
+    words = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)?", f"{term or ''} {grade or ''}".lower())
+    out: list[str] = []
+    for w in words:
+        w = _GRADE_TOK.get(w, w)
+        if w == "grade" or w in out:
+            continue
+        out.append(w)
+    return tuple(out)
+
+
+def _subject_counts(summ: dict, products=None) -> tuple[list[str], dict]:
+    """(ranked subject areas, counts) of one competitor scan.
+
+    Newer scans store summary.subject_areas / summary.subjects. Older ones predate that, but every
+    rival product still carries its TpT taxonomy slugs ("tags": ["basic-operations", "numbers", ...]),
+    so the same top-24 count summarise() does is recomputed from them here (no new TpT fetch).
+    """
+    ranked = list((summ or {}).get("subject_areas") or [])
+    counts = dict((summ or {}).get("subjects") or {})
+    if not ranked and not counts and products:
+        c: dict[str, int] = {}
+        for p in list(products)[:24]:
+            subs = p.get("subjects") or classify(p.get("tags") or [])["subjects"]
+            for s in subs:
+                c[s] = c.get(s, 0) + 1
+        # equal counts: a subject in the same group as the leading competitor subject first
+        # (a single rival filed under "Calculus" must not outrank one filed under "Reading" for a
+        # K writing search), then the order the rivals rank in
+        from . import tpt_vocab as TV
+        grp = getattr(TV, "SUBJECT_GROUP", {}) or {}
+        order = list(c)
+        lead = grp.get(max(order, key=lambda k: (c[k], -order.index(k)))) if order else None
+        counts = dict(sorted(c.items(), key=lambda kv: (-kv[1], grp.get(kv[0]) != lead, order.index(kv[0]))))
+        ranked = list(counts)[:3]
+    ranked += [k for k, _ in sorted(counts.items(), key=lambda kv: -kv[1]) if k not in ranked]  # stable
+    return ranked, counts
+
+
+def _scan_query(term: str, grade: str | None) -> str:
+    """The query scan() sends for term + grade."""
+    return term if not grade or re.search(r"\b%s\b" % re.escape(grade.lower()), term.lower()) else f"{term} {grade}"
+
+
+def _cache_matches(term: str | None, grade: str | None, query: str | None = None) -> list[Path]:
+    """Competitor caches for exactly this search (same term AND grade), best match first.
+
+    Tier 0: the cache file scan() itself would write for term/grade (or the blueprint's query).
+    Tier 1: a cache whose stored query is the same TpT query string.
+    Tier 2: same words once grade spellings are folded ('kindergarten' == 'K', 'preschool' == 'PreK').
+    Never a different term or a different grade.
+    """
+    keys = []
+    if term:
+        keys.append(_key(term, grade))
+    if query:
+        keys.append(_key(query, ""))
+    out = [CACHE / f"{k}.json" for k in dict.fromkeys(keys) if (CACHE / f"{k}.json").is_file()]
+    exact = {q.strip().lower() for q in ([_scan_query(term, grade)] if term else []) + ([query] if query else [])}
+    want = {_norm_query(q) for q in exact}
+    tiered = []
+    if want and CACHE.is_dir():
+        for f in CACHE.glob("*.json"):
+            if f in out:
+                continue
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            dq = str(d.get("query") or (_scan_query(d["term"], d.get("grade")) if d.get("term") else "")).strip().lower()
+            got = {_norm_query(d.get("term"), d.get("grade")), _norm_query(dq)}
+            if dq and dq in exact:
+                tiered.append((1, str(d.get("fetched_at") or ""), f))
+            elif got & want:
+                # same words: a cache with the very same term string beats a re-worded one
+                same_term = str(d.get("term") or "").strip().lower() == str(term or "").strip().lower()
+                tiered.append((2 if same_term else 3, str(d.get("fetched_at") or ""), f))
+    tiered.sort(key=lambda t: (t[0], [-ord(ch) for ch in t[1]]))
+    return out + [f for _, _, f in tiered]
+
+
+# World-language leaves (French, Spanish, ASL...) are filed by translated editions of a rival;
+# an English packet is not one, unless its own term names the language.
+def _foreign(subject: str, term: str | None) -> bool:
+    from . import tpt_vocab as TV
+    grp = (getattr(TV, "SUBJECT_GROUP", {}) or {}).get(subject)
+    return grp == "world languages" and subject.lower() not in (term or "").lower()
+
+
 def planned_subjects(order_id: str | None = None, term: str | None = None, grade: str | None = None,
                      valid=None, skip=()) -> dict:
     """The subject areas the blueprint planning's top TpT competitors file their listings under.
 
     Source order (the first source that has any competitor subject data wins; sources are never mixed):
       1. the order's blueprint: control-center/data/blueprints/<order_id>.json  market.summary
-      2. the shared competitor cache for the same term/grade (also the blueprint's own query)
-    Within a source: summary["subject_areas"] (top 3 by count, see summarise()), topped up with the
-    next most common entries of summary["subjects"] when some of those are not selectable.
-    `valid` limits the result to selectable leaf names; `skip` drops names never to be auto-picked.
+         (or, for older blueprints, the taxonomy slugs of its market.top rivals)
+      2. the competitor cache for the SAME search (blueprint/order term + grade, or the blueprint's
+         query): summary.subject_areas, or recomputed from the rivals' stored taxonomy slugs
+    The term/grade come from the blueprint, else orders/<order_id>.json, else the caller.
+    Within a source: top 3 by count, topped up with the next most common subjects when some are not
+    selectable. `valid` limits the result to selectable leaf names; `skip` drops names never to be
+    auto-picked. A world-language leaf (French, Spanish...) is skipped unless the term names it.
     Returns {"subjects": [<= 3 leaves], "source": "blueprint:<id>" | "competitor-cache:<file>" | None,
-             "raw": [...]}.  Nothing here is derived from our own activities.
+             "raw": [...], "counts": {...}}.  Nothing here is derived from our own activities.
     """
-    cands: list[tuple[str, dict]] = []
+    cands: list[tuple[str, dict, list]] = []
     bterm, bgrade, bquery = term, grade, None
     if order_id:
         bp_path = ROOT / "control-center" / "data" / "blueprints" / f"{order_id}.json"
+        od_path = ROOT / "orders" / f"{order_id}.json"
+        if bp_path.is_file():
+            try:
+                bp = json.loads(bp_path.read_text(encoding="utf-8"))
+                mk = bp.get("market") or {}
+                cands.append((f"blueprint:{order_id}", mk.get("summary") or {}, mk.get("top") or []))
+                bterm, bgrade, bquery = bp.get("term") or term, bp.get("grade") or grade, mk.get("query")
+            except Exception:
+                pass
+        elif od_path.is_file():
+            try:
+                od = json.loads(od_path.read_text(encoding="utf-8"))
+                bterm = od.get("term") or term
+                bgrade = (od.get("grades") or [grade])[0] or grade
+            except Exception:
+                pass
+    for f in _cache_matches(bterm, bgrade, bquery):
         try:
-            bp = json.loads(bp_path.read_text(encoding="utf-8"))
-            mk = bp.get("market") or {}
-            cands.append((f"blueprint:{order_id}", mk.get("summary") or {}))
-            bterm, bgrade, bquery = bp.get("term") or term, bp.get("grade") or grade, mk.get("query")
+            d = json.loads(f.read_text(encoding="utf-8"))
+            cands.append((f"competitor-cache:{f.name}", d.get("summary") or {}, d.get("products") or []))
         except Exception:
             pass
-    keys = []
-    if bterm:
-        keys.append(_key(bterm, bgrade))
-    if bquery:
-        keys.append(_key(bquery, ""))
-    for k in dict.fromkeys(keys):
-        try:
-            d = json.loads((CACHE / f"{k}.json").read_text(encoding="utf-8"))
-            cands.append((f"competitor-cache:{k}.json", d.get("summary") or {}))
-        except Exception:
-            pass
-    for src, summ in cands:
-        ranked = list(summ.get("subject_areas") or [])
-        counts = summ.get("subjects") or {}
-        ranked += [k for k, _ in sorted(counts.items(), key=lambda kv: -kv[1]) if k not in ranked]
+    for src, summ, prods in cands:
+        ranked, counts = _subject_counts(summ, prods)
         if not ranked:
             continue
         out: list[str] = []
         for a in ranked:
-            if (valid is None or a in valid) and a not in skip and a not in out:
+            if (valid is None or a in valid) and a not in skip and a not in out and not _foreign(a, bterm):
                 out.append(a)
             if len(out) >= 3:
                 break
-        return {"subjects": out, "source": src, "raw": list(summ.get("subject_areas") or [])}
-    return {"subjects": [], "source": None, "raw": []}
+        return {"subjects": out, "source": src, "raw": ranked[:3], "counts": counts,
+                "term": bterm, "grade": bgrade}
+    return {"subjects": [], "source": None, "raw": [], "counts": {}, "term": bterm, "grade": bgrade}
 
 
 def scan(term: str, grade: str | None = None, refresh: bool = False, fetch=None) -> dict:

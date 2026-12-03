@@ -159,10 +159,43 @@ def finish_key(src: Path, dst: Path, palette=("#E03A2F", "#F28C28", "#F6D23A", "
         p = (int(x * (rgb.width - 1)), int(y * (rgb.height - 1)))
         if all(c > 200 for c in rgb.getpixel(p)):
             ImageDraw.floodfill(rgb, p, hexrgb(palette[i % len(palette)]), thresh=60); n += 1
+    n += _fill_enclosed(rgb, alpha, palette, n)
     if not n:
         return dst
     out = rgb.convert("RGBA"); out.putalpha(alpha); out.save(dst)
     return dst
+
+
+def _fill_enclosed(rgb, alpha, palette, start: int = 0, min_px: int = 150) -> int:
+    """Colour every white pocket still enclosed by the outline. The seeded pass trusts a seed point
+    found on a thumbnail; a thin region (a sled's rope loop) puts that seed on an anti-aliased edge and
+    is skipped, which left a white hole in the answer key and failed the page. This pass works on the
+    real pixels and does not need a seed."""
+    try:
+        import numpy as np
+        from scipy import ndimage
+    except Exception:  # noqa: BLE001 - without them the seeded pass above is all there is
+        return 0
+    a = np.asarray(rgb).copy()
+    solid = np.asarray(alpha) > 0
+    white = (a > 200).all(axis=2) & solid
+    lab, cnt = ndimage.label(white)
+    if not cnt:
+        return 0
+    border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
+    # transparent pixels around the picture are outside as well: a pocket touching them is not enclosed
+    outside = ndimage.binary_dilation(~solid, iterations=2)
+    border |= set(np.unique(lab[outside & white]).tolist())
+    sizes = ndimage.sum(white, lab, index=range(1, cnt + 1))
+    done = 0
+    for i, size in enumerate(sizes, 1):
+        if i in border or size < min_px:
+            continue
+        a[lab == i] = hexrgb(palette[(start + done) % len(palette)])
+        done += 1
+    if done:
+        rgb.paste(Image.fromarray(a))
+    return done
 
 
 def crayon_texture(colored_page: Path, plain_page: Path, dst: Path) -> Path:

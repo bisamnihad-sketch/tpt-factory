@@ -140,3 +140,22 @@ class ColourRegionsTest(unittest.TestCase):
         c = content([act("color_by_code", "Sled", art="s", code={"1": ["red", "#E03A2F"]}, regions=[[20, 20, "1"]])])
         self.assertTrue(HL.normalize_content(c))
         self.assertEqual(c["activities"][0]["params"]["regions"], [[0.2, 0.2, "1"]])
+
+
+class KeyFillTest(unittest.TestCase):
+    def test_a_thin_enclosed_pocket_is_coloured_without_a_seed(self):
+        from PIL import Image, ImageDraw
+        import oakwonder.lineart as LA
+        import oakwonder.pagecheck as PCK
+        d = Path(tempfile.mkdtemp(prefix="key-"))
+        im = Image.new("RGBA", (300, 300), (255, 255, 255, 0))
+        dr = ImageDraw.Draw(im)
+        dr.rectangle([10, 10, 290, 290], fill=(255, 255, 255, 255), outline=(0, 0, 0, 255), width=6)
+        dr.rectangle([100, 100, 200, 200], outline=(0, 0, 0, 255), width=6)        # an enclosed box
+        im.save(d / "a.png")
+        key = d / "key.png"
+        Image.open(d / "a.png").save(key)
+        LA.finish_key(d / "a.png", key)
+        out = Image.open(key).convert("RGBA")
+        bg = Image.new("RGBA", out.size, "white"); bg.alpha_composite(out)
+        self.assertEqual(PCK.uncolored_holes(bg.convert("RGB"), (0, 0, 300, 300), min_px=300), [])

@@ -440,6 +440,13 @@ def act_color_by_code(art, p, workdir: Path):
         regs = fixed
     except Exception:
         pass
+    # two numerals printed on top of each other (a seed moved onto the same white region) fail the page's
+    # collision check; one numeral per spot is all a child needs
+    placed = []
+    for x, y, c in regs:
+        if all((x - u) ** 2 + (y - v) ** 2 > 0.09 ** 2 for u, v, _c in placed):
+            placed.append((x, y, c))
+    label_regs = placed
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
     colored = lineart.finish_key(art.path(name), colored)
     iw, ih = Image.open(art.path(name)).size; bw = 640
@@ -461,7 +468,7 @@ def act_color_by_code(art, p, workdir: Path):
             b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx}' stroke='#000' stroke-width='2.5'/>"
             b += T(le + 2 * r + 14, y + 6, f"({num}) {word}", fs, "start")
         b += art.img(88, art_y, bw, bh, name, colored if k else None)
-        for x, y, c in regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True)
+        for x, y, c in label_regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True)
         return b, ""
     return fn
 

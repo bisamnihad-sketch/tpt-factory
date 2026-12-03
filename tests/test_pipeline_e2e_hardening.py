@@ -180,6 +180,72 @@ class HealthProbeTests(unittest.TestCase):
         self.assertTrue(rep["checks"]["drive"]["quota_has_room"])
 
 
+
+    def _write_pinterest_ok(self):
+        (self.pdir / "state.json").write_text(json.dumps({
+            "last_sync": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pending": 0,
+        }))
+
+    def _insert_audit_fail(self, slug: str, detail: str, hours_ago: float = 1):
+        ts = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        SDB.execute(
+            "INSERT INTO audit_log(ts, action, target, detail) VALUES(?, 'drive_deliver_failed', ?, ?)",
+            (ts, slug, detail),
+        )
+
+    def test_audit_failure_ignored_when_drive_json_is_done(self):
+        truncated = (
+            "auto: upload of pack-a-packet.pdf failed after 3 tries: "
+            "<HttpError 403 when requesting https://www.googleapis.com/upload/drive/v3/files"
+            "?fields=id%2Cname%2Csize%2CwebViewL"
+        )
+        self._insert_audit_fail("pack-a", truncated, hours_ago=22)
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        (self.root / "products" / "pack-a" / "drive.json").write_text(json.dumps({
+            "status": "done",
+            "tried_at": now,
+            "delivered_at": now,
+            "error": "",
+        }))
+        self._write_pinterest_ok()
+        # Even if the live quota check cannot run, a completed delivery clears the stale audit row.
+        rep = self._collect_drive_only(None)
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertNotIn("drive_quota", ids)
+        self.assertNotIn("drive_delivery", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "ok")
+        self.assertEqual(rep["checks"]["drive"]["failed_24h"], 0)
+
+    def test_truncated_quota_audit_clears_when_drive_has_room(self):
+        truncated = (
+            "auto: upload of pack-a-packet.pdf failed after 3 tries: "
+            "<HttpError 403 when requesting https://www.googleapis.com/upload/drive/v3/files"
+            "?fields=id%2Cname%2Csize%2CwebViewL"
+        )
+        self._insert_audit_fail("pack-a", truncated, hours_ago=1)
+        self._write_pinterest_ok()
+        rep = self._collect_drive_only({"usage": 47916627196, "limit": 5497558138880})
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertNotIn("drive_quota", ids)
+        self.assertNotIn("drive_delivery", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "ok")
+        self.assertTrue(rep["checks"]["drive"]["quota_has_room"])
+
+    def test_truncated_quota_audit_remains_when_live_check_fails(self):
+        truncated = (
+            "auto: upload of pack-a-packet.pdf failed after 3 tries: "
+            "<HttpError 403 when requesting https://www.googleapis.com/upload/drive/v3/files"
+            "?fields=id%2Cname%2Csize%2CwebViewL"
+        )
+        self._insert_audit_fail("pack-a", truncated, hours_ago=1)
+        self._write_pinterest_ok()
+        rep = self._collect_drive_only(None)
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertIn("drive_quota", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "critical")
+
+
     def test_alert_dedup_and_recovery(self):
         state_file = str(self.root / "alert_state.json")
         rep_bad = {

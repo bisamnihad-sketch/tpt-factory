@@ -170,7 +170,32 @@ def _quota_has_room(quota: dict | None) -> bool | None:
 
 def _is_quota_error(err: str) -> bool:
     low = (err or "").lower()
-    return "quota" in low or "storage" in low
+    if "quota" in low or "storage" in low:
+        return True
+    # Older audit rows were stored at 206 chars and cut off before "quota"/"storage".
+    # The auto-deliver quota failure was HttpError 403 on the Drive upload endpoint.
+    if "httperror 403" in low and (
+        "googleapis.com/upload/drive" in low or "/drive/v3/files" in low
+    ):
+        return True
+    return False
+
+
+def _drive_records_for_slug(root: str, slug: str) -> list[dict]:
+    if not slug:
+        return []
+    paths = [os.path.join(root, "products", slug, "drive.json")]
+    paths.extend(glob.glob(os.path.join(root, "workspaces", "*", "products", slug, "drive.json")))
+    recs: list[dict] = []
+    for fp in paths:
+        if os.path.isfile(fp):
+            recs.append(_read_json(fp, {}) or {})
+    return recs
+
+
+def _drive_delivery_succeeded(root: str, slug: str) -> bool:
+    """True when the product's current drive.json already records a successful delivery."""
+    return any((d or {}).get("status") == "done" for d in _drive_records_for_slug(root, slug))
 
 
 def _check_drive(root: str, now: datetime) -> tuple[dict, list[dict]]:
@@ -199,7 +224,8 @@ def _check_drive(root: str, now: datetime) -> tuple[dict, list[dict]]:
                 if dt >= cutoff_24h:
                     failed_24h += 1
 
-    # Also check audit_log for recent failures not yet reflected or across tenants
+    # Also check audit_log for recent failures not yet reflected or across tenants.
+    # A later successful delivery (drive.json status=done) supersedes a historical audit failure.
     audit_fails = 0
     audit_err = ""
     try:
@@ -207,9 +233,15 @@ def _check_drive(root: str, now: datetime) -> tuple[dict, list[dict]]:
             "SELECT ts, target, detail FROM audit_log WHERE action = 'drive_deliver_failed' AND ts >= ? ORDER BY id DESC LIMIT 20",
             (cutoff_24h.isoformat(timespec="seconds"),),
         )
-        audit_fails = len(rows)
-        if rows:
-            audit_err = str(rows[0].get("detail") or "")[:400]
+        kept = []
+        for row in rows or []:
+            slug = str(row.get("target") or "").strip()
+            if _drive_delivery_succeeded(root, slug):
+                continue
+            kept.append(row)
+        audit_fails = len(kept)
+        if kept:
+            audit_err = str(kept[0].get("detail") or "")[:400]
     except Exception:
         pass
 

@@ -77,6 +77,10 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             # here, in the words of the contract, while the repair can still act on it.
             errors.append(f"activity #{i} '{title}': {t} needs params.{need} (non-empty); "
                           f"found params keys {sorted(prm)}")
+        if t == "color_by_code":
+            from . import colorsense as CS
+            for msg in CS.check(prm.get("art", ""), prm.get("code") or {}, prm.get("regions") or []):
+                errors.append(f"activity #{i} '{title}': {msg}")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
         if t == "read_and_match":

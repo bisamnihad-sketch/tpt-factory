@@ -22,6 +22,14 @@ F = "font-family='Andika'"
 # The planner names a list param by feel: groups, cards, patterns. A renderer reads the
 # contract name first and these synonyms after it, so a rewrite cannot hand back a page
 # whose params the layout cannot read (that surfaced as KeyError: 'items' at render time).
+# The colour a code word must actually be. A planner's hex is a hint, never the contract: a
+# near-black swatch reads as gray and a "black" legend entry then fails its own page check.
+CODE_COLORS = {
+    "black": "#111111", "white": "#FFFFFF", "gray": "#8A8A8A", "grey": "#8A8A8A",
+    "red": "#E03A2F", "orange": "#F08A24", "yellow": "#F7D117", "green": "#3FA45B",
+    "blue": "#4A90D9", "purple": "#8E5BD0", "pink": "#E86FA8", "brown": "#8A5A2B",
+}
+
 PARAM_ALIASES = {
     "items": ("groups", "cards", "pictures", "objects"),
     "rows": ("patterns", "sequences", "lines"),
@@ -361,7 +369,12 @@ def act_maze(art, p):
 def act_color_by_code(art, p, workdir: Path):
     """params: art, code {"1": ["red", "#E03A2F"], ...}, regions [[x_frac, y_frac, "1"], ...]
     Student page: art with code numbers on each region + legend. Key: the same art colored in."""
-    name = p.get("art") or ""; code = p.get("code") or {}; regs = _params(p, "regions")
+    name = p.get("art") or ""; code = dict(p.get("code") or {}); regs = _params(p, "regions")
+    # The legend word is the contract, the hex is a hint: a planner writing #2B2B2B for "black"
+    # produced a swatch that reads as gray and failed the colour-key check on page 15 of
+    # b266cd89. Normalise every swatch to the colour it is named after.
+    code = {str(k): [v[0], CODE_COLORS.get(str(v[0]).lower(), v[1]) if isinstance(v, (list, tuple)) and len(v) > 1 else v]
+            for k, v in code.items()}
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
     colored = lineart.finish_key(art.path(name), colored)
     from PIL import Image

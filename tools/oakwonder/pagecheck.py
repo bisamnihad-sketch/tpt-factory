@@ -209,8 +209,14 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         ok("key is a copy of its activity", lost / nA < 0.03, f"{lost / nA:.1%} of activity p{act_p}'s print is missing on the key")
         redK = _count(red_mask(im)); redA = _count(red_mask(A)); colK = _count(color_mask(im)); colA = _count(color_mask(A))
         is_color = a.get("type") == "color_by_code"
-        ok("key has answers", (colK - colA) > 0.02 * W * H if is_color else (redK - redA) > 150,
-           f"{redK - redA} new red px" + (f", {colK - colA} new colored px" if is_color else ""))
+        if is_color:
+            # A black-and-white picture coloured by a black/white/orange code adds very few
+            # *saturated* pixels, so the old 2%-colored rule failed a correctly coloured key
+            # (b266cd89 p29). What matters is that the key differs from the blank activity.
+            changed = _count(ImageChops.difference(im, A).convert("L").point(lambda v: 255 if v > 10 else 0))
+            ok("key has answers", changed > 0.02 * W * H, f"{changed} px differ from the activity")
+        else:
+            ok("key has answers", (redK - redA) > 150, f"{redK - redA} new red px")
         hidden = _count(ImageChops.multiply(dark_mask(A, 60).filter(__import__("PIL.ImageFilter", fromlist=["x"]).MinFilter(3)), red_mask(im)))
         ok("answers do not hide printed text", hidden / nA < 0.06, f"{hidden / nA:.1%} of the printed marks are painted over in red" if hidden / nA >= 0.06 else "")
         if is_color:

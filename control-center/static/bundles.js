@@ -200,7 +200,7 @@
   function existingRow(p) {
     const tsrc = thumbUrl(p);
     return `<div class="prow bnd-existing" data-slug="${esc(p.id)}">
-      <div class="pthumb-cell">${tsrc ? `<img class="pthumb" loading="lazy" alt="" src="${tsrc}" data-img>` : `<div class="pthumb none">no image</div>`}</div>
+      <div class="pthumb-cell">${tsrc ? `<img class="pthumb" width="44" height="44" alt="" src="${tsrc}" data-img>` : `<div class="pthumb none">no image</div>`}</div>
       <div class="p-main">
         <div class="p-title">${esc(p.title)}</div>
         <div class="p-sub">products/${esc(p.id)} · ${p.pages ?? "?"} pages${(p.grades || []).length ? " · " + p.grades.join(", ") : ""}</div>

@@ -75,7 +75,7 @@
   function prodRow(p) {
     const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 160) : purl(p, p.thumb)) : "";
     const img = p.thumb
-      ? `<img class="pthumb" loading="lazy" alt="" src="${tsrc}" data-img> `
+      ? `<img class="pthumb" width="44" height="44" alt="" src="${tsrc}" data-img> `
       : `<div class="pthumb none">no image</div>`;
     const ak = p.activities != null ? `${p.activities} / ${p.keys ?? "—"}` : "—";
     const tone = STATUS_TONE[p.status] || "neutral";

@@ -1046,16 +1046,25 @@ body.rail-open, body.det-open { overflow: hidden; }
 /* keyboard focus */
 .tab:focus-visible, .btn:focus-visible, .sh:focus-visible, .mobile-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Discover row actions: a neat 3-column button grid (never a ragged wrap) */
-.d-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; justify-content: stretch; }
-.d-act .btn { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.thead-disc, .drow { grid-template-columns: 40px minmax(110px, 1fr) 104px 70px 88px 60px 78px 86px 246px; gap: 8px; }
+/* Product list covers: give the image a definite box (global img{max-width:100%}
+   cannot collapse it). List thumbs are eager — loading=lazy inside .table-card
+   (overflow-x:auto computes overflow-y to auto) can leave in-view rows blank. */
+.pthumb-cell { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.pthumb { width: 44px; height: 44px; max-width: none; object-fit: cover; display: block; }
 
-/* Laptop widths: tables only need min-width below the card layout breakpoint if they truly cannot fit */
+/* Latest DB backup names are long; wrap instead of ellipsizing mid-word.
+   Other KPI values stay nowrap so "0/2 · 0 q" cannot split. */
+#ahBackup { white-space: normal; overflow: visible; text-overflow: unset; overflow-wrap: anywhere; font-size: 15px; line-height: 1.25; }
+
+/* Desktop Discover: tidy 3-column action grid. Must stay inside min-width 961px —
+   an unscoped grid-template-columns override left mobile named areas in the
+   first narrow track, so suggestion rows collapsed to ~one column. */
 @media (min-width: 961px) {
+  .d-act { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; justify-content: stretch; }
+  .d-act .btn { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thead-disc, .drow { grid-template-columns: 40px minmax(110px, 1fr) 104px 70px 88px 60px 78px 86px 246px; gap: 8px; min-width: 0; }
   .tlist-head.thead-terms, .trow { min-width: 0; grid-template-columns: 54px minmax(130px, 2fr) 130px minmax(80px, 1fr) 44px 70px 84px 74px 58px minmax(150px, 210px); }
   .tlist-head.thead-products, .prow { min-width: 0; grid-template-columns: 44px minmax(160px, 2.4fr) 76px 48px 70px 80px 88px 120px 54px 120px; gap: 8px; }
-  .thead-disc, .drow { min-width: 0; }
 }
 @media (min-width: 961px) and (max-width: 1180px) {
   .tlist-head.thead-terms, .trow, .tlist-head.thead-products, .prow, .thead-disc, .drow { min-width: 980px; }
@@ -1105,8 +1114,12 @@ body.rail-open, body.det-open { overflow: hidden; }
   .cat-sub .adm, .cat-sub .adm tbody, .cat-sub .adm tr { display: revert; width: auto; }
   .cat-sub .adm td { white-space: nowrap; }
   .cat-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .drow .c-act.d-act { display: flex; flex-wrap: wrap; }
-  .drow .d-act .btn { width: auto; }
+  .pthumb-cell { width: 52px; height: 52px; min-width: 52px; min-height: 52px; }
+  .pthumb { width: 52px; height: 52px; }
+  .drow .c-act.d-act, .drow .d-act { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; }
+  .drow .d-act .btn { width: auto; max-width: 100%; overflow: visible; text-overflow: unset; }
+  /* Score label sits above the pill so they cannot overlap */
+  .drow .d-score, .drow .c-score { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; }
 }
 @media (max-width: 640px) {
   .modal { width: 96vw; }

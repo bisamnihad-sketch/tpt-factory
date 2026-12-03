@@ -288,3 +288,24 @@ class CostAndVisibilityTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StuckPageTest(unittest.TestCase):
+    def test_same_page_reworded_by_reviewer_gets_a_swap_on_second_hit(self):
+        import tempfile, json as _j
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp()); (d / "content.json").write_text(_j.dumps({"grade": "PreK", "activities": []}))
+        calls = []
+        h = HL.Healer(d, lambda e, sw: calls.append(sw) or True, sleep=lambda s: None, deadline=lambda: 9999, log=lambda m: None)
+        h.heal(2, ["p11 'Winter Clothing Sort': text labels need reading"], "3 Content & Grade Check")
+        h.heal(2, ["p11 'Winter Clothes Sort': category pills are text-only"], "3 Content & Grade Check")
+        self.assertEqual(calls, [False, True])
+
+    def test_exit_4_before_the_art_step_is_not_an_image_outage(self):
+        import tempfile, json as _j
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp()); (d / "art_plan.json").write_text(_j.dumps({"items": [{"name": "sled"}]}))
+        f = HL.classify([], 4, "", d)
+        self.assertNotIn(HL.ART_MISSING, [x.kind for x in f])
+        (d / "art").mkdir()
+        self.assertIn(HL.ART_MISSING, [x.kind for x in HL.classify([], 4, "", d)])

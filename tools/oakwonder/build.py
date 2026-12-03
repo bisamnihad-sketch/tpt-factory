@@ -457,7 +457,12 @@ def run_order(
             try:
                 last_rc = AB.run_autobuild(b, order_id=order_id, repair=True)
             except SystemExit as exc:
-                last_rc = exc.code if isinstance(exc.code, int) else 4
+                if isinstance(exc.code, int):
+                    last_rc = exc.code
+                else:                      # a message, not an exit code (e.g. the reviewer returned bad JSON)
+                    last_rc = 1
+                    exc_text = f"{exc.code}"[:300]
+                    last_reason = exc_text
             except Exception as exc:
                 last_rc = 1
                 exc_text = f"{type(exc).__name__}: {exc}"[:300]

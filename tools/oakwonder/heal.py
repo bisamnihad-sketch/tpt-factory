@@ -287,7 +287,7 @@ def classify(errs: list[str], rc: int, step: str = "", b: Path | None = None) ->
     if rc == 4 and not any(f.kind in (ART_MISSING, ART_FILLED) for f in out):
         # exit 4 is "image generation OR PDF assembly". Waiting out a lane outage only helps when a
         # picture is really missing; otherwise it is an assembly hiccup and gets one clean retry.
-        if b is None or missing_art(b):
+        if b is None or ((b / "art").is_dir() and missing_art(b)):   # no art/ folder = the art step never started
             out.append(Failure(ART_MISSING, "autobuild exit 4: image generation failed"))
         else:
             out.append(Failure(ASSEMBLY, "autobuild exit 4: PDF assembly failed with all pictures present"))
@@ -337,6 +337,7 @@ class Healer:
         self.time_left = deadline or (lambda: 1e9)
         self.log = log
         self.seen: dict[str, int] = {}
+        self.page_hits: dict[str, int] = {}   # how often the same page was named, however the reviewer words it
         self.text_level = 0
         self.art_tries = 0
         self.history: list[str] = []          # every action taken, for the done.json / report
@@ -360,6 +361,10 @@ class Healer:
             res.give_up = "not enough build time left to repair and re-check"
             return res
         cpath = self.b / "content.json"
+        for key in {m for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX)
+                    for m in re.findall(r"\bp(\d+) '|activity #(\d+)", f.msg) for m in m if m}:
+            self.page_hits[key] = self.page_hits.get(key, 0) + 1
+        stuck = sorted(k for k, n in self.page_hits.items() if n >= 2)
 
         # 1. page text out of bounds on a fixed page: shorten the planner's free text
         if any(f.kind == PACKET_TEXT for f in fails) and cpath.is_file():
@@ -433,6 +438,9 @@ class Healer:
         named = [f.msg for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX)] + unredrawn
         if named and not res.progress:
             swap_first = any(f.swap for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX))
+            if stuck and not swap_first:
+                swap_first = True          # rewording the same page has not satisfied the reviewer: change its mechanic
+                self._say(f"page {', '.join(stuck)} keeps failing after rewrites; swapping its mechanic")
             ok = self._repair(named, swap_first)
             if not ok and not swap_first:
                 ok = self._repair(named, True)                 # repair returned nothing -> allow a mechanic swap

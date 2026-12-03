@@ -356,6 +356,7 @@ class HealerTest(unittest.TestCase):
 
     def test_image_outage_waits_then_gives_up_with_a_reason(self):
         (self.b / "art_plan.json").write_text(json.dumps({"items": [{"name": "hat"}]}))
+        (self.b / "art").mkdir(exist_ok=True)               # the art step has started
         h = self.healer()
         outcomes = [h.heal(4, [], "4 Art") for _ in range(4)]
         self.assertTrue(all(o.progress for o in outcomes[:3]))
@@ -462,6 +463,7 @@ class BuildLoopTest(unittest.TestCase):
             return 0
         BU.AB.run_autobuild = fake
         (self.b / "art_plan.json").write_text(json.dumps({"slug": self.slug, "items": [{"name": "hat"}]}))
+        (self.b / "art").mkdir(exist_ok=True)
         self.assertEqual(BU.run_order("o1", timeout_min=30), 0)
         self.assertEqual(waits, [45])
 

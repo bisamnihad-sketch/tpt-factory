@@ -18,6 +18,34 @@ from .common import STUDIO, ANSWER, PAGE_W as W, PAGE_H as H, esc, data_uri, fon
 from . import lineart
 
 F = "font-family='Andika'"
+
+# The planner names a list param by feel: groups, cards, patterns. A renderer reads the
+# contract name first and these synonyms after it, so a rewrite cannot hand back a page
+# whose params the layout cannot read (that surfaced as KeyError: 'items' at render time).
+PARAM_ALIASES = {
+    "items": ("groups", "cards", "pictures", "objects"),
+    "rows": ("patterns", "sequences", "lines"),
+    "words": ("word_bank", "words_list"),
+    "picture": ("art",),
+    "numbers": ("numerals",),
+}
+
+
+def _params(p: dict, key: str, default=None):
+    """Read a params value under its contract name, or the synonyms the planner uses."""
+    for k in (key, *PARAM_ALIASES.get(key, ())):
+        v = p.get(k)
+        if isinstance(v, list) and v:
+            return v
+    v = p.get(key)
+    if v is not None:
+        return v
+    for k in PARAM_ALIASES.get(key, ()):
+        v = p.get(k)
+        if v is not None:
+            return v
+    return default if default is not None else []
+
 def _int(v, default: int = 0) -> int:
     """A planner number that may be missing, null or a string. An explicit null means
     "not given" (the missing term of a number bond), so it takes the default instead of
@@ -238,7 +266,7 @@ def act_trace_numbers(art, p):
 
 def act_count_and_circle(art, p):
     """Count objects in each row and circle the matching numeral. params: items [{art, count, choices: [a,b,c]}] (up to 4)."""
-    items = p["items"][:4]                   # [{art, count, choices:[a,b,c]}]
+    items = _params(p, "items")[:4]          # [{art, count, choices:[a,b,c]}]
     def fn(k):
         b = o = ""
         rows = fill_rows(len(items), 186)
@@ -253,7 +281,7 @@ def act_count_and_circle(art, p):
 
 def act_count_and_write(art, p):
     """Count objects in each box and write the numeral. params: items [{art, count}] (up to 6)."""
-    items = p["items"][:6]                   # [{art, count}]
+    items = _params(p, "items")[:6]          # [{art, count}]
     def fn(k):
         b = o = ""
         rows = fill_rows(-(-len(items) // 2), 252)
@@ -268,7 +296,9 @@ def act_count_and_write(art, p):
 
 def act_match_same(art, p):
     """Draw a line matching each picture on the left to the same picture on the right. params: art [art_name, ...] (up to 4), order? [idx, ...]."""
-    L = p["art"][:4]; R = p.get("order") or [2, 3, 0, 1][:len(L)]
+    art_p = p.get("art") or p.get("arts") or []
+    L = (list(art_p)[:4] if isinstance(art_p, (list, tuple)) else [str(art_p)]) if art_p else []
+    R = p.get("order") or [2, 3, 0, 1][:len(L)]
     def fn(k):
         b = o = ""
         rows = fill_rows(len(L), 186)
@@ -331,7 +361,7 @@ def act_maze(art, p):
 def act_color_by_code(art, p, workdir: Path):
     """params: art, code {"1": ["red", "#E03A2F"], ...}, regions [[x_frac, y_frac, "1"], ...]
     Student page: art with code numbers on each region + legend. Key: the same art colored in."""
-    name = p["art"]; code = p["code"]; regs = p["regions"]
+    name = p.get("art") or ""; code = p.get("code") or {}; regs = _params(p, "regions")
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
     colored = lineart.finish_key(art.path(name), colored)
     from PIL import Image
@@ -358,7 +388,7 @@ def act_color_by_code(art, p, workdir: Path):
 
 def act_sequence_123(art, p):
     """Number the three pictures 1, 2, 3 in order. params: rows [[[art, 1..3], [art, 1..3], [art, 1..3]], ...] (up to 3 rows)."""
-    rows_p = p["rows"][:3]                     # [[[art, n], [art, n], [art, n]], ...]
+    rows_p = _params(p, "rows")[:3]            # [[[art, n], [art, n], [art, n]], ...]
     def fn(k):
         b = o = ""
         rows = fill_rows(len(rows_p), 252)
@@ -375,7 +405,7 @@ def act_sequence_123(art, p):
 
 def act_trace_words(art, p):
     """Trace dotted vocabulary words. params: words [{word, art?}] (up to 6)."""
-    words = p["words"][:6]                   # [{word, art?}]
+    words = _params(p, "words")[:6]          # [{word, art?}]
     def fn(k):
         b = o = ""
         rows = fill_rows(len(words), 122)
@@ -393,7 +423,7 @@ _MID = lambda x1, y, x2: f"<line x1='{x1}' y1='{y}' x2='{x2}' y2='{y}' stroke='#
 
 def act_trace_and_copy_words(art, p):
     """Trace the word, then copy it on the line below. params: words [{word, art?}] (up to 4)."""
-    words = p["words"][:4]                   # [{word, art?}] - trace the word, then copy it on your own
+    words = _params(p, "words")[:4]          # [{word, art?}] - trace the word, then copy it on your own
     def fn(k):
         b = o = ""
         rows = fill_rows(len(words), 184)
@@ -498,7 +528,7 @@ def act_label_picture(art, p):
     # items are [{art, word}] or the writer's [{art, answer}]: both name the same thing, and a
     # missing "word" used to raise KeyError and kill the packet (build bf1f5fa3).
     items = [dict(it, word=it.get("word") or it.get("answer") or "") if isinstance(it, dict) else
-             {"art": "", "word": str(it)} for it in (p["items"] or [])][:6]
+             {"art": "", "word": str(it)} for it in (_params(p, "items") or [])][:6]
     def fn(k):
         b = box(60, 182, 696, 68) + T(74, 222, "Word Bank", 22, "start", True)
         # words in the given order; the bank is one centred line, so a six-word bank would
@@ -687,7 +717,7 @@ def act_letter_sound_write(art, p):
     """Look at the picture, write the letter the word starts (or ends) with.
     With a `word`, the rest of the word is printed in bold and only the target letter is blank;
     without one (or word_frame=False), a plain writing box. params: [{art, word?, answer, pos?}]."""
-    items = p["items"][:6]
+    items = _params(p, "items")[:6]
     def fn(k):
         b = o = ""
         rows = fill_rows(-(-len(items) // 2), 252)
@@ -719,7 +749,7 @@ def act_letter_sound_write(art, p):
 def act_syllable_clap(art, p):
     """Clap the syllables: picture + word on the left, write how many claps in the box on the right.
     params: [{art, word, syllables|count|claps}]."""
-    items = p["items"][:6]
+    items = _params(p, "items")[:6]
     def fn(k):
         b = o = ""
         rows = fill_rows(-(-len(items) // 2), 252)
@@ -1188,7 +1218,7 @@ def preflight(C: dict) -> list[str]:
         p = a.get("params") or a
         kind = a.get("type") or ""
         title = a.get("title") or kind or "activity %d" % i
-        where = 'activity %d "%s"' % (i, title)
+        where = 'activity #%d "%s"' % (i, title)
         asked = _asked_count(a.get("instr"))
         if kind == "sentence_starter":
             words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("words") or [])][:6]
@@ -1208,6 +1238,16 @@ def preflight(C: dict) -> list[str]:
             if joined and _tw(joined, 13) > LABEL_W:
                 out.append("%s: bank line needs %d px at 13px, box is %d px — shorten the labels."
                            % (where, _tw(joined, 13), LABEL_W))
+        elif kind == "order_by_size":
+            for j, it in enumerate(p.get("items") or [], 1):
+                order = it.get("order") if isinstance(it, dict) else None
+                if not (isinstance(order, list) and sorted(order) == list(range(len(order))) and len(order) >= 2):
+                    out.append('%s: item %d needs "order" as a permutation of 0..%d (e.g. [2,0,1]); got %r.'
+                               % (where, j, max(0, len(order or [0, 1, 2]) - 1), order))
+        elif kind == "sequence_123":
+            for j, row in enumerate(p.get("rows") or [], 1):
+                if not (isinstance(row, list) and len(row) >= 2):
+                    out.append('%s: row %d needs a list of [art, position] pairs; got %r.' % (where, j, row))
         elif kind == "list_writing":
             words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("bank") or p.get("words") or [])][:6]
             for w in words:
@@ -1242,8 +1282,14 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     pages, TOC, ACTS = ["", "", ""], [], []
     for a in acts:
         maker = TYPES[a["type"]]
-        fn = maker(art, a.get("params", {}), out) if a["type"] == "color_by_code" else maker(art, a.get("params", {}))
-        n = len(pages) + 1; b, _ = fn(False)
+        try:
+            fn = maker(art, a.get("params", {}), out) if a["type"] == "color_by_code" else maker(art, a.get("params", {}))
+            n = len(pages) + 1; b, _ = fn(False)
+        except SystemExit:
+            raise
+        except Exception as e:      # a renderer refused this page's params: say which page
+            raise ContentError(['activity #%d "%s" (%s): %s — fix this page\'s params and build again.'
+                                % (len(pages) + 1, a.get("title") or "", a["type"], e)]) from e
         pages.append(svg(hdr(a["title"], a["instr"]) + b, n)); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
     LAST = len(pages)
     keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if needs_answer_key(a["type"])]

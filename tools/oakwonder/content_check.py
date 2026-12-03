@@ -21,6 +21,19 @@ from pathlib import Path
 from . import art as ART, grade as GR, mqa, packet as PK
 from . import variety as VY
 from . import corpus as CO
+
+# The list param each renderer needs, by its contract name. packet._params also accepts the
+# synonyms the planner invents (groups for items, patterns for rows), so this only fires when
+# the page really cannot be drawn.
+NEEDS_LIST = {
+    "count_and_circle": "items", "count_and_write": "items", "ten_frames": "items",
+    "addition_pictures": "items", "subtraction_crossout": "items",
+    "compare_quantities": "items", "bigger_smaller": "items", "order_by_size": "items",
+    "category_sort": "items", "sequence_123": "rows", "missing_numbers": "rows",
+    "pattern_ab": "rows", "shape_hunt": "rows", "trace_numbers": "numbers",
+    "trace_words": "words", "trace_and_copy_words": "words", "word_search": "words",
+    "match_same": "art", "dot_to_dot": "picture",
+}
 from . import activities_extra as AX
 
 
@@ -58,6 +71,12 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             if not allow_custom_svg and not is_rebuild and not legacy:
                 errors.append(f"activity p{i} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
         prm = a.get("params") or {}
+        need = NEEDS_LIST.get(t)
+        if need is not None and not legacy and not is_rebuild and not PK._params(prm, need):
+            # A page the renderer cannot read is a KeyError 20 minutes into the build; say it
+            # here, in the words of the contract, while the repair can still act on it.
+            errors.append(f"activity #{i} '{title}': {t} needs params.{need} (non-empty); "
+                          f"found params keys {sorted(prm)}")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
         if t == "read_and_match":

@@ -7,7 +7,7 @@ Pure Pillow; no numpy/scipy needed.
 """
 from __future__ import annotations
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from . import common as _C
 
 def clean(src: Path, dst: Path, thicken: int = 2, ink_threshold: int = 150, pad: int = 6) -> Path:
@@ -31,6 +31,63 @@ def clean(src: Path, dst: Path, thicken: int = 2, ink_threshold: int = 150, pad:
     rgb = Image.merge("RGB", [ink.point(lambda v: 0 if v == 0 else 255)] * 3)
     out = rgb.convert("RGBA"); out.putalpha(alpha)
     dst.parent.mkdir(parents=True, exist_ok=True); out.save(dst); return dst
+
+FILLED_LIMIT = 0.30      # more dark ink than this and a picture cannot be coloured in
+
+
+def ink_share(png: Path, size: int = 240) -> float:
+    """Share (0..1) of the picture's opaque pixels that are already dark ink.
+
+    One definition for every caller (content gate, art audit, cache screen), so a picture the
+    art step accepts is a picture the content gate accepts."""
+    im = Image.open(png).convert("RGBA")
+    im.thumbnail((size, size))
+    px = im.load()
+    solid = dark = 0
+    for y in range(im.size[1]):
+        for x in range(im.size[0]):
+            r, g, b, a = px[x, y]
+            if a > 0:
+                solid += 1
+                if r < 100 and g < 100 and b < 100:
+                    dark += 1
+    return dark / solid if solid else 0.0
+
+
+def is_filled(png: Path, limit: float = FILLED_LIMIT) -> bool:
+    try:
+        return ink_share(png) > limit
+    except Exception:  # noqa: BLE001 - an unreadable picture is not "filled", the other checks name it
+        return False
+
+
+def to_outline(src: Path, dst: Path, line: int = 3) -> Path:
+    """Turn a filled silhouette into a colourable outline: keep a `line`-px contour of the dark
+    ink, hollow out everything inside it. Deterministic, no model call. Used when a regenerated
+    picture still comes back filled, so a build is not lost to one stubborn clipart."""
+    im = Image.open(src).convert("RGBA")
+    alpha = im.getchannel("A")
+    g = im.convert("L")
+    ink = Image.eval(g, lambda v: 255 if v < 100 else 0)
+    ink = Image.composite(ink, Image.new("L", ink.size, 0), alpha.point(lambda v: 255 if v > 0 else 0))
+    shape = ink.filter(ImageFilter.MaxFilter(2 * line + 1))                 # close hairline gaps
+    inner = shape.filter(ImageFilter.MinFilter(2 * line + 1))
+    contour = ImageChops.subtract(shape, inner)
+    pad = line * 2
+    solid = ImageChops.lighter(contour, Image.eval(alpha, lambda v: 0))
+    bbox = solid.getbbox()
+    if not bbox:
+        raise ValueError(f"{src}: no shape to outline")
+    out = Image.new("RGBA", im.size, (255, 255, 255, 0))
+    mask_in = shape.point(lambda v: 255 if v else 0)                          # enclosed area stays white
+    out.paste(Image.new("RGBA", im.size, (255, 255, 255, 255)), (0, 0), mask_in)
+    out.paste(Image.new("RGBA", im.size, (0, 0, 0, 255)), (0, 0), contour)
+    x0, y0, x1, y1 = bbox
+    out = out.crop((max(0, x0 - pad), max(0, y0 - pad), min(im.width, x1 + pad), min(im.height, y1 + pad)))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    out.save(dst)
+    return dst
+
 
 def hexrgb(h: str): h = h.lstrip("#"); return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 

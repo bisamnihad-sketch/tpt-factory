@@ -37,6 +37,10 @@ NEEDS_LIST = {
 from . import activities_extra as AX
 
 
+THANKS_MAX = 100          # characters; the thank-you page wraps at 60 per line
+THANKS_MAX_ERROR = 240
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -72,6 +76,15 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
 
     is_rebuild = bool(C.get("rebuild_of"))
     legacy = GR.is_legacy(p.parent)
+
+    # Free text printed on the fixed pages (thank-you page) has a length budget. The packet
+    # renderer wraps it, and heal.normalize_content shortens it on every write, so a long line is
+    # only a warning here; one beyond any sane length is an error the planner must fix.
+    _tl = str(C.get("thanks_line") or "")
+    if len(_tl) > THANKS_MAX_ERROR:
+        errors.append(f"thanks_line is {len(_tl)} characters; keep it to one short sentence (max {THANKS_MAX})")
+    elif len(_tl) > THANKS_MAX:
+        warnings.append(f"thanks_line is {len(_tl)} characters (max {THANKS_MAX}); it will be shortened")
 
     custom_count = 0
     for i, a in enumerate(acts, 1):
@@ -119,22 +132,11 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             # colour, so a filled illustration ships a black page with an impossible key.
             art = p.parent / "art/clean" / f"{prm.get('art', '')}.png"
             if art.is_file():
-                from PIL import Image
-                im = Image.open(art).convert("RGBA")
-                im.thumbnail((240, 240))
-                w0, h0 = im.size
-                pxp = im.load()
-                solid = dark = 0
-                for yy in range(h0):
-                    for xx in range(w0):
-                        r0, g0, b0, a0 = pxp[xx, yy]
-                        if a0 > 0:
-                            solid += 1
-                            if r0 < 100 and g0 < 100 and b0 < 100:
-                                dark += 1
-                if solid and dark / solid > 0.30:
+                from . import lineart as LA
+                share = LA.ink_share(art)
+                if share > LA.FILLED_LIMIT:
                     errors.append(f"activity #{i} '{title}': '{prm.get('art')}' is a filled picture "
-                                  f"({100 * dark // solid}% ink), not a colouring outline - a colour key "
+                                  f"({int(100 * share)}% ink), not a colouring outline - a colour key "
                                   f"can only colour white regions; choose an outline picture or another page type")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")

@@ -224,7 +224,7 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
   cut-and-paste activities anywhere: this brand ships no-prep pencil pages only.
 - Art: every picture referenced in params must appear once in "art" with a concrete subject
   ("a plump sitting turkey with a fanned tail", not "turkey"). No picture drawn in code.
-- thanks_line: one short friendly sentence. decor_art: 2-3 art names already in "art".
+- thanks_line: ONE short friendly sentence, at most 90 characters (it is printed on the Thank You page). decor_art: 2-3 art names already in "art".
 - grade: {grades[0]}. grades: {json.dumps(grades)}. term: {order.get('term')!r}.
 - title: <= 80 characters, names the packet and its grade band, no invented claims.
 
@@ -360,6 +360,10 @@ def _named_pages(errors: list[str], n_acts: int) -> list[int]:
     so it found no pages, returned nothing, and the build stopped with a fixable defect."""
     found: set[int] = set()
     for e in errors:
+        # "pdf p3 (front): ..." names a PDF page, not activity 3; the cover, the contents and
+        # the thank-you page are not activities. Never aim an activity repair at them.
+        if re.match(r"\s*(pdf p\d+|packet:|marketing|title_rule|art:)", e):
+            continue
         act_nums = [int(m) for m in re.findall(r"activity #(\d+)\b", e)]
         if act_nums:
             found.update(act_nums)

@@ -81,6 +81,31 @@ def _int(v, default: int = 0) -> int:
         return default
 def T(x, y, s, size=22, anchor="middle", bold=False, fill="#000", extra=""):
     return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='{anchor}' fill='{fill}' {'font-weight=\"bold\"' if bold else ''} {extra}>{esc(s)}</text>"
+THANKS_WRAP_CHARS = 60      # at 20 px Andika a 64-character line already ends at the right margin
+
+
+def wrap_free_text(text: str, width: int) -> list[str]:
+    """Greedy word wrap for planner-written free text; never returns an empty list and never
+    splits inside a word unless one word alone is longer than the line."""
+    words = " ".join(str(text or "").split()).split(" ")
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        while len(w) > width:                       # a single over-long token: hard split
+            if cur:
+                lines.append(cur); cur = ""
+            lines.append(w[:width]); w = w[width:]
+        if not cur:
+            cur = w
+        elif len(cur) + 1 + len(w) <= width:
+            cur += " " + w
+        else:
+            lines.append(cur); cur = w
+    if cur or not lines:
+        lines.append(cur)
+    return lines
+
+
 def _wrap_title(title: str, max_w: int = 690, start_size: int = 44, min_size: int = 26):
     """Wrap a cover title into lines that fit `max_w` px, shrinking the font if needed.
 
@@ -1383,7 +1408,12 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         b += T(70, y, a_, 17, "start") + T(150, y, b_, 17, "start"); y += 24
     b += box(70, y + 6, 676, 70, 14, sw=2) + T(408, y + 34, "Print and go! Pencil and crayons are all you need.", 17) + T(408, y + 60, "No cutting, no gluing. Great for centers, morning work and home practice.", 16)
     pages[1] = svg(b, 2)
-    L = [("Thank you for your purchase!", 1), (C.get("thanks_line", "I hope your learners enjoy these pages."), 0), ("", 0), ("TERMS OF USE", 1),
+    # The thanks line is free text from the planner. It used to be printed as ONE line, so a
+    # sentence over ~64 characters ran off the page and failed the margin check (order d3a14dba).
+    # Wrap it here whatever the planner wrote, so no length can overflow the page.
+    _thanks = [(ln if i == 0 else "   " + ln, 0) for i, ln in enumerate(
+        wrap_free_text(C.get("thanks_line") or "I hope your learners enjoy these pages.", THANKS_WRAP_CHARS))]
+    L = [("Thank you for your purchase!", 1), *_thanks, ("", 0), ("TERMS OF USE", 1),
          ("• This resource is for ONE teacher in ONE classroom,", 0), ("   or for one family at home.", 0), ("• You may print and copy pages for your own students.", 0),
          ("• You may NOT share, sell, or post this file online", 0), ("   (including shared drives and school websites).", 0),
          ("• Additional teachers need their own licenses.", 0), (f"• All content is copyright {STUDIO}. All rights reserved.", 0), ("", 0),

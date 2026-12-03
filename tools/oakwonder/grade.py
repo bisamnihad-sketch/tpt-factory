@@ -265,6 +265,9 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
                                f"{K_WORD_SEARCH['words']} words of {K_WORD_SEARCH['letters']} letters or fewer "
                                f"in a grid of at most {K_WORD_SEARCH['size']}.")
         elif key == "2":
+            if t in GB.SECOND_NOT_ON_GRADE:
+                out.append(f"Second grade activity p{i} '{title}' is {t} ({GB.SECOND_NOT_ON_GRADE[t]}); replace this page's "
+                           f"mechanic with an on-grade 2nd-grade one (which the reviewer treats as below grade otherwise).")
             standard = str(a.get("standard") or "").upper()
             if t == "clock_time" and standard.endswith(("2.MD.C.7", "2.MD.7")):
                 minutes = [it.get("minute", 0) for it in (p.get("items") or []) if isinstance(it, dict)]

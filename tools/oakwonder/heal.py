@@ -242,7 +242,8 @@ def apply_deterministic(content: dict, errors=()) -> list[str]:
 # Errors only a different page mechanic can answer (a rewrite of the same type cannot cure them).
 _SWAP_MARK = ("which the reviewer treats as Kindergarten", "PreK-only work in a K packet", "is not allowed for",
               "requires sentence reading", "needs params.", "not a colouring outline", "distinct mechanic",
-              "per packet", "custom_svg", "belongs to Kindergarten", "letter-sound work")
+              "per packet", "custom_svg", "belongs to Kindergarten", "letter-sound work",
+              "replace this page's mechanic", "replace this page's mechanic with")
 _PDF_PAGE = re.compile(r"^\s*pdf p(\d+) \(([a-z_]+)\):\s*(.*)$", re.I)
 _FILLED = re.compile(r"'([A-Za-z0-9_\-]+)' is a filled picture")
 _STAYS = re.compile(r"picture '([A-Za-z0-9_\-]+)' stays filled")

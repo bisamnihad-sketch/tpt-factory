@@ -57,7 +57,14 @@ PREK_NOT_ON_GRADE = {
     "friendly_letter": "five-part friendly letter writing (1st-2nd grade)",
 }
 
-BANNED = {"prek": PREK_NOT_ON_GRADE, "k": K_NOT_ON_GRADE}
+# 2nd grade place value is three digits; tens_ones draws only two-digit tens rods and ones cubes, so the
+# reviewer rejects it as below grade whatever standard it claims (d1671e04: no registered renderer can
+# draw hundreds). Until a hundreds renderer exists a 2nd-grade packet must use another mechanic.
+SECOND_NOT_ON_GRADE = {
+    "tens_ones": "two-digit tens and ones is first-grade place value; 2nd grade needs three-digit hundreds blocks",
+}
+
+BANNED = {"prek": PREK_NOT_ON_GRADE, "k": K_NOT_ON_GRADE, "2": SECOND_NOT_ON_GRADE}
 
 
 def banned_types(key: str) -> dict:
@@ -146,7 +153,7 @@ def fix_dot_to_dot(content: dict, key: str) -> list[str]:
 # ---- standards each renderer can honestly claim -------------------------------------------
 # tens_ones draws TWO-digit blocks (numbers 11..99). A 2nd-grade 3-digit place-value standard
 # (2.NBT.A.1) made the reviewer demand hundreds blocks the renderer cannot draw (d1671e04).
-RENDERER_STANDARD = {("tens_ones", "1"): "1.NBT.B.2", ("tens_ones", "2"): "1.NBT.B.2"}
+RENDERER_STANDARD = {("tens_ones", "1"): "1.NBT.B.2"}
 _BAD_STANDARD = {"tens_ones": re.compile(r"\b2\.NBT\.A\.1\b|\b2\.NBT\.1\b|\b2\.NBT\.A\.[23]\b", re.I)}
 
 

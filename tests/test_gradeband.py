@@ -93,6 +93,18 @@ class DotToDotTest(unittest.TestCase):
         self.assertEqual(c["activities"][0]["params"]["picture"], "star")
 
 
+class SecondGradeTest(unittest.TestCase):
+    def test_tens_ones_is_not_offered_to_second_grade_and_is_flagged_if_present(self):
+        self.assertNotIn("tens_ones", BPL.allowed_types("2"))
+        self.assertIn("tens_ones", BPL.allowed_types("1"))
+        c = {"grade": "2nd", "grades": ["2nd"], "activities": [act("tens_ones", "Basket Base-Ten Count", items=[{"number": 34}])]}
+        self.assertTrue(any("tens_ones" in m for m in GR.check_bands(c)))
+        f = HL.classify(["Second grade activity p1 'Basket' is tens_ones (x); replace this page's mechanic with an on-grade "
+                         "2nd-grade one (which the reviewer treats as below grade otherwise)."], 2)
+        self.assertEqual(len(f), 1)
+        self.assertTrue(f[0].swap)
+
+
 class StandardsTest(unittest.TestCase):
     def test_tens_ones_cannot_claim_a_three_digit_standard(self):
         a = act("tens_ones", "Tens and Ones", items=[{"number": 34}])

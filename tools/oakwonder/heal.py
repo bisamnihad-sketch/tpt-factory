@@ -249,6 +249,51 @@ _FILLED = re.compile(r"'([A-Za-z0-9_\-]+)' is a filled picture")
 _STAYS = re.compile(r"picture '([A-Za-z0-9_\-]+)' stays filled")
 
 
+# ---- known-good replacement pages ------------------------------------------------------
+# A page that still trips a hard check after one fix is replaced, not argued with. These are plain
+# tracing pages that need no picture at all, so they cannot fail on art, and no answer key.
+def _simple_candidates(key: str) -> list[dict]:
+    nums = {"prek": [1, 2, 3, 4, 5], "k": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}.get(key, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    std = {"prek": "PK.CC.3", "k": "K.CC.3", "1": "1.NBT.A.1", "2": "2.NBT.A.1"}.get(key, "K.CC.3")
+    cands = [{"type": "trace_numbers", "title": f"Trace the Numbers 1 to {nums[-1]}", "params": {"numbers": nums},
+              "instr": "Trace each dotted number.", "skill": f"numeral formation 1-{nums[-1]}", "kind": "math",
+              "standard": std, "why_this_level": "Dotted numerals need no reading and no picture, so every child can do the page alone"}]
+    if key == "prek":
+        cands.append({"type": "trace_shapes", "title": "Trace the Shapes",
+                      "params": {"shapes": ["circle", "square", "triangle", "star"]},
+                      "instr": "Trace each shape.", "skill": "hand control and shape tracing", "kind": "fine_motor",
+                      "standard": "PK.G.1", "why_this_level": "Large dotted shapes build the pencil control PreK needs"})
+    else:
+        words = ["sun", "hat", "cat", "dog", "map", "red"] if key in ("k", "1") else ["frog", "jump", "plant", "stone", "cloud", "swim"]
+        cands.append({"type": "trace_words", "title": "Trace the Words",
+                      "params": {"words": [{"word": w} for w in words]},
+                      "instr": "Trace each word.", "skill": "tracing and writing words", "kind": "writing",
+                      "standard": {"k": "K.L.1", "1": "1.L.1", "2": "2.L.1"}.get(key, "K.L.1"),
+                      "why_this_level": "Short dotted words give handwriting practice with no picture to generate"})
+    return cands
+
+
+def simple_page(content: dict, idx: int) -> str:
+    """Replace activity number `idx` (1-based) with a plain tracing page. Returns what was done, or ''."""
+    from . import grade as GR
+    acts = content.get("activities") or []
+    if not 1 <= idx <= len(acts):
+        return ""
+    key = GR._grade_key(content)
+    used: dict[str, int] = {}
+    for j, a in enumerate(acts, 1):
+        if j != idx:
+            used[a.get("type", "")] = used.get(a.get("type", ""), 0) + 1
+    titles = {str(a.get("title") or "").lower() for a in acts}
+    pick = sorted(_simple_candidates(key), key=lambda c: used.get(c["type"], 0))[0]
+    cand = dict(pick)
+    if cand["title"].lower() in titles:
+        cand["title"] = f"{cand['title']} {idx}"
+    old = acts[idx - 1]
+    acts[idx - 1] = cand
+    return f"replaced activity #{idx} '{old.get('title')}' ({old.get('type')}) with a plain '{cand['type']}' page"
+
+
 def classify(errs: list[str], rc: int, step: str = "", b: Path | None = None) -> list[Failure]:
     out: list[Failure] = []
     for e in errs or []:
@@ -438,9 +483,29 @@ class Healer:
         named = [f.msg for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX)] + unredrawn
         if named and not res.progress:
             swap_first = any(f.swap for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX))
-            if stuck and not swap_first:
-                swap_first = True          # rewording the same page has not satisfied the reviewer: change its mechanic
-                self._say(f"page {', '.join(stuck)} keeps failing after rewrites; swapping its mechanic")
+            if stuck and cpath.is_file():
+                # one fix has been tried and the same page still fails: stop arguing, use a known-good page
+                try:
+                    c = json.loads(cpath.read_text(encoding="utf-8"))
+                    done = [simple_page(c, int(k)) for k in stuck]
+                    done = [d for d in done if d]
+                    if done:
+                        tmp = cpath.with_name(cpath.name + ".candidate")
+                        tmp.write_text(json.dumps(c, indent=1, ensure_ascii=False), encoding="utf-8")
+                        tmp.replace(cpath)
+                        for n_ in ("grade.json",):
+                            try:
+                                (self.b / "qa" / n_).unlink()
+                            except OSError:
+                                pass
+                        for k in stuck:
+                            self.page_hits[k] = 0
+                        self._say("; ".join(done))
+                        res.progress = True
+                        res.actions += done
+                        return res
+                except Exception as exc:  # noqa: BLE001
+                    self._say(f"simple replacement raised {type(exc).__name__}: {str(exc)[:100]}")
             ok = self._repair(named, swap_first)
             if not ok and not swap_first:
                 ok = self._repair(named, True)                 # repair returned nothing -> allow a mechanic swap

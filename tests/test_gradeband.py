@@ -294,12 +294,15 @@ class StuckPageTest(unittest.TestCase):
     def test_same_page_reworded_by_reviewer_gets_a_swap_on_second_hit(self):
         import tempfile, json as _j
         from pathlib import Path
-        d = Path(tempfile.mkdtemp()); (d / "content.json").write_text(_j.dumps({"grade": "PreK", "activities": []}))
+        d = Path(tempfile.mkdtemp()); (d / "content.json").write_text(_j.dumps({"grade": "PreK", "activities": [act("trace_numbers", f"T{i}", numbers=[1, 2]) for i in range(11)]}))
         calls = []
         h = HL.Healer(d, lambda e, sw: calls.append(sw) or True, sleep=lambda s: None, deadline=lambda: 9999, log=lambda m: None)
         h.heal(2, ["p11 'Winter Clothing Sort': text labels need reading"], "3 Content & Grade Check")
         h.heal(2, ["p11 'Winter Clothes Sort': category pills are text-only"], "3 Content & Grade Check")
-        self.assertEqual(calls, [False, True])
+        self.assertEqual(calls, [False])          # second hit: the page is replaced, not re-argued
+        cc = _j.loads((d / "content.json").read_text())
+        self.assertEqual(cc["activities"][10]["type"], "trace_shapes")
+        self.assertEqual(len(cc["activities"]), 11)
 
     def test_exit_4_before_the_art_step_is_not_an_image_outage(self):
         import tempfile, json as _j

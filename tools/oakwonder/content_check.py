@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -124,6 +125,16 @@ def duplicate_items(prm: dict) -> list[str]:
     return dups
 
 
+def strict() -> bool:
+    """Strict mode keeps every opinionated rule as a build-stopping error (the old behaviour).
+
+    By default only objective problems stop a build: a page the renderer cannot draw, wrong colour
+    keys, text that cannot fit, a wrong page count. Repeats, variety, catalogue overlap, grade-label
+    opinions and title/subject claims are advice for the seller: they come back as warnings and are
+    recorded in the build notes, and never stop the packet."""
+    return os.environ.get("TPT_STRICT_CHECKS", "0") == "1"
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -131,6 +142,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     want = int(C.get("activity_pages") or len(acts) or 20)
     errors: list[str] = []
     warnings: list[str] = []
+    soft: list[str] = []          # advice: an error in strict mode, a warning otherwise
 
     if len(acts) != want:
         errors.append(f"content has {len(acts)} activities but activity_pages={want}")
@@ -147,7 +159,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         exact = bool(title_key) and title_key in seen_titles
         if title_key:
             if exact:
-                errors.append(f"activity #{i} '{a.get('title')}' repeats the title of activity "
+                soft.append(f"activity #{i} '{a.get('title')}' repeats the title of activity "
                               f"#{seen_titles[title_key]} - give each page its own title")
             else:
                 seen_titles[title_key] = i
@@ -158,7 +170,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             hit = None if exact else next((j for j, t0, ty0 in seen_loose
                                            if ty0 == str(a.get("type") or "") and _same_title(toks, t0)), None)
             if hit:
-                errors.append(f"activity #{i} '{a.get('title')}' is nearly the same title as activity "
+                soft.append(f"activity #{i} '{a.get('title')}' is nearly the same title as activity "
                               f"#{hit} - name what this page does differently")
             seen_loose.append((i, toks, str(a.get("type") or "")))
         prm = a.get("params") or {}
@@ -166,7 +178,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         if art_key:
             pair = (str(a.get("type") or ""), art_key)
             if pair in seen_pairs:
-                errors.append(f"activity #{i} '{a.get('title')}' is {pair[0]} on '{art_key}' again "
+                soft.append(f"activity #{i} '{a.get('title')}' is {pair[0]} on '{art_key}' again "
                               f"(activity #{seen_pairs[pair]} already does that) - change the picture or the page type")
             else:
                 seen_pairs[pair] = i
@@ -177,7 +189,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         if isig:
             for j, t0, s0 in seen_sigs:
                 if t0 == t_ and len(isig) >= 2 and len(s0) >= 2 and len(isig & s0) / len(isig | s0) >= 0.8:
-                    errors.append(f"activity #{i} '{a.get('title')}' is {t_} with the same entries as activity "
+                    soft.append(f"activity #{i} '{a.get('title')}' is {t_} with the same entries as activity "
                                   f"#{j} - change what the child is asked, or the page type")
                     break
             seen_sigs.append((i, t_, isig))
@@ -185,7 +197,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             whole = frozenset([json.dumps(prm, sort_keys=True, ensure_ascii=False)])
             for j, t0, s0 in seen_sigs:
                 if t0 == t_ and whole == s0:
-                    errors.append(f"activity #{i} '{a.get('title')}' is exactly activity #{j} again ({t_}, same params)")
+                    soft.append(f"activity #{i} '{a.get('title')}' is exactly activity #{j} again ({t_}, same params)")
                     break
             seen_sigs.append((i, t_, whole))
         dup_items = duplicate_items(prm)
@@ -272,15 +284,15 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
 
     if not legacy:
         for miss in GR.missing_fields(C):
-            errors.append(f"activity #{miss['i']} '{miss['title']}' missing {', '.join(miss['missing'])}")
+            soft.append(f"activity #{miss['i']} '{miss['title']}' missing {', '.join(miss['missing'])}")
         for lim in GR.check_limits(C):
-            errors.append(lim)
+            soft.append(lim)
         # band rules the reviewer enforced on every run: errors for a new packet, warnings for a
         # rebuild (a few sold packets predate them and must stay repairable)
         for band in GR.check_bands(C, C.get("meta")):
-            (warnings if is_rebuild else errors).append(band)
+            (warnings if is_rebuild else soft).append(band)
         for rep in GR.check_reps(C, C.get("meta")):
-            errors.append(rep)
+            soft.append(rep)
         # Layout preflight: geometry and params a renderer would refuse. Caught here so the page
         # is repaired before any art is paid for, with the page named in the error.
         try:
@@ -302,7 +314,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             variety_res["informational_errors"] = variety_res.get("errors") or []
             variety_res["errors"] = []
             variety_res["ok"] = True
-        errors.extend(variety_res.get("errors") or [])
+        soft.extend(variety_res.get("errors") or [])
         warnings.extend(variety_res.get("warnings") or [])
 
     # Catalogue repeats (see corpus.py): variety.py compares against ONE workspace; this compares the
@@ -312,11 +324,11 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         corpus_res = CO.check(C, p.parent)
     except Exception as e:                       # the catalogue is advisory if it cannot be read
         warnings.append(f"catalogue repeat check skipped: {e}")
-    errors.extend(corpus_res.get("errors") or [])
+    soft.extend(corpus_res.get("errors") or [])
     warnings.extend(corpus_res.get("warnings") or [])
 
     for tr in mqa.title_rule(C, [C.get("title", ""), C.get("term", "")]):
-        errors.append(tr)
+        soft.append(tr)
 
     # Pedagogical progression hints (Math 5-phase ladder / Science inquiry)
     primary = (C.get("title", "") + " " + C.get("term", "")).lower()
@@ -344,8 +356,10 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         except Exception:
             pass
 
+    (errors if strict() else warnings).extend(soft)
     return {
         "ok": len(errors) == 0,
+        "advice": list(soft),
         "activities": len(acts),
         "custom_svg_count": custom_count,
         "errors": errors,

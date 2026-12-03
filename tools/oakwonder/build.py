@@ -29,7 +29,7 @@ from . import progress as PRG
 from . import rebuild_prep as RP
 
 
-HEAL_ROUNDS = int(os.environ.get("TPT_HEAL_ROUNDS", "6"))   # bounded: reruns of the autobuild per order
+HEAL_ROUNDS = int(os.environ.get("TPT_HEAL_ROUNDS", "4"))   # bounded: reruns of the autobuild per order
 
 
 def _rj(path: Path, default=None):
@@ -480,6 +480,7 @@ def run_order(
                     _build_summary(slug, b, repairs_used, swaps),
                     slug=slug,
                     healed=list(healer.history),
+                    notes=_rj(b / "qa" / "notes.json", []) or [],
                 )
                 return 0
 

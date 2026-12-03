@@ -536,6 +536,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     slug = C["slug"]
     oid = order_id or C.get("order_id")
 
+    (b / "qa" / "layout_refused.json").unlink(missing_ok=True)
     # 1. Step 3b: deterministic content_check + grade review
     _step(oid, "3 Content & Grade Check", "validating content.json")
     from . import contentrepair as CR
@@ -621,6 +622,11 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
             print("LAYOUT REFUSED: a page's params cannot be drawn\n  " + "\n  ".join(probs[:8]))
             # Same rule as every other repair: the page's data is wrong, so fix the data. A
             # second refusal after a repair is a real stop, not a crash escaping the loop.
+            try:
+                (b / "qa").mkdir(parents=True, exist_ok=True)
+                (b / "qa" / "layout_refused.json").write_text(json.dumps(probs[:12]), encoding="utf-8")
+            except OSError:
+                pass
             if attempt == 2 or not CR.enforce(cpath, _cr_ask, _cr_model, label="layout repair", extra_errors=probs):
                 return 3
             CR.sync_art_plan(b, json.loads(cpath.read_text(encoding="utf-8")))

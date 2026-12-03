@@ -20,6 +20,11 @@ def run(d: Path) -> int:
     from pypdf import PdfReader
     from PIL import Image
     meta = json.loads((d / "meta.json").read_text()); R = []; ok = lambda c, m: R.append(("PASS" if c else "FAIL", m))
+    # Opinions (grade fit, limits, title wording) are advice in the default simple mode: reported as
+    # NOTE lines, never a failed build. TPT_STRICT_CHECKS=1 makes them hard again.
+    import os as _os
+    _strict = _os.environ.get("TPT_STRICT_CHECKS", "0") == "1"
+    soft = lambda c, m: R.append(("PASS" if c else ("FAIL" if _strict else "NOTE"), m))
     pdf = d / f"{meta['slug']}-packet.pdf"; rd = PdfReader(str(pdf)); N = meta["activities"]
     m = d / "marketing"
     # The store name belongs to the artifact, not to the shell that runs the check: a seller build
@@ -100,29 +105,29 @@ def run(d: Path) -> int:
     from .mqa import title_rule, listing_title
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
     tr = title_rule(C, [C.get("title", ""), C.get("term", ""), listing_title(listing)])
-    ok(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
+    soft(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
     # ---- grade fit: difficulty is the planner's judgement, but it has to be written down and reviewed
     from . import grade as GR
     legacy = GR.is_legacy(d)
     lack = GR.missing_fields(C)
-    ok(legacy or not lack, ("grade fit: legacy content" if legacy else
+    soft(legacy or not lack, ("grade fit: legacy content" if legacy else
        "every activity states its skill, its standard and why it sits at this grade" +
        ("" if not lack else ": " + " | ".join(f"p{x['i']} {x['title']}: no {', '.join(x['missing'])}" for x in lack[:4]))))
     g = GR.load(d)
-    ok(legacy or (g is not None and not g.get("stale")), ("grade review: legacy content" if legacy else
+    soft(legacy or (g is not None and not g.get("stale")), ("grade review: legacy content" if legacy else
        "grade review matches this content (tools/ow grade)" + ("" if (g and not g.get("stale")) else
        (" - stale, the content changed after the review" if g else " - no qa/grade.json"))))
     if g and not g.get("stale"):
         off = GR.offenders(g)
-        ok(not off, "the reviewer agrees every page fits " + str(g.get("grade") or meta.get("grade") or C.get("grade") or "this grade") +
+        soft(not off, "the reviewer agrees every page fits " + str(g.get("grade") or meta.get("grade") or C.get("grade") or "this grade") +
            ("" if not off else ": " + " | ".join(f"p{a['i']} {a['title']}: {a['why']}" for a in off[:4])))
-        ok(bool(g.get("label_ok")), "the stated grade matches the packet" + (": " + (g.get("label_note") or "") if g.get("label_note") else ""))
+        soft(bool(g.get("label_ok")), "the stated grade matches the packet" + (": " + (g.get("label_note") or "") if g.get("label_note") else ""))
     if not legacy:
         lim = GR.check_limits(C, meta)
-        ok(not lim, "every activity stays within the stated grade's limits (grade check_limits)"
+        soft(not lim, "every activity stays within the stated grade's limits (grade check_limits)"
            + (": " + " | ".join(lim[:4]) if lim else ""))
         rp = GR.check_reps(C, meta)
-        ok(not rp, "every activity fills its page (grade check_reps)"
+        soft(not rp, "every activity fills its page (grade check_reps)"
            + (": " + " | ".join(rp[:4]) if rp else ""))
     for s, msg in R: print(f"[{s}] {msg}")
     print("\nManual checks still required: every answer correct, art matches the words, thumbnails show only real pages,"

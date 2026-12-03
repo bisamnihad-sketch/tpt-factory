@@ -137,6 +137,10 @@ def _failure_errors_for_repair(b: Path, exit_code: int) -> tuple[str, list[str]]
         if not grade_doc.get("label_ok", True):
             errs.append("the packet's grade label does not match its activities")
 
+    for lp in (_rj(b / "qa" / "layout_refused.json", []) or []):
+        errs.append(str(lp))
+        step = "5 Layout & Page Check"
+
     meta = _rj(b / "meta.json", {}) or {}
     keymap = {int(v): int(k) for k, v in (meta.get("KEYMAP") or {}).items()}
     page_to_act = {int(p): idx + 1 for idx, (p, *_) in enumerate(meta.get("TOC") or [])}

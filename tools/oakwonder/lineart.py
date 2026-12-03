@@ -115,10 +115,29 @@ def regions(png: Path, min_px: int = 400):
                 out.append(((bx + .5) / W, (by + .5) / H, int(n * scale)))
     return sorted(out, key=lambda r: -r[2])
 
+def norm_regions(regs):
+    """Region seeds are fractions of the picture (0..1). A planner that writes percentages (20, 80) or
+    drifts a hair past an edge would index a pixel outside the image; that was the whole of the
+    "image index out of range" refusal on both colour-by-number pages of d3a14dba. Percentages become
+    fractions and everything is clamped into the picture."""
+    out = []
+    for r in regs or []:
+        try:
+            x, y, c = r[0], r[1], r[2]
+            x, y = float(x), float(y)
+        except (TypeError, ValueError, IndexError):
+            continue
+        if max(x, y) > 1.0 and max(x, y) <= 100.0:
+            x, y = x / 100.0, y / 100.0
+        out.append([min(1.0, max(0.0, x)), min(1.0, max(0.0, y)), c])
+    return out
+
+
 def color_in(png: Path, dst: Path, fills: list[tuple[float, float, str]]) -> Path:
     """fills: (x_frac, y_frac, '#hex') seed points inside the regions to color."""
     im = Image.open(png).convert("RGBA"); alpha = im.getchannel("A"); rgb = im.convert("RGB")
     for fx, fy, col in fills:
+        fx, fy = min(1.0, max(0.0, fx)), min(1.0, max(0.0, fy))
         p = (int(fx * (rgb.width - 1)), int(fy * (rgb.height - 1)))
         if rgb.getpixel(p)[0] > 128: ImageDraw.floodfill(rgb, p, hexrgb(col), thresh=60)
     out = rgb.convert("RGBA"); out.putalpha(alpha); dst.parent.mkdir(parents=True, exist_ok=True); out.save(dst); return dst

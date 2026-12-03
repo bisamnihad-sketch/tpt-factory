@@ -99,6 +99,14 @@ def normalize_content(content: dict, limit: int = CC.THANKS_MAX) -> list[str]:
     if isinstance(t, str) and t != " ".join(t.split()):
         content["title"] = " ".join(t.split())
         changed.append("title spacing")
+    from . import lineart
+    for i, a in enumerate(content.get("activities") or [], 1):
+        prm = a.get("params") if isinstance(a, dict) else None
+        if isinstance(prm, dict) and isinstance(prm.get("regions"), list):
+            fixed = lineart.norm_regions(prm["regions"])
+            if fixed != [list(r) if isinstance(r, (list, tuple)) else r for r in prm["regions"]]:
+                prm["regions"] = fixed
+                changed.append(f"activity #{i} colour regions written as fractions of the picture")
     return changed
 
 
@@ -323,7 +331,7 @@ def classify(errs: list[str], rc: int, step: str = "", b: Path | None = None) ->
             continue
         if e.startswith(("marketing", "title_rule")):
             out.append(Failure(MARKETING, e)); continue
-        if "LAYOUT REFUSED" in e or "cannot be drawn" in e:
+        if "LAYOUT REFUSED" in e or "cannot be drawn" in e or re.search(r"activity #\d+ \"[^\"]*\" \([a-z_]+\):", e):
             out.append(Failure(LAYOUT, e)); continue
         if re.search(r"activity #\d+|\bp\d+ '", e):
             kind = GRADE if re.search(r"\bp\d+ '", e) and "activity #" not in e else ACTIVITY
@@ -339,6 +347,26 @@ def classify(errs: list[str], rc: int, step: str = "", b: Path | None = None) ->
     if not out and rc not in (0, None):
         out.append(Failure(ASSEMBLY, f"autobuild exit {rc} with no named defect"))
     return out
+
+
+def resolve_index(content: dict, n: int, msgs) -> int:
+    """The number in an error is not always the activity's index (a renderer counts its own pages), but
+    the title it quotes is. Trust the title when the two disagree."""
+    acts = content.get("activities") or []
+    for m in msgs:
+        t = re.search(r"(?:activity #|\bp)%d [\"']([^\"']+)[\"']" % n, m)
+        if t:
+            want = t.group(1).strip().lower()
+            if 1 <= n <= len(acts) and str(acts[n - 1].get("title") or "").strip().lower() == want:
+                return n
+            for j, a in enumerate(acts, 1):
+                if str(a.get("title") or "").strip().lower() == want:
+                    return j
+    return n
+
+
+def _pages_of(msg: str) -> set[str]:
+    return {a or b for a, b in re.findall(r"\bp(\d+) '|activity #(\d+)", msg) if a or b}
 
 
 def fingerprint(failures: list[Failure]) -> str:
@@ -406,9 +434,11 @@ class Healer:
             res.give_up = "not enough build time left to repair and re-check"
             return res
         cpath = self.b / "content.json"
-        for key in {m for f in fails if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX)
-                    for m in re.findall(r"\bp(\d+) '|activity #(\d+)", f.msg) for m in m if m}:
-            self.page_hits[key] = self.page_hits.get(key, 0) + 1
+        for f in fails:
+            if f.kind in (ACTIVITY, GRADE, LAYOUT, SUBJECT_MIX):
+                for key in _pages_of(f.msg):
+                    # a page the renderer refused has already had its one repair inside the autobuild
+                    self.page_hits[key] = self.page_hits.get(key, 0) + (2 if f.kind == LAYOUT else 1)
         stuck = sorted(k for k, n in self.page_hits.items() if n >= 2)
 
         # 1. page text out of bounds on a fixed page: shorten the planner's free text
@@ -487,7 +517,8 @@ class Healer:
                 # one fix has been tried and the same page still fails: stop arguing, use a known-good page
                 try:
                     c = json.loads(cpath.read_text(encoding="utf-8"))
-                    done = [simple_page(c, int(k)) for k in stuck]
+                    allm = [f.msg for f in fails]
+                    done = [simple_page(c, resolve_index(c, int(k), allm)) for k in stuck]
                     done = [d for d in done if d]
                     if done:
                         tmp = cpath.with_name(cpath.name + ".candidate")

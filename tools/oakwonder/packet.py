@@ -53,6 +53,8 @@ def normalise_params(p: dict) -> dict:
                 if out.get(alt):
                     out[key] = out[alt]
                     break
+    if isinstance(out.get("regions"), list):
+        out["regions"] = lineart.norm_regions(out["regions"])       # percentages -> fractions, clamped
     return out
 
 
@@ -1366,7 +1368,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
             raise
         except Exception as e:      # a renderer refused this page's params: say which page
             raise ContentError(['activity #%d "%s" (%s): %s — fix this page\'s params and build again.'
-                                % (len(pages) + 1, a.get("title") or "", a["type"], e)]) from e
+                                % (len(ACTS) + 1, a.get("title") or "", a["type"], e)]) from e
         pages.append(svg(hdr(a["title"], a["instr"]) + b, n)); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
     LAST = len(pages)
     keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if needs_answer_key(a["type"])]

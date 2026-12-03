@@ -92,3 +92,51 @@ class NotesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LayoutRefusalTest(unittest.TestCase):
+    def test_a_page_the_renderer_refuses_is_replaced_on_the_first_heal(self):
+        d = Path(tempfile.mkdtemp(prefix="sm-"))
+        c = content([act("trace_numbers", f"T{i}", numbers=[1, 2]) for i in range(8)])
+        c["activities"][6]["type"] = "color_by_code"
+        (d / "content.json").write_text(json.dumps(c))
+        calls = []
+        h = HL.Healer(d, lambda e, sw: calls.append(e) or True, sleep=lambda s: None, deadline=lambda: 9999, log=lambda m: None)
+        msg = 'activity #7 "Color the Penguin by Number" (color_by_code): image index out of range — fix this page\'s params and build again.'
+        self.assertEqual([f.kind for f in HL.classify([msg], 3)], [HL.LAYOUT])
+        res = h.heal(3, [msg], "5 Layout & Page Check")
+        self.assertTrue(res.progress)
+        self.assertEqual(calls, [])                      # no further model argument
+        self.assertNotEqual(json.loads((d / "content.json").read_text())["activities"][6]["type"], "color_by_code")
+
+
+class TitleWinsTest(unittest.TestCase):
+    def test_the_quoted_title_picks_the_page_when_the_number_disagrees(self):
+        c = content([act("trace_numbers", f"T{i}", numbers=[1]) for i in range(8)])
+        c["activities"][3]["title"] = "Color the Penguin by Number"
+        msgs = ['activity #7 "Color the Penguin by Number" (color_by_code): image index out of range']
+        self.assertEqual(HL.resolve_index(c, 7, msgs), 4)
+        self.assertEqual(HL.resolve_index(c, 2, ["activity #2 'T1': x"]), 2)
+
+
+class ColourRegionsTest(unittest.TestCase):
+    def test_percent_regions_become_fractions_and_everything_is_clamped(self):
+        import oakwonder.lineart as LA
+        self.assertEqual(LA.norm_regions([[20, 80, "1"], [0.5, 0.5, "2"], [1.0, -0.2, "3"]]),
+                         [[0.2, 0.8, "1"], [0.5, 0.5, "2"], [1.0, 0.0, "3"]])
+
+    def test_a_percent_colour_page_draws_instead_of_being_refused(self):
+        from PIL import Image, ImageDraw
+        import oakwonder.packet as PKG
+        d = Path(tempfile.mkdtemp(prefix="cbc-")); (d / "art" / "clean").mkdir(parents=True)
+        im = Image.new("RGBA", (200, 200), (255, 255, 255, 255)); ImageDraw.Draw(im).rectangle([20, 20, 180, 180], outline="black", width=6)
+        im.save(d / "art" / "clean" / "sled_code.png")
+        p = PKG.normalise_params({"art": "sled_code", "code": {"1": ["red", "#E03A2F"]}, "regions": [[50, 50, "1"], [80, 80, "1"]]})
+        fn = PKG.act_color_by_code(PKG.Art(d / "art" / "clean"), p, d)
+        body, _ = fn(True)
+        self.assertIn("<", body)
+
+    def test_content_writes_fix_the_regions_and_the_refusal_names_the_activity_not_the_pdf_page(self):
+        c = content([act("color_by_code", "Sled", art="s", code={"1": ["red", "#E03A2F"]}, regions=[[20, 20, "1"]])])
+        self.assertTrue(HL.normalize_content(c))
+        self.assertEqual(c["activities"][0]["params"]["regions"], [[0.2, 0.2, "1"]])

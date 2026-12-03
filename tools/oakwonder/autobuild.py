@@ -529,8 +529,6 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         # The reviewer's objections are content problems, not renderer problems. Hand them
         # to the same page-level repair the drafter uses instead of ending the build and
         # waiting for an agent to rewrite the page by hand.
-        from . import draft as DR
-        from .planning import ask as _cc_ask, MODEL as _CC_MODEL
 
         _step(oid, "3 Content & Grade Check", "repairing grade feedback")
         errs = [f"p{o.get('i')} '{o.get('title')}': {o.get('why')}" for o in off]

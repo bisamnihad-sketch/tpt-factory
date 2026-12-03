@@ -100,6 +100,12 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             (warnings if is_rebuild else errors).append(band)
         for rep in GR.check_reps(C, C.get("meta")):
             errors.append(rep)
+        # Layout preflight: geometry and params a renderer would refuse. Caught here so the page
+        # is repaired before any art is paid for, with the page named in the error.
+        try:
+            errors.extend(PK.preflight(C))
+        except Exception as exc:  # noqa: BLE001 - a preflight crash must not mask the real errors
+            warnings.append(f"preflight could not run: {exc}")
 
     # Activity variety (see variety.py): a packet can pass every check above and
     # still be a copy of the last one. Peers come from the corpus on disk.

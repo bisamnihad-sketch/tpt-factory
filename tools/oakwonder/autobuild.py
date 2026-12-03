@@ -561,16 +561,21 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
 
     # 3. Step 5 & 5b: Packet draft + automated checks + parallel contact-sheet vision
     _step(oid, "5 Layout & Page Check", "rendering draft PDF & contact sheets")
-    try:
-        meta = PK.build(cpath, b, order=oid)
-    except PK.ContentError as e:
-        probs = [str(x) for x in (e.problems or [])]
-        print("LAYOUT REFUSED: a page's params cannot be drawn\n  " + "\n  ".join(probs[:8]))
-        # Same rule as every other repair: the page's data is wrong, so fix the data.
-        if not CR.enforce(cpath, _cr_ask, _cr_model, label="layout repair", extra_errors=probs):
-            return 3
-        CR.sync_art_plan(b, json.loads(cpath.read_text(encoding="utf-8")))
-        meta = PK.build(cpath, b, order=oid)
+    meta = None
+    for attempt in (1, 2):
+        try:
+            meta = PK.build(cpath, b, order=oid)
+            break
+        except PK.ContentError as e:
+            probs = [str(x) for x in (e.problems or [])]
+            print("LAYOUT REFUSED: a page's params cannot be drawn\n  " + "\n  ".join(probs[:8]))
+            # Same rule as every other repair: the page's data is wrong, so fix the data. A
+            # second refusal after a repair is a real stop, not a crash escaping the loop.
+            if attempt == 2 or not CR.enforce(cpath, _cr_ask, _cr_model, label="layout repair", extra_errors=probs):
+                return 3
+            CR.sync_art_plan(b, json.loads(cpath.read_text(encoding="utf-8")))
+    if meta is None:
+        return 3
     rep = json.loads((b / "qa" / "pages.json").read_text(encoding="utf-8"))
     if rep.get("auto_failed"):
         print(PC.summary(rep))

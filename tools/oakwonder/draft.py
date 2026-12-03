@@ -351,19 +351,30 @@ def _sync_art_plan_file(apath: Path, content: dict, slug: str) -> None:
         apath.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bool = False) -> dict | None:
-    """Ask for corrected versions of only the pages the validator named."""
-    from . import packet as PK
-
+def _named_pages(errors: list[str], n_acts: int) -> list[int]:
+    """Which activities the validator named. Orders d512aee6/46812f64 died because an error
+    that says "pages [1, 2, 10]" was handed to a repair that only understood "activity #N",
+    so it found no pages, returned nothing, and the build stopped with a fixable defect."""
     found: set[int] = set()
     for e in errors:
         act_nums = [int(m) for m in re.findall(r"activity #(\d+)\b", e)]
         if act_nums:
             found.update(act_nums)
-        else:
-            found.update(int(m) for m in re.findall(r"\bp(\d+)\b", e))
+            continue
+        br = re.findall(r"pages\s*\[([0-9,\s]+)\]", e)
+        if br:
+            found.update(int(x) for x in re.findall(r"\d+", br[0]))
+            continue
+        found.update(int(m) for m in re.findall(r"\bp(\d+)\b", e))
+    return sorted(n for n in found if 1 <= n <= n_acts)
+
+
+def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bool = False) -> dict | None:
+    """Ask for corrected versions of only the pages the validator named."""
+    from . import packet as PK
+
     acts = content.get("activities") or []
-    nums = sorted(n for n in found if 1 <= n <= len(acts))
+    nums = _named_pages(errors, len(acts))
     if not nums:
         return None
     try:

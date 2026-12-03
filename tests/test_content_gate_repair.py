@@ -106,5 +106,31 @@ class ForbiddenHintTest(unittest.TestCase):
         self.assertIn("Change at least 1", text)
 
 
+class NamedPagesTest(unittest.TestCase):
+    """A validator error the repair cannot read is a build that dies on a fixable defect."""
+
+    def test_a_mechanic_cap_error_is_read(self):
+        from oakwonder import draft as DR
+        err = "3 pages use 'count_and_circle' (max 2 per packet): pages [1, 2, 10]"
+        self.assertEqual(DR._named_pages([err], 12), [1, 2, 10])
+
+    def test_the_activity_form_wins_over_stray_p_numbers(self):
+        from oakwonder import draft as DR
+        err = "activity #3 (pdf p19 'Kitchen Sort'): page check failed"
+        self.assertEqual(DR._named_pages([err], 12), [3])
+
+    def test_pages_outside_the_packet_are_dropped(self):
+        from oakwonder import draft as DR
+        self.assertEqual(DR._named_pages(["pages [1, 40]"], 10), [1])
+
+    def test_the_gate_message_speaks_the_repair_language(self):
+        from oakwonder import variety as VA
+        acts = [{"type": "count_and_circle"} for _ in range(3)] + [{"type": "match_same"}] * 3
+        rep = VA.audit({"activities": acts}, peer_list=[], pages=len(acts))
+        text = " ".join(rep["errors"])
+        self.assertIn("activity #1, activity #2, activity #3", text)
+        self.assertIn("change at least 1", text)
+
+
 if __name__ == "__main__":
     unittest.main()

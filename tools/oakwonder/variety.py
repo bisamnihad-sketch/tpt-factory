@@ -171,14 +171,22 @@ def audit(content: dict, peer_list: list[dict] | None = None, pages: int | None 
     if n >= 6:
         for m, k in sorted(counts.items(), key=lambda kv: -kv[1]):
             if k > MAX_PER_MECHANIC:
+                used = [i + 1 for i, x in enumerate(mech) if x == m]
                 errors.append(f"{k} pages use '{m}' (max {MAX_PER_MECHANIC} per packet): "
-                              f"pages {[i + 1 for i, x in enumerate(mech) if x == m]}")
+                              + ", ".join(f"activity #{p}" for p in used)
+                              + f" - change at least {k - MAX_PER_MECHANIC} of them to a different mechanic")
         if distinct < need:
+            common = max(counts, key=lambda t: counts[t]) if counts else ""
+            cand = [i + 1 for i, x in enumerate(mech) if x == common][-1:]
             errors.append(f"only {distinct} distinct mechanic(s) across {n} pages; "
-                          f"a packet this size needs at least {need}")
+                          f"a packet this size needs at least {need}"
+                          + (": change " + ", ".join(f"activity #{p}" for p in cand)
+                             + " to a mechanic the packet does not already use" if cand else ""))
         if counts.get(CUSTOM, 0) > MAX_CUSTOM_SVG:
+            extra_custom = [i + 1 for i, x in enumerate(mech) if x == CUSTOM][MAX_CUSTOM_SVG:]
             errors.append(f"{counts[CUSTOM]} pages use custom_svg (max {MAX_CUSTOM_SVG}); "
-                          f"custom pages share one skeleton and are counted as one mechanic")
+                          f"custom pages share one skeleton and are counted as one mechanic"
+                          + (": replace " + ", ".join(f"activity #{p}" for p in extra_custom) if extra_custom else ""))
 
     opening = mech[:OPENING]
     clashes = []
@@ -201,19 +209,31 @@ def audit(content: dict, peer_list: list[dict] | None = None, pages: int | None 
             "ok": not errors}
 
 
+def audit_path(build_dir: Path, content: dict) -> dict:
+    """Audit `content` itself, with peers from the corpus. `check()` reads content.json from
+    disk, which is the wrong file while a repair is being validated as a candidate: the gate
+    then keeps reporting the old packet's mechanic counts and the repair can never converge."""
+    bd = Path(build_dir)
+    skip, why = exempt(bd)
+    try:
+        peers_list = peers(bd, content)
+    except Exception:  # noqa: BLE001 - peers are advisory, never a reason to fail a build
+        peers_list = []
+    res = audit(content, peers_list, pages=len(content.get("activities") or []))
+    res["exempt"], res["exempt_reason"] = skip, why
+    if skip:
+        res["warnings"] = list(res["warnings"]) + [f"variety gate skipped: {why}"]
+        res["ok"] = True
+    return res
+
+
 def check(build_dir: Path) -> dict:
     """Audit a build directory against the packet corpus on disk."""
     build_dir = Path(build_dir)
     c = _load(build_dir / "content.json")
     if c is None:
         return {"ok": False, "errors": [f"no readable content.json in {build_dir}"], "warnings": []}
-    skip, why = exempt(build_dir)
-    res = audit(c, peers(build_dir, c))
-    res["exempt"], res["exempt_reason"] = skip, why
-    if skip:
-        res["warnings"] = list(res["warnings"]) + [f"variety gate skipped: {why}"]
-        res["ok"] = True
-    return res
+    return audit_path(build_dir, c)
 
 
 def main(argv: list[str] | None = None) -> int:

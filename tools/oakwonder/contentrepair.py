@@ -33,6 +33,9 @@ from . import draft as DR
 
 ROUNDS = int(os.environ.get("TPT_CONTENT_REPAIR_ROUNDS", "3"))
 
+# Errors that can only be answered by changing a page's type: allow the swap immediately.
+VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg")
+
 
 def _write(path: Path, content: dict) -> None:
     tmp = path.with_name(path.name + ".candidate")
@@ -92,7 +95,11 @@ def commit(cpath: Path, content: dict, ask, model: str, rounds: int | None = Non
                 break
             hints = forbidden_pairs(candidate, cpath.parent)
             ask_errors = (extra + errors + hints) if round_no == 0 else (errors + hints)
-            fixed = DR._repair(candidate, ask_errors, ask, model, allow_swap=round_no > 0)
+            # A mechanic-count error can only be fixed by changing a page's type, so the
+            # repair is allowed to swap one from the first round instead of failing with
+            # "repair returned nothing" and taking the build down with it.
+            swap = round_no > 0 or any(h in e for e in ask_errors for h in VARIETY_HINTS)
+            fixed = DR._repair(candidate, ask_errors, ask, model, allow_swap=swap)
             if not fixed:
                 print(f"  {label} gate: repair returned nothing; keeping the last valid file")
                 break

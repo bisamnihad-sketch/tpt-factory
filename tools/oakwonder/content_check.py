@@ -86,7 +86,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     # still be a copy of the last one. Peers come from the corpus on disk.
     variety_res = {}
     if not legacy:
-        variety_res = VY.check(p.parent)
+        variety_res = VY.audit_path(p.parent, C)
         if is_rebuild:
             variety_res["warnings"] = list(variety_res.get("warnings") or []) + [
                 "variety gate informational for rebuilds: a rebuild keeps the original activity set"]

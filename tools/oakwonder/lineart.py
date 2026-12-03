@@ -115,6 +115,97 @@ def regions(png: Path, min_px: int = 400):
                 out.append(((bx + .5) / W, (by + .5) / H, int(n * scale)))
     return sorted(out, key=lambda r: -r[2])
 
+def cbc_components(png: Path, min_px: int = 600):
+    """Real enclosed white regions of an outline picture, with an interior point and inscribed radius.
+
+    Returns (comps, labels, (W, H)). comps: [{id, area, x, y, r}] where x,y are fractions of the picture of
+    the point deepest inside the region and r its inscribed radius in picture pixels. Regions that touch
+    the picture edge or the transparent background are outside, not regions."""
+    import numpy as np
+    from scipy import ndimage
+    im = Image.open(png).convert("RGBA"); a = np.asarray(im)
+    solid = a[..., 3] > 0
+    white = (a[..., :3] > 200).all(axis=2) & solid
+    lab, cnt = ndimage.label(white)
+    H, W = white.shape
+    outside = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])).tolist())
+    near_bg = ndimage.binary_dilation(~solid, iterations=2) & white
+    outside |= set(np.unique(lab[near_bg]).tolist())
+    dist = ndimage.distance_transform_edt(white)
+    comps = []
+    for i, sl in enumerate(ndimage.find_objects(lab), 1):
+        if i in outside or sl is None:
+            continue
+        m = lab[sl] == i
+        area = int(m.sum())
+        if area < min_px:
+            continue
+        d = np.where(m, dist[sl], 0)
+        k = int(d.argmax()); yy, xx = divmod(k, d.shape[1])
+        comps.append({"id": i, "area": area, "x": (sl[1].start + xx + .5) / W, "y": (sl[0].start + yy + .5) / H, "r": float(d.max())})
+    comps.sort(key=lambda c: -c["area"])
+    return comps, lab, (W, H)
+
+
+def assign_codes(comps, lab, size, seeds, codes):
+    """One code per region. The planner's seeds decide the regions they land in; every other region gets
+    the least-used code, so each code of the key ends up on the picture at least once. Returns
+    ({comp_id: code}, [codes actually used])."""
+    import numpy as np
+    from scipy import ndimage
+    W, H = size
+    codes = [str(c) for c in codes]
+    if not comps or not codes:
+        return {}, []
+    ids = {c["id"] for c in comps}
+    valid = np.isin(lab, list(ids))
+    idx = ndimage.distance_transform_edt(~valid, return_distances=False, return_indices=True)
+    votes = {i: {} for i in ids}
+    for x, y, c in seeds or []:
+        c = str(c)
+        if c not in codes:
+            continue
+        px, py = min(W - 1, max(0, int(x * (W - 1)))), min(H - 1, max(0, int(y * (H - 1))))
+        cid = int(lab[idx[0][py, px], idx[1][py, px]])
+        if cid in votes:
+            votes[cid][c] = votes[cid].get(c, 0) + 1
+    out, seeded = {}, set()
+    for cid, v in votes.items():
+        if v:
+            out[cid] = max(v, key=lambda k: (v[k], -codes.index(k))); seeded.add(cid)
+    use = {c: 0 for c in codes}
+    for c in out.values():
+        use[c] += 1
+    for comp in comps:                                  # largest first
+        if comp["id"] not in out:
+            c = min(codes, key=lambda k: (use[k], codes.index(k)))
+            out[comp["id"]] = c; use[c] += 1
+    for c in codes:                                     # a code with no region: take one from the busiest code
+        if use[c] == 0:
+            donors = [k for k in codes if use[k] > 1]
+            if not donors:
+                break
+            d = max(donors, key=lambda k: use[k])
+            pick = next((cp for cp in comps if out[cp["id"]] == d and cp["id"] not in seeded), None) \
+                or next((cp for cp in comps if out[cp["id"]] == d), None)
+            out[pick["id"]] = c; use[d] -= 1; use[c] += 1
+    return out, [c for c in codes if use[c] > 0]
+
+
+def paint_regions(png: Path, dst: Path, lab, fills: dict) -> Path:
+    """Fill each region (comp_id -> '#hex') with exactly that colour; the soft edge pixels beside the
+    ink take it too, so no pale halo is left."""
+    import numpy as np
+    from scipy import ndimage
+    im = Image.open(png).convert("RGBA"); a = np.asarray(im).copy()
+    light = a[..., :3].min(axis=2) > 110
+    for cid, hx in fills.items():
+        m = lab == cid
+        m = ndimage.binary_dilation(m, iterations=2) & (light | m) & (a[..., 3] > 0)
+        a[m, :3] = hexrgb(hx)
+    out = Image.fromarray(a, "RGBA"); dst.parent.mkdir(parents=True, exist_ok=True); out.save(dst); return dst
+
+
 def norm_regions(regs):
     """Region seeds are fractions of the picture (0..1). A planner that writes percentages (20, 80) or
     drifts a hair past an edge would index a pixel outside the image; that was the whole of the

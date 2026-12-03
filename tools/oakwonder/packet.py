@@ -413,62 +413,61 @@ def act_maze(art, p):
         return b, o
     return fn
 
-def act_color_by_code(art, p, workdir: Path):
-    """params: art, code {"1": ["red", "#E03A2F"], ...}, regions [[x_frac, y_frac, "1"], ...]
-    Student page: art with code numbers on each region + legend. Key: the same art colored in."""
-    name = p.get("art") or ""; code = dict(p.get("code") or {}); regs = _params(p, "regions")
-    # The legend word is the contract, the hex is a hint: a planner writing #2B2B2B for "black"
-    # produced a swatch that reads as gray and failed the colour-key check on page 15 of
-    # b266cd89. Normalise every swatch to the colour it is named after.
-    code = {str(k): [v[0], CODE_COLORS.get(str(v[0]).lower(), v[1]) if isinstance(v, (list, tuple)) and len(v) > 1 else v]
-            for k, v in code.items()}
+def cbc_layout(art, p) -> dict:
+    """Where every numeral goes on a colour-by-number page, and what colour its region takes on the key.
+
+    Derived from the picture itself: the numerals sit in the middle of real enclosed regions (never on the
+    outline, never outside the picture), every number of the key is used, and the key colours each region
+    with the colour its own numeral names. The planner's seeds only choose which code a region gets."""
     from PIL import Image
+    name = p.get("art") or ""
+    code = {str(k): [v[0], CODE_COLORS.get(str(v[0]).lower(), v[1]) if isinstance(v, (list, tuple)) and len(v) > 1 else v]
+            for k, v in dict(p.get("code") or {}).items()}
     src = art.path(name)
-    # A seed that lands on ink silently colours nothing, so the key ships mostly black while the
-    # legend promises colours (b266cd89 p28). Move such a seed to the nearest white region.
-    try:
-        im0 = Image.open(src).convert("RGB")
-        W0, H0 = im0.size
-        white_regions = lineart.regions(src)
-        fixed = []
-        for x, y, c in regs:
-            r0, g0, b0 = im0.getpixel((min(int(x * (W0 - 1)), W0 - 1), min(int(y * (H0 - 1)), H0 - 1)))
-            if r0 < 128 and white_regions:
-                near = min(white_regions, key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
-                x, y = near[0], near[1]
-            fixed.append((x, y, c))
-        regs = fixed
-    except Exception:
-        pass
-    # two numerals printed on top of each other (a seed moved onto the same white region) fail the page's
-    # collision check; one numeral per spot is all a child needs
-    placed = []
-    for x, y, c in regs:
-        if all((x - u) ** 2 + (y - v) ** 2 > 0.09 ** 2 for u, v, _c in placed):
-            placed.append((x, y, c))
-    label_regs = placed
-    colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
-    colored = lineart.finish_key(art.path(name), colored)
-    iw, ih = Image.open(art.path(name)).size; bw = 640
-    # legend: one entry per line - "(1) red" - small regular type, left-aligned at the page
-    # margin (NOT centred); only the art is centred in the band below it
-    fs = 18; pitch = 32; r = 12
-    le = 88                                   # same left margin the art box uses
-    legend_y = 198
+    iw, ih = Image.open(src).size; bw = 640
+    legend_y, pitch, le = 198, 32, 88
+    comps, lab, size = lineart.cbc_components(src)
+    seeds = [(float(x), float(y), str(c)) for x, y, c in _params(p, "regions") if str(c) in code]
+    order = sorted(code)
+    assign, used = lineart.assign_codes(comps, lab, size, seeds, order)
+    code = {k: code[k] for k in used} or code
     art_y = legend_y + len(code) * pitch + 14
     bh = 990 - art_y - 8
     s = min(bw / iw, bh / ih); dw, dh = iw * s, ih * s
     ox, oy = 88 + (bw - dw) / 2, art_y + (bh - dh) / 2
+    hole_px = 1500 / (s * (100 / 96)) ** 2           # a region this big left white fails the key's hole check
+    labels, fills = [], {}
+    for cp in comps:
+        c = assign.get(cp["id"])
+        if c is None:
+            continue
+        fs = int(min(26, cp["r"] * s * 1.7))
+        if fs >= 11:
+            labels.append({"code": c, "hex": code[c][1], "x": ox + cp["x"] * dw, "y": oy + cp["y"] * dh, "fs": fs, "id": cp["id"]})
+            fills[cp["id"]] = code[c][1]
+        elif cp["area"] >= hole_px:
+            fills[cp["id"]] = code[c][1]             # too thin to print a numeral in, but too big to leave white
+    return {"code": code, "labels": labels, "fills": fills, "lab": lab, "comps": comps, "size": (iw, ih),
+            "box": (ox, oy, dw, dh), "legend_y": legend_y, "pitch": pitch, "le": le, "art_y": art_y, "bh": bh, "bw": bw}
+
+
+def act_color_by_code(art, p, workdir: Path):
+    """params: art, code {"1": ["red", "#E03A2F"], ...}, regions [[x_frac, y_frac, "1"], ...] (seeds).
+    Student page: art with a code numeral inside each region + legend. Key: every region filled with the
+    colour its numeral names."""
+    name = p.get("art") or ""
+    L = cbc_layout(art, p)
+    code, labels = L["code"], L["labels"]
+    colored = lineart.paint_regions(art.path(name), workdir / f"_colored_{name}.png", L["lab"], L["fills"])
+    r = 12; fs = 18; le = L["le"]; legend_y = L["legend_y"]; pitch = L["pitch"]; art_y = L["art_y"]; bw = L["bw"]; bh = L["bh"]
     def fn(k):
         b = ""
         for i, (num, (word, hx)) in enumerate(sorted(code.items())):
             y = legend_y + i * pitch
-            # The swatch is filled on BOTH pages: a colour-by-number legend that prints only
-            # colour names asks a K child to read "orange" to colour (reviewer, b266cd89 p12).
             b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx}' stroke='#000' stroke-width='2.5'/>"
             b += T(le + 2 * r + 14, y + 6, f"({num}) {word}", fs, "start")
         b += art.img(88, art_y, bw, bh, name, colored if k else None)
-        for x, y, c in label_regs: b += T(ox + x * dw, oy + y * dh + 9, c, 26, bold=True)
+        for lb in labels: b += T(lb["x"], lb["y"] + lb["fs"] * 0.35, lb["code"], lb["fs"], bold=True)
         return b, ""
     return fn
 

@@ -159,3 +159,63 @@ class KeyFillTest(unittest.TestCase):
         out = Image.open(key).convert("RGBA")
         bg = Image.new("RGBA", out.size, "white"); bg.alpha_composite(out)
         self.assertEqual(PCK.uncolored_holes(bg.convert("RGB"), (0, 0, 300, 300), min_px=300), [])
+
+
+class ColourByNumberPlacementTest(unittest.TestCase):
+    def art_dir(self):
+        from PIL import Image, ImageDraw
+        d = Path(tempfile.mkdtemp(prefix="cbn-")); (d / "art" / "clean").mkdir(parents=True)
+        im = Image.new("RGBA", (400, 300), (255, 255, 255, 0)); dr = ImageDraw.Draw(im)
+        dr.rectangle([10, 10, 390, 290], fill=(255, 255, 255, 255), outline=(0, 0, 0, 255), width=8)
+        for x0 in (20, 150, 280):
+            dr.rectangle([x0, 60, x0 + 100, 240], outline=(0, 0, 0, 255), width=8)
+        im.save(d / "art" / "clean" / "pic.png")
+        return d
+
+    PARAMS = {"art": "pic", "code": {"1": ["red", "#E03A2F"], "2": ["blue", "#2E6FD8"], "3": ["yellow", "#F2C230"]},
+              "regions": [[2, 50, "1"]]}         # one seed, written as a percentage, for a three-colour key
+
+    def test_every_key_number_is_used_inside_a_real_region_and_the_key_colours_match(self):
+        import oakwonder.packet as PKG
+        import oakwonder.pagecheck as PCK
+        from PIL import Image
+        d = self.art_dir(); art = PKG.Art(d / "art" / "clean")
+        p = PKG.normalise_params(self.PARAMS)
+        L = PKG.cbc_layout(art, p)
+        self.assertEqual({lb["code"] for lb in L["labels"]}, {"1", "2", "3"})
+        ids = {c["id"] for c in L["comps"]}
+        iw, ih = L["size"]; ox, oy, dw, dh = L["box"]
+        for lb in L["labels"]:
+            ax, ay = int((lb["x"] - ox) / dw * iw), int((lb["y"] - oy) / dh * ih)
+            self.assertIn(int(L["lab"][ay, ax]), ids)
+        # the key painted from the layout passes the objective check; a swapped fill fails it
+        colored = PKG.lineart.paint_regions(art.path("pic"), d / "k.png", L["lab"], L["fills"])
+        W, H = 850, 1100
+        page = Image.new("RGB", (W, H), "white")
+        sc = 100 / 96
+        k = Image.open(colored).convert("RGBA"); k = k.resize((int(dw * sc), int(dh * sc)))
+        bg = Image.new("RGBA", k.size, "white"); bg.alpha_composite(k)
+        page.paste(bg.convert("RGB"), (int(ox * sc), int(oy * sc)))
+        act = {"type": "color_by_code", "params": self.PARAMS}
+        self.assertEqual(PCK.cbc_issues(act, d / "art" / "clean", "", page), [])
+        red = L["code"]["1"][1]
+        wrong = {k_: ("#00AA00" if v == red else v) for k_, v in L["fills"].items()}
+        bad = PKG.lineart.paint_regions(art.path("pic"), d / "k2.png", L["lab"], wrong)
+        k2 = Image.open(bad).convert("RGBA").resize((int(dw * sc), int(dh * sc)))
+        bg2 = Image.new("RGBA", k2.size, "white"); bg2.alpha_composite(k2)
+        page2 = Image.new("RGB", (W, H), "white"); page2.paste(bg2.convert("RGB"), (int(ox * sc), int(oy * sc)))
+        self.assertTrue(PCK.cbc_issues(act, d / "art" / "clean", "", page2))
+
+    def test_a_missing_key_number_and_a_numeral_in_the_margin_are_caught(self):
+        import oakwonder.packet as PKG
+        import oakwonder.pagecheck as PCK
+        d = self.art_dir(); art = PKG.Art(d / "art" / "clean")
+        L = PKG.cbc_layout(art, PKG.normalise_params(self.PARAMS)); ox, oy, dw, dh = L["box"]
+        T = lambda x, y, s: f"<text x='{x}' y='{y}' font-size='26' fill='#000'>{s}</text>"
+        legend = "".join(f"<text x='120' y='{200 + i * 32}' font-size='18'>({n}) c</text>" for i, n in enumerate("123"))
+        act = {"type": "color_by_code", "params": self.PARAMS}
+        svg_missing = f"<svg>{legend}{T(L['labels'][0]['x'], L['labels'][0]['y'], '1')}</svg>"
+        msgs = PCK.cbc_issues(act, d / "art" / "clean", svg_missing)
+        self.assertTrue(any("never appear" in m for m in msgs), msgs)
+        svg_margin = f"<svg>{legend}{T(ox + 2, oy + 6, '2')}</svg>"
+        self.assertTrue(any("not inside" in m for m in PCK.cbc_issues(act, d / "art" / "clean", svg_margin)))

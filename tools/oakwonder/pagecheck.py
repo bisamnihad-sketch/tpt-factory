@@ -63,6 +63,54 @@ def uncolored_holes(im, box, min_px=1500):   # ~0.15 sq in: a missed part; small
             if not edge and n >= min_px: holes.append(n)
     return holes
 
+def cbc_issues(act: dict, art_dir: Path, svg: str = "", key_im=None) -> list[str]:
+    """Objective checks for a colour-by-number page, from the picture and the printed page, not from the
+    planner's seeds: every number of the key is printed on the picture, every numeral sits inside a real
+    enclosed region, and (key page) each region is filled with the colour its numeral names."""
+    import numpy as np
+    from . import packet as PK
+    prm = PK.normalise_params((act or {}).get("params") or {})
+    try:
+        L = PK.cbc_layout(PK.Art(art_dir), prm)
+    except Exception as exc:  # noqa: BLE001
+        return [f"colour page could not be analysed: {exc}"]
+    out: list[str] = []
+    ox, oy, dw, dh = L["box"]; iw, ih = L["size"]; lab = L["lab"]; ids = {c["id"] for c in L["comps"]}
+    if svg:
+        texts = text_boxes(svg)
+        legend = {m.group(1) for t in texts for m in [re.match(r"^\((\d+)\) ", t["s"])] if m}
+        nums = [t for t in texts if re.fullmatch(r"\d{1,2}", t["s"].strip()) and ox - 4 <= (t["x0"] + t["x1"]) / 2 <= ox + dw + 4
+                and oy - 4 <= (t["y0"] + t["y1"]) / 2 <= oy + dh + 4]
+        printed = {t["s"].strip() for t in nums}
+        miss = sorted(legend - printed)
+        if miss:
+            out.append(f"key number(s) {', '.join(miss)} never appear on the picture")
+        for t in nums:
+            ax = int(((t["x0"] + t["x1"]) / 2 - ox) / dw * iw); ay = int(((t["y0"] + t["y1"]) / 2 - oy) / dh * ih)
+            if not (0 <= ax < iw and 0 <= ay < ih) or int(lab[ay, ax]) not in ids:
+                out.append(f"numeral {t['s'].strip()} is not inside an enclosed region of the picture")
+                break
+    if key_im is not None:
+        from scipy import ndimage
+        W, H = key_im.size; px = np.asarray(key_im.convert("RGB")); sc = 100 / 96
+        for lb in L["labels"]:
+            m = ndimage.binary_erosion(lab == lb["id"], iterations=4)
+            ys, xs = np.nonzero(m)
+            if len(xs) < 20:
+                continue
+            sel = np.linspace(0, len(xs) - 1, min(500, len(xs))).astype(int)
+            gx = ((ox + xs[sel] / iw * dw) * sc).astype(int); gy = ((oy + ys[sel] / ih * dh) * sc).astype(int)
+            okp = (gx >= 0) & (gx < W) & (gy >= 0) & (gy < H)
+            c = px[gy[okp], gx[okp]]; c = c[c.max(axis=1) > 120]            # drop the numeral's own ink
+            if len(c) < 10:
+                continue
+            got = np.median(c, axis=0); want = np.array([int(lb["hex"][i:i + 2], 16) for i in (1, 3, 5)])
+            if np.abs(got - want).max() > 45:
+                out.append(f"the region marked {lb['code']} is filled rgb{tuple(int(v) for v in got)} on the key, not the key's {lb['hex']}")
+                break
+    return out
+
+
 # ------------------------------------------------------------------ SVG-level checks
 TEXT_RX = re.compile(r"<text\b([^>]*)>(.*?)</text>", re.S)
 ATTR = lambda a, k: (re.search(rf"\b{k}='([^']*)'", a) or re.search(rf'\b{k}="([^"]*)"', a))
@@ -197,6 +245,8 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         cpng = Path(png).parents[2] / ("_colored_%s.png" % prm.get("art", ""))
         iss = CS.check(prm.get("art", ""), prm.get("code"), prm.get("regions"), cpng if cpng.exists() else None)
         ok("color key matches the real object", not iss, "; ".join(iss))
+        ci = cbc_issues(acts_by_page.get(n) or {}, Path(png).parents[2] / "art" / "clean", svg)
+        ok("numbers sit in real regions and the key uses every number", not ci, "; ".join(ci[:3]))
     if kind == "key":
         act_p = next((int(p) for p, k in meta["KEYMAP"].items() if int(k) == n), None)
         a = acts_by_page.get(act_p, {}); A = Image.open(pages_png[act_p - 1]).convert("RGB")
@@ -221,6 +271,8 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         ok("answers do not hide printed text", hidden / nA < 0.06, f"{hidden / nA:.1%} of the printed marks are painted over in red" if hidden / nA >= 0.06 else "")
         if is_color:
             box = (int(60 * SVG2PX), int(240 * SVG2PX), int(756 * SVG2PX), int(990 * SVG2PX))
+            ci = cbc_issues(a, Path(png).parents[2] / "art" / "clean", "", im)
+            ok("every region is filled with its numeral's key color", not ci, "; ".join(ci[:3]))
             holes = uncolored_holes(im, box); ok("coloring key fully colored", len(holes) == 0, f"{len(holes)} uncolored area(s) inside the picture, largest {max(holes) if holes else 0} px")
     return kind, R
 

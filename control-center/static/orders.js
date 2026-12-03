@@ -114,6 +114,7 @@
     warn.classList.toggle("warn", bad);
 
     checkDuplicates(o);
+    checkCapacity(o);
 
     $("#oadd").disabled = !ok;
     $("#ocopy").disabled = !ok;
@@ -144,6 +145,33 @@
         el.hidden = false;
       } catch (e) { el.hidden = true; }
     }, 350);
+  }
+
+  let capKey = "", capTimer = null, lastCap = null;
+  function checkCapacity(o) {
+    const el = $("#ocap");
+    if (!el) return;
+    const key = (o.term && o.grades.length && o.pages > 0)
+      ? o.term.toLowerCase() + "|" + o.grades.join(",") + "|" + o.pages
+      : "";
+    if (key === capKey) return;
+    capKey = key;
+    lastCap = null;
+    clearTimeout(capTimer);
+    if (!key) { el.hidden = true; el.innerHTML = ""; return; }
+    capTimer = setTimeout(async () => {
+      try {
+        const r = await api("/api/orders/capacity?term=" + encodeURIComponent(o.term) +
+                            "&grades=" + encodeURIComponent(o.grades.join(",")) +
+                            "&pages=" + encodeURIComponent(o.pages));
+        if (key !== capKey) return;
+        lastCap = r;
+        if (!r || r.ok) { el.hidden = true; el.innerHTML = ""; return; }
+        el.innerHTML = `${esc(r.warning)} ` +
+          `<button type="button" class="btn btn-secondary btn-sm" id="ocapFix" data-max="${Number(r.max_pages)}">Use ${Number(r.max_pages)} pages</button>`;
+        el.hidden = false;
+      } catch (e) { el.hidden = true; }
+    }, 250);
   }
 
   function setTerm(term, grade) {
@@ -179,6 +207,14 @@
         ok: "Build anyway",
       });
       if (!go) return;
+    }
+    if (lastCap && !lastCap.ok && Number(lastCap.pages) === Number(o.pages)) {
+      const goCap = await OW.confirm({
+        title: "Exceeds activity variety capacity",
+        body: `${esc(lastCap.warning)} Reduce pages to ${Number(lastCap.max_pages)} or queue anyway?`,
+        ok: "Queue anyway",
+      });
+      if (!goCap) return;
     }
     try {
       if (editId) await api("/api/orders/" + editId, "PUT", o);
@@ -749,6 +785,15 @@
       setBatchFormOpen(card ? card.hidden : true);
     });
     if ($("#closeBatchForm")) $("#closeBatchForm").addEventListener("click", () => setBatchFormOpen(false));
+
+    if ($("#ocap")) {
+      $("#ocap").addEventListener("click", e => {
+        const b = e.target.closest("#ocapFix");
+        if (!b) return;
+        $("#opages").value = Number(b.dataset.max) || 12;
+        renderForm();
+      });
+    }
 
     $("#oadd").addEventListener("click", submitForm);
     $("#ocopy").addEventListener("click", () => {

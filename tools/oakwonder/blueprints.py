@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -42,16 +43,19 @@ BAND_TYPES = {
           "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
           "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",
           "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap", "label_picture",
+          "picture_sentence",
           "read_and_match", "word_search", "picture_graph", "shape_hunt", "beginning_sound",
           "position_words", "dot_to_dot", "order_by_size", "bigger_smaller"],
     "1": ["count_and_write", "ten_frames", "addition_pictures", "subtraction_crossout", "number_line_jumps",
           "number_bonds", "missing_numbers", "compare_quantities", "color_by_code", "category_sort",
           "sequence_123", "trace_sentences", "trace_and_copy_words", "letter_sound_write", "syllable_clap",
-          "label_picture", "sentence_starter", "list_writing", "reading_comprehension", "read_and_match",
+          "label_picture", "sentence_starter", "list_writing", "picture_sentence", "how_to_writing",
+          "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension", "read_and_match",
           "fill_in_the_blank", "word_search", "picture_graph", "clock_time", "tens_ones", "measure_length",
           "digraph_sort", "shape_hunt"],
     "2": ["addition_pictures", "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers",
-          "compare_quantities", "sequence_123", "sentence_starter", "list_writing", "reading_comprehension",
+          "compare_quantities", "sequence_123", "sentence_starter", "list_writing", "picture_sentence",
+          "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension",
           "fill_in_the_blank", "word_search", "label_picture", "clock_time", "tens_ones", "measure_length",
           "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words"],
 }
@@ -84,6 +88,8 @@ Rules for every packet:
   same picture set;
 - every page is no-prep, black and white, answered with pencil or crayon: no cutting, gluing,
   games, centers or digital (that is how these packets beat the crafts and games above);
+- limit tracing pages (trace_words, trace_and_copy_words, trace_sentences, trace_numbers, trace_shapes)
+  to at most 3 pages per packet unless the search term explicitly asks for tracing or handwriting;
 - every page title is new (not in the studio list above), names the theme, and describes what the
   page type really does (a dot_to_dot page joins numbers, so it is never "letters");
 - each activity has: type, title, skill (short), kind ("math"|"literacy"|"writing"|"reading"|"readiness"),
@@ -157,6 +163,11 @@ _DESC = {
     "fill_in_the_blank": "complete a sentence with a word from a bank",
     "sentence_starter": "finish a sentence starter in writing",
     "list_writing": "write a short list",
+    "picture_sentence": "look at each picture and write a complete sentence about it",
+    "how_to_writing": "write step-by-step how-to instructions using First, Next, Then, Last",
+    "opinion_writing": "choose between two options and write an opinion with reasons and a closing",
+    "fix_sentence": "find and fix capitalization and punctuation mistakes, then rewrite each sentence",
+    "friendly_letter": "write a five-part friendly letter (date, greeting, body, closing, signature)",
     "word_search": "find words in a letter grid",
 }
 
@@ -176,7 +187,8 @@ def describe(t: str) -> str:
 # page, or patterns on a counting page, describes a page the build cannot make.
 _LIT = {"trace_words", "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap",
         "label_picture", "read_and_match", "reading_comprehension", "fill_in_the_blank", "sentence_starter",
-        "list_writing", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words"}
+        "list_writing", "picture_sentence", "how_to_writing", "opinion_writing", "fix_sentence",
+        "friendly_letter", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words"}
 _MATH = {"count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
          "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers", "compare_quantities",
          "picture_graph", "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph"}
@@ -212,6 +224,78 @@ def title_fits(a: dict) -> str:
 
 _ELA_EXCLUDED = set(MQA.MATH_TYPES) | {"dot_to_dot", "color_by_code"}
 _MATH_EXCLUDED = set(MQA.WRITING_TYPES) | set(MQA.READING_TYPES) | set(MQA.SYLLABLE_TYPES)
+
+TRACING_TYPES = frozenset({"trace_words", "trace_and_copy_words", "trace_sentences", "trace_numbers", "trace_shapes"})
+_TRACING_TERM_RX = re.compile(r"\b(trac\w*|handwriting|fine[- ]?motor|penmanship|letter[- ]?formation)\b", re.I)
+_WRITING_TERM_RX = re.compile(r"\bwrit\w*\b", re.I)
+
+
+def max_tracing(band: str, pages: int, term: str = "") -> int | None:
+    """Maximum tracing pages allowed in one blueprint (None = uncapped)."""
+    t = str(term or "")
+    if _TRACING_TERM_RX.search(t):
+        return None
+    if band == "prek" and _WRITING_TERM_RX.search(t):
+        return None
+    cap = 3
+    if _WRITING_TERM_RX.search(t):
+        non_trace_w = [x for x in allowed_types(band, t) if x in MQA.WRITING_TYPES and x not in TRACING_TYPES]
+        min_needed = max(0, math.ceil(int(pages or 0) * 0.5) - len(non_trace_w) * VY.MAX_PER_MECHANIC)
+        cap = max(cap, min_needed)
+    return cap
+
+
+def capacity_for(term: str, grades, pages: int) -> dict:
+    """Estimate maximum activity pages supported by current renderers for (term, grades)."""
+    t = str(term or "").strip()
+    glist = list(grades) if isinstance(grades, (list, tuple, set)) else [grades]
+    bands = sorted(CO.norm_band(glist)) or ["k"]
+    p_req = max(1, int(pages or 1))
+    is_writing = bool(_WRITING_TERM_RX.search(t))
+    w_needed = math.ceil(p_req * 0.5) if is_writing else 0
+
+    best = None
+    for b in bands:
+        avail = allowed_types(b, t)
+        total_cap = len(avail) * VY.MAX_PER_MECHANIC
+        w_types = [x for x in avail if x in MQA.WRITING_TYPES] if is_writing else []
+        w_cap = len(w_types) * VY.MAX_PER_MECHANIC if is_writing else None
+        max_p = min(total_cap, w_cap * 2) if is_writing else total_cap
+        cand = {
+            "band": b,
+            "available_types": len(avail),
+            "total_capacity": total_cap,
+            "is_writing": is_writing,
+            "writing_types": len(w_types),
+            "writing_capacity": w_cap,
+            "writing_needed": w_needed,
+            "max_pages": max_p,
+        }
+        if best is None or cand["max_pages"] < best["max_pages"]:
+            best = cand
+
+    max_pages = best["max_pages"]
+    ok = p_req <= max_pages
+    warning = ""
+    if not ok:
+        if is_writing and best["writing_capacity"] * 2 < p_req:
+            warning = (
+                f"\"{t}\" ({best['band'].upper()}) has {best['writing_types']} writing activity types "
+                f"(max {best['writing_capacity']} writing pages at 2/type; a {p_req}-page writing packet needs "
+                f"{w_needed}). Max feasible size is {max_pages} pages."
+            )
+        else:
+            warning = (
+                f"\"{t}\" ({best['band'].upper()}) has {best['available_types']} allowed activity types "
+                f"(max {max_pages} pages at {VY.MAX_PER_MECHANIC}/type). Reduce to {max_pages} pages or fewer."
+            )
+    return {
+        **best,
+        "ok": ok,
+        "pages": p_req,
+        "suggested_pages": min(p_req, max_pages),
+        "warning": warning,
+    }
 
 
 def _subject_mode(term: str) -> str:
@@ -298,6 +382,11 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
     need = want_distinct(pages, band, term)
     if distinct < need:
         errs.append(f"uses {distinct} different page types, needs at least {need}")
+    tcap = max_tracing(band, pages, term)
+    if tcap is not None:
+        n_trace = sum(1 for a in acts if a.get("type") in TRACING_TYPES)
+        if n_trace > tcap:
+            errs.append(f"uses {n_trace} tracing pages (max {tcap} unless the term asks for tracing or handwriting)")
     arts = [a.get("art") for a in bp.get("activities") or [] if a.get("art")]
     over = sorted({x for x in arts if arts.count(x) > 2})
     if over:
@@ -321,9 +410,15 @@ ALIASES = {"number_tracing": "trace_numbers", "trace_number": "trace_numbers", "
            "letter_tracing": "trace_words", "trace_letters": "trace_words", "word_tracing": "trace_words",
            "count_circle": "count_and_circle", "counting": "count_and_circle",
            "shape_tracing": "trace_shapes", "trace_shape": "trace_shapes", "connect_the_dots": "dot_to_dot",
-           "big_small": "bigger_smaller", "size_order": "order_by_size", "i_spy": "find_and_color"}
+           "big_small": "bigger_smaller", "size_order": "order_by_size", "i_spy": "find_and_color",
+           "picture_sentences": "picture_sentence", "how_to": "how_to_writing",
+           "procedural_writing": "how_to_writing", "opinion": "opinion_writing",
+           "edit_sentences": "fix_sentence", "sentence_editing": "fix_sentence",
+           "letter_writing": "friendly_letter"}
 _KIND_PREF = {"math": ("count_and_circle", "trace_numbers", "ten_frames", "bigger_smaller", "order_by_size",
                        "picture_graph", "shape_hunt", "tens_ones", "clock_time", "count_money", "arrays"),
+              "writing": ("picture_sentence", "sentence_starter", "list_writing", "how_to_writing",
+                          "opinion_writing", "fix_sentence", "friendly_letter", "label_picture", "letter_sound_write"),
               "literacy": ("trace_words", "beginning_sound", "letter_sound_write", "syllable_clap",
                            "digraph_sort", "compound_words", "read_and_match"),
               "readiness": ("trace_shapes", "dot_to_dot", "find_and_color", "match_same", "category_sort",
@@ -381,7 +476,10 @@ _TITLE = {"count_and_circle": "Count the {A}s", "count_and_write": "How Many {A}
           "picture_graph": "{A} Picture Graph", "shape_hunt": "{A} Shape Hunt", "beginning_sound": "{A} First Sounds",
           "position_words": "Where Is the {A}?", "clock_time": "{A} Time", "tens_ones": "{A} Tens and Ones",
           "measure_length": "How Long Is the {A}?", "digraph_sort": "{A} Digraph Sort", "count_money": "{A} Coin Count",
-          "arrays": "{A} Arrays", "read_bar_graph": "{A} Bar Graph", "compound_words": "{A} Compound Words"}
+          "arrays": "{A} Arrays", "read_bar_graph": "{A} Bar Graph", "compound_words": "{A} Compound Words",
+          "picture_sentence": "Write About {A}", "how_to_writing": "How to Make a {A}",
+          "opinion_writing": "My {A} Opinion", "fix_sentence": "Fix the {A} Sentences",
+          "friendly_letter": "A Letter About {A}"}
 
 
 def _retitle(a: dict, taken: set) -> None:
@@ -433,6 +531,33 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
             break
         notes.append(f"'{a.get('title')}' was a {counts[t]}th {t} page, planned as {free[0]}")
         a["type"] = free[0]; a["title"] = ""
+    # 1c. cap excessive tracing pages unless the search term asks for tracing/handwriting
+    tcap = max_tracing(band, pages, term)
+    if tcap is not None:
+        while sum(1 for a in acts if a.get("type") in TRACING_TYPES) > tcap:
+            counts = {}
+            for a in acts:
+                counts[a["type"]] = counts.get(a["type"], 0) + 1
+            a = [x for x in acts if x.get("type") in TRACING_TYPES][-1]
+            old_t = a["type"]
+            kind = a.get("kind") or ""
+            if mode == "ela" and kind == "math":
+                kind = "writing" if old_t in MQA.WRITING_TYPES else "literacy"
+            elif mode == "math" and kind != "math":
+                kind = "math"
+            non_trace = [x for x in ok if x not in TRACING_TYPES]
+            pref_list = []
+            if _WRITING_TERM_RX.search(term) and old_t in MQA.WRITING_TYPES:
+                pref_list += [x for x in non_trace if x in MQA.WRITING_TYPES]
+            pref_list += [x for x in _KIND_PREF.get(kind, ()) if x in non_trace]
+            pref_list += non_trace
+            seen_c = set()
+            ordered = [x for x in pref_list if not (x in seen_c or seen_c.add(x))]
+            cand = [x for x in ordered if counts.get(x, 0) == 0] or [x for x in ordered if counts.get(x, 0) < VY.MAX_PER_MECHANIC]
+            if not cand:
+                break
+            notes.append(f"'{a.get('title')}' exceeded tracing cap ({old_t}), planned as {cand[0]}")
+            a["type"] = cand[0]; a["title"] = ""
     # 1b. strip off-subject kinds/titles on single-subject orders before retitling
     if mode == "ela":
         for a in acts:

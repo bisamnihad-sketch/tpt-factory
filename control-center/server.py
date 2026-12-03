@@ -3491,6 +3491,16 @@ class H(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
             return self.send(200, similar_products(user, (q.get("term") or [""])[0][:200],
                                                    [g[:12] for g in (q.get("grades") or [""])[0].split(",") if g][:6]))
+        if p == "/api/orders/capacity":
+            if AW.enforce() and not user: return self.send(401, {"error": "login required"})
+            q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            term_q = re.sub(r"[\r\n\t]+", " ", str((q.get("term") or [""])[0]).strip())[:120]
+            grades_q = [g[:12] for g in (q.get("grades") or [""])[0].split(",") if g.strip()][:6]
+            try:
+                pages_q = max(1, min(300, int((q.get("pages") or ["20"])[0] or 20)))
+            except (TypeError, ValueError):
+                pages_q = 20
+            return self.send(200, BPL.capacity_for(term_q, grades_q or ["K"], pages_q))
         m = re.match(r"^/api/products/([\w.-]+)/listing$", p)
         if m:
             u = AW.session_user(self)
@@ -3867,6 +3877,10 @@ class H(BaseHTTPRequestHandler):
                 if bundle:
                     o["bundle"] = bundle
                 if not o["term"] or not o["grades"]: return self.send(400, {"error": "term and at least one grade required"})
+                if not bundle:
+                    cap = BPL.capacity_for(term, grades, pages)
+                    if not cap["ok"]:
+                        o["capacity_warning"] = cap["warning"]
                 with LOCK:
                     os_ = orders_of(user)
                     os_.append(o); save_orders(user, os_)
@@ -3922,8 +3936,15 @@ class H(BaseHTTPRequestHandler):
                                 else:
                                     o[k] = d[k]
                             # a changed term, grade or page count makes the planned blueprints wrong
-                            if any(k in d for k in ("term", "grades", "pages")) and o.get("chosen_blueprint"):
-                                o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None)
+                            if any(k in d for k in ("term", "grades", "pages")):
+                                if o.get("chosen_blueprint"):
+                                    o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None)
+                                if not o.get("bundle"):
+                                    cap = BPL.capacity_for(o["term"], o["grades"], o["pages"])
+                                    if not cap["ok"]:
+                                        o["capacity_warning"] = cap["warning"]
+                                    else:
+                                        o.pop("capacity_warning", None)
                             wj(f, os_)
                             if "bp_auto" in d or "bp_preferred" in d:
                                 bp_schedule(user, o["id"])

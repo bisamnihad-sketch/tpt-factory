@@ -164,7 +164,9 @@ GHOST_MAX = 0.025     # share of the page area; a visible second-sheet edge meas
 LOOK_FOR = "title band + yellow strip readable and spelled right; each page flat and inside its sheet (no second sheet edge); no prop covers words on the page; colored art fully colored; bottom bar '%s'"
 
 # HARD RULE: what a title or search term promises must be what the packet actually contains.
-WRITING_TYPES = ("trace_words", "trace_and_copy_words", "trace_sentences", "label_picture", "sentence_starter", "list_writing", "letter_sound_write")
+WRITING_TYPES = ("trace_words", "trace_and_copy_words", "trace_sentences", "label_picture", "sentence_starter",
+                 "list_writing", "letter_sound_write", "picture_sentence", "how_to_writing", "opinion_writing",
+                 "fix_sentence", "friendly_letter")
 READING_TYPES = ("reading_comprehension", "read_and_match", "fill_in_the_blank")
 SYLLABLE_TYPES = ("syllable_clap", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words")
 MATH_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "addition_pictures",

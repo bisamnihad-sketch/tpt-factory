@@ -219,6 +219,32 @@ class WritingLayoutsRender(unittest.TestCase):
             ],
         }, expect_marks=2)
 
+    def test_new_writing_types_classify_and_render(self):
+        for t in ("picture_sentence", "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter"):
+            self.assertIn(t, mqa.WRITING_TYPES)
+            self.assertTrue(mqa._is_writing({"type": t}))
+            self.assertTrue(mqa._is_ela({"type": t}))
+            self.assertFalse(mqa._is_math({"type": t}))
+        self._check("picture_sentence", {"items": [
+            {"art": "leaf", "word": "leaf", "sample": "A red leaf fell."},
+            {"art": "pie", "word": "pie", "sample": "We eat warm pie."},
+            {"art": "turkey", "word": "turkey", "sample": "The turkey ran fast."},
+        ]}, expect_marks=3)
+        self._check("how_to_writing", {"topic": "Carve a Pumpkin", "art": "pie", "steps": [
+            {"sample": "Draw a face."}, {"sample": "Cut the top."}, {"sample": "Scoop the seeds."}
+        ]}, expect_marks=3)
+        self._check("opinion_writing", {"prompt": "Pie or cake?", "choices": ["Pie", "Cake"],
+                                        "sample": {"choice_index": 0, "opinion": "Pie is best.", "reason1": "It is warm."}}, expect_marks=2)
+        self._check("fix_sentence", {"items": [
+            {"wrong": "the leaf is red", "right": "The leaf is red."},
+            {"wrong": "i see a turkey", "right": "I see a turkey."},
+            {"wrong": "we bake a pie", "right": "We bake a pie."},
+            {"wrong": "look at the acorn", "right": "Look at the acorn."},
+        ]}, expect_marks=4)
+        self._check("friendly_letter", {"recipient": "Grandma", "sample": {
+            "body": ["Thank you for the scarf.", "I love it very much."]
+        }}, expect_marks=4)
+
 
 if __name__ == "__main__":
     unittest.main()

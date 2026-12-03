@@ -206,6 +206,18 @@ class AuditFixes(unittest.TestCase):
         self.assertEqual(code, 200, upd)
         self.assertEqual(len(upd["term"]), 120)
 
+        # GET /api/orders/capacity returns capacity info and warns when pages exceed renderers
+        code, cap_ok = self.call("GET", "/api/orders/capacity?term=december+writing+activities+2nd+grade&grades=2nd&pages=18")
+        self.assertEqual(code, 200, cap_ok)
+        self.assertTrue(cap_ok["ok"], cap_ok)
+        self.assertEqual(cap_ok["writing_types"], 8)
+
+        code, cap_bad = self.call("GET", "/api/orders/capacity?term=december+writing+activities+preschool&grades=PreK&pages=20")
+        self.assertEqual(code, 200, cap_bad)
+        self.assertFalse(cap_bad["ok"])
+        self.assertEqual(cap_bad["max_pages"], 16)
+        self.assertTrue(cap_bad["warning"])
+
     # --- Item #8: GET hermes/status does not overwrite tracked build status ---
     def test_hermes_status_does_not_clobber_tracked_build(self):
         oid = "stat" + os.urandom(2).hex()

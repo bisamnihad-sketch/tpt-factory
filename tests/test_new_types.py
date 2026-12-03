@@ -37,6 +37,33 @@ GOOD = {
                                       {"label": "cherry", "value": 4}]},
     "compound_words": {"items": [{"a": "pan", "b": "cake"}, {"a": "sun", "b": "flower", "art_a": "sun"},
                                  {"a": "pop", "b": "corn"}]},
+    "picture_sentence": {"words": ["sun", "leaf", "pie"], "items": [
+        {"art": "sun", "word": "sun", "sample": "The sun is bright."},
+        {"art": "leaf", "word": "leaf", "sample": "A red leaf fell."},
+        {"art": "pie", "word": "pie", "sample": "I like warm pie."},
+    ]},
+    "how_to_writing": {"topic": "Bake a Pie", "art": "pie", "words": ["mix", "bake", "cool"], "steps": [
+        {"label": "First,", "sample": "Cut the apples."},
+        {"label": "Next,", "sample": "Put them in crust."},
+        {"label": "Then,", "sample": "Bake in the oven."},
+        {"label": "Last,", "sample": "Let the pie cool."},
+    ]},
+    "opinion_writing": {"prompt": "Which is better: pie or cocoa?", "choices": ["Pie", "Cocoa"], "art": "pie",
+                        "words": ["sweet", "warm", "best"],
+                        "sample": {"choice_index": 0, "opinion": "I think pie is best.",
+                                   "reason1": "It tastes sweet and warm.", "reason2": "We share it together.",
+                                   "closing": "That is why I love pie."}},
+    "fix_sentence": {"items": [
+        {"wrong": "the leaf is red", "right": "The leaf is red.", "art": "leaf"},
+        {"wrong": "can we eat pie", "right": "Can we eat pie?"},
+        {"wrong": "my cat likes sun", "right": "My cat likes sun.", "art": "cat"},
+        {"wrong": "look at the pumpkin", "right": "Look at the pumpkin."},
+    ]},
+    "friendly_letter": {"recipient": "Grandma", "prompt": "Write a thank-you letter to Grandma.", "art": "leaf",
+                        "words": ["thank", "love", "winter"],
+                        "sample": {"date": "December 12", "greeting": "Grandma",
+                                   "body": ["Thank you for the warm scarf.", "I wear it in the snow.", "I hope to see you soon."],
+                                   "closing": "With love", "signature": "Mia"}},
 }
 
 BAD = {
@@ -51,6 +78,11 @@ BAD = {
     "count_money": ({"items": [{"coins": ["q"] * 5}]}, "100"),
     "arrays": ({"items": [{"rows": 7, "cols": 2}]}, "2..5"),
     "read_bar_graph": ({"categories": [{"label": "a", "value": 5}, {"label": "b", "value": 5}, {"label": "c", "value": 2}]}, "one most"),
+    "picture_sentence": ({"items": [{"art": "sun", "sample": "Hi."}]}, "3-4 items"),
+    "how_to_writing": ({"topic": "Bake", "steps": [{"sample": "Only one."}]}, "3-4 steps"),
+    "opinion_writing": ({"prompt": "Best?", "choices": ["Only one"], "sample": {"opinion": "A", "reason1": "B"}}, "2 choices"),
+    "fix_sentence": ({"items": [{"wrong": "same", "right": "same"}] * 4}, "must differ"),
+    "friendly_letter": ({"recipient": "Mom", "sample": {"body": ["Only one line."]}}, "at least 2 lines"),
 }
 
 
@@ -110,7 +142,8 @@ class Render(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_row_types_have_a_fill_minimum(self):
-        for t in ("trace_shapes", "bigger_smaller", "clock_time", "count_money", "compound_words"):
+        for t in ("trace_shapes", "bigger_smaller", "clock_time", "count_money", "compound_words",
+                  "picture_sentence", "fix_sentence"):
             self.assertIn(t, GR.REPS)
         sparse = {"slug": "t", "grade": "1st", "activities": [{"type": "clock_time", "title": "Time",
                                                                "params": {"items": [{"hour": 3}]}}]}
@@ -119,9 +152,14 @@ class Wiring(unittest.TestCase):
     def test_blueprint_bands_offer_the_new_types_by_grade(self):
         self.assertIn("trace_shapes", BPL.allowed_types("prek"))
         self.assertIn("beginning_sound", BPL.allowed_types("k"))
+        self.assertIn("picture_sentence", BPL.allowed_types("k"))
         self.assertIn("clock_time", BPL.allowed_types("1"))
         self.assertIn("count_money", BPL.allowed_types("2"))
         self.assertNotIn("count_money", BPL.allowed_types("prek"))
+        for wt in ("picture_sentence", "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter"):
+            self.assertNotIn(wt, BPL.allowed_types("prek"))
+            self.assertIn(wt, BPL.allowed_types("1"))
+            self.assertIn(wt, BPL.allowed_types("2"))
 
     def test_content_check_reports_a_bad_plan_before_rendering(self):
         import json

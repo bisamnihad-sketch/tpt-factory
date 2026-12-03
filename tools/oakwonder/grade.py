@@ -209,6 +209,11 @@ PREK_NOT_ON_GRADE = {
     "syllable_clap": "writing syllable count numeral with no dotted model",
     "beginning_sound": "letter-sound work, which the PreK anchor leaves to Kindergarten "
                        "(PreK is no reading beyond a name)",
+    "picture_sentence": "independent sentence writing with no dotted model",
+    "how_to_writing": "multi-step paragraph writing (1st-2nd grade)",
+    "opinion_writing": "opinion + reasons writing (1st-2nd grade)",
+    "fix_sentence": "sentence editing for capitalization and punctuation (1st-2nd grade)",
+    "friendly_letter": "five-part friendly letter writing (1st-2nd grade)",
 }
 
 # The on-grade page types per band, in one place: the planner's allowed list and this
@@ -321,7 +326,8 @@ REPS = {"trace_numbers": (148, 2), "count_and_circle": (186, 1), "count_and_writ
         # read_bar_graph are one full-page layout each, so they have no row count to check
         "trace_shapes": (252, 2), "bigger_smaller": (186, 1), "order_by_size": (252, 1), "shape_hunt": (186, 1),
         "beginning_sound": (186, 1), "position_words": (186, 1), "clock_time": (252, 2), "tens_ones": (252, 2),
-        "measure_length": (186, 1), "count_money": (252, 2), "arrays": (200, 1), "compound_words": (150, 1)}
+        "measure_length": (186, 1), "count_money": (252, 2), "arrays": (200, 1), "compound_words": (150, 1),
+        "picture_sentence": (186, 1), "fix_sentence": (150, 1)}
 
 
 def build_prompt(content: dict, meta: dict) -> str:

@@ -21,7 +21,7 @@ import math
 import random
 
 from .common import ANSWER, PAGE_W as W, esc
-from .packet import T, TR, A, AO, AL, AT, box, dot, ln, fill_rows, pic_grid, WORK_TOP, WORK_BOT
+from .packet import T, TR, A, AO, AL, AT, box, dot, ln, fill_rows, pic_grid, fit_size, WORK_TOP, WORK_BOT
 
 GRAY = "#8a8a8a"
 
@@ -749,6 +749,301 @@ def act_compound_words(art, p):
     return fn
 
 
+def _wline(x, y, w, h=34):
+    """Primary writing line stack with solid baseline y, dashed midline, and faint top guide."""
+    return (
+        f"<line x1='{x}' y1='{y - h:.1f}' x2='{x + w}' y2='{y - h:.1f}' stroke='#bbb' stroke-width='1.1'/>"
+        f"<line x1='{x}' y1='{y - h / 2:.1f}' x2='{x + w}' y2='{y - h / 2:.1f}' stroke='#999' stroke-width='1.2' stroke-dasharray='6 5'/>"
+        + ln(x, y, w, 2)
+    )
+
+
+def _wrap_lines(text, max_chars=36, max_lines=2):
+    """Word-wrap text into up to max_lines without dropping words (remainder stays on last line)."""
+    words = str(text or "").split()
+    if not words:
+        return [""]
+    lines, cur = [], ""
+    for i, w in enumerate(words):
+        trial = w if not cur else cur + " " + w
+        if len(trial) <= max_chars or not cur:
+            cur = trial
+        elif len(lines) + 1 < max_lines:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = cur + " " + " ".join(words[i:])
+            break
+    if cur:
+        lines.append(cur)
+    return lines[:max_lines]
+
+
+def _bank_words(raw, limit=6):
+    out = []
+    for w in (raw or [])[:limit]:
+        s = w.get("word") if isinstance(w, dict) else str(w)
+        s = str(s or "").strip()
+        if s:
+            out.append(s)
+    return out
+
+
+def act_picture_sentence(art, p):
+    """Look at each picture and write a complete sentence about it.
+    params: items [{art, word?, sample}] (3-4 rows), words? [str] (optional word bank, up to 6)."""
+    raw_items = p.get("items") or []
+    _need(3 <= len(raw_items) <= 4, "picture_sentence: 3-4 items")
+    items = []
+    for it in raw_items:
+        _need(isinstance(it, dict), "picture_sentence: each item must be a dict")
+        im = str(it.get("art") or "").strip()
+        sample = str(it.get("sample") or it.get("sample_sentence") or it.get("sentence") or "").strip()
+        _need(im, "picture_sentence: each item needs art")
+        _need(sample, "picture_sentence: each item needs sample sentence")
+        items.append({"art": im, "word": str(it.get("word") or "").strip(), "sample": sample})
+    words = _bank_words(p.get("words"))
+
+    def fn(k):
+        b = o = ""
+        top = WORK_TOP
+        if words:
+            b += box(60, 182, 696, 68, r=12) + T(84, 223, "Word Bank:", 19, "start", True)
+            step = (734 - 210) / len(words)
+            for idx, w in enumerate(words):
+                b += T(round(210 + (idx + 0.5) * step, 1), 223, w, fit_size(w, step - 12, 20), bold=True)
+            top = 262
+        rows = fill_rows(len(items), 186, top=top, bottom=WORK_BOT)
+        for i, it in enumerate(items):
+            y, h = rows[i]
+            b += box(60, y, 696, h, r=12)
+            has_lbl = bool(it["word"])
+            pic_s = min(118, int(h - (44 if has_lbl else 24)))
+            px = 78 + (120 - pic_s) / 2
+            py = y + (h - pic_s - (18 if has_lbl else 0)) / 2
+            b += art.img(px, py, pic_s, pic_s, it["art"])
+            if has_lbl:
+                b += T(138, round(y + h - 12, 1), it["word"][:18], fit_size(it["word"], 124, 17), bold=True)
+            lx, lw = 216, 520
+            lh = min(34, h * 0.23)
+            ly1, ly2 = y + h * 0.43, y + h * 0.83
+            b += _wline(lx, ly1, lw, lh) + _wline(lx, ly2, lw, lh)
+            lines = _wrap_lines(it["sample"], 36, 2)
+            for li, line in enumerate(lines):
+                ly = (ly1, ly2)[li]
+                o += A(lx + 8, round(ly - 7, 1), line, fit_size(line, lw - 16, 28), "start")
+        return b, o
+    return fn
+
+
+def act_how_to_writing(art, p):
+    """Write step-by-step how-to instructions using First, Next, Then, Last.
+    params: topic str, art? str, words? [str] (up to 6), steps [{label?, sample}] (3-4 steps)."""
+    topic = str(p.get("topic") or p.get("heading") or "").strip()
+    _need(topic, "how_to_writing: needs topic")
+    raw_steps = p.get("steps") or p.get("items") or []
+    _need(3 <= len(raw_steps) <= 4, "how_to_writing: 3-4 steps")
+    defaults = ("First,", "Next,", "Then,", "Last,") if len(raw_steps) == 4 else ("First,", "Next,", "Last,")
+    steps = []
+    for i, st in enumerate(raw_steps):
+        if isinstance(st, dict):
+            sample = str(st.get("sample") or st.get("text") or st.get("sentence") or "").strip()
+            lbl = str(st.get("label") or defaults[i]).strip()
+        else:
+            sample = str(st or "").strip()
+            lbl = defaults[i]
+        _need(sample, f"how_to_writing: step {i + 1} needs sample text")
+        steps.append({"label": lbl, "sample": sample})
+    words = _bank_words(p.get("words"))
+    head = topic if topic.lower().startswith("how to") else f"How to {topic}"
+
+    def fn(k):
+        b = box(60, 182, 696, 106, r=12) + (art.img(74, 192, 86, 86, p["art"]) if p.get("art") else "")
+        cx = 448 if p.get("art") else 408
+        tx0 = 174 if p.get("art") else 80
+        ty = 222 if words else 244
+        b += T(cx, ty, head, fit_size(head, 738 - tx0, 26), bold=True)
+        if words:
+            b += T(tx0, 266, "Words:", 17, "start", True)
+            wx0 = tx0 + 68
+            step_w = (740 - wx0) / len(words)
+            for idx, w in enumerate(words):
+                b += T(round(wx0 + (idx + 0.5) * step_w, 1), 266, w, fit_size(w, step_w - 8, 17), bold=True)
+        o = ""
+        top, bot, gap = 300, 988, 12
+        ch = (bot - top - gap * (len(steps) - 1)) / len(steps)
+        for i, st in enumerate(steps):
+            y = top + i * (ch + gap)
+            b += box(60, round(y, 1), 696, round(ch, 1), r=12)
+            b += box(76, round(y + 10, 1), 114, round(ch - 20, 1), r=10, sw=1.8, dash=True)
+            b += T(133, round(y + ch / 2 + 6, 1), "Draw", 15, fill="#999")
+            b += T(208, round(y + 28, 1), st["label"], 20, "start", True)
+            lx, lw = 208, 530
+            lh = min(30, ch * 0.22)
+            ly1, ly2 = y + ch * 0.55, y + ch * 0.87
+            b += _wline(lx, ly1, lw, lh) + _wline(lx, ly2, lw, lh)
+            for li, line in enumerate(_wrap_lines(st["sample"], 38, 2)):
+                ly = (ly1, ly2)[li]
+                o += A(lx + 8, round(ly - 6, 1), line, fit_size(line, lw - 16, 26), "start")
+        return b, o
+    return fn
+
+
+def act_opinion_writing(art, p):
+    """Choose an option and write an opinion with reasons and a closing.
+    params: prompt str, choices [str, str], art? str, words? [str] (up to 6), sample {choice_index? 0|1, opinion, reason1, reason2?, closing?}."""
+    prompt = str(p.get("prompt") or p.get("question") or "").strip()
+    _need(prompt, "opinion_writing: needs prompt")
+    raw_choices = p.get("choices") or []
+    choices = [str(c or "").strip() for c in raw_choices if str(c or "").strip()]
+    _need(len(choices) == 2, "opinion_writing: needs exactly 2 choices")
+    sample = p.get("sample")
+    _need(isinstance(sample, dict), "opinion_writing: needs sample dict")
+    opinion = str(sample.get("opinion") or "").strip()
+    reason1 = str(sample.get("reason1") or "").strip()
+    reason2 = str(sample.get("reason2") or "").strip()
+    closing = str(sample.get("closing") or "").strip()
+    _need(opinion and reason1, "opinion_writing: sample needs opinion and reason1")
+    ci = int(sample.get("choice_index", 0) or 0)
+    _need(ci in (0, 1), "opinion_writing: choice_index must be 0 or 1")
+    words = _bank_words(p.get("words"))
+
+    def fn(k):
+        has_art = bool(p.get("art"))
+        b = box(60, 182, 696, 152, r=12) + (art.img(652, 194, 88, 88, p["art"]) if has_art else "")
+        pw = 560 if has_art else 660
+        pcx = 352 if has_art else 408
+        b += T(pcx, 218, prompt, fit_size(prompt, pw, 24), bold=True)
+        b += T(pcx, 248, "Circle your choice:", 17, fill="#555")
+        bw = 220 if has_art else 260
+        bx0 = (86, 344) if has_art else (106, 450)
+        for idx, ch in enumerate(choices):
+            bx = bx0[idx]
+            b += box(bx, 262, bw, 54, r=14, sw=2)
+            b += T(bx + bw / 2, 297, ch, fit_size(ch, bw - 20, 22), bold=True)
+        o = AO(bx0[ci] + bw / 2, 289, bw / 2 + 8, 30)
+
+        frame_top = 346
+        if words:
+            b += box(60, 346, 696, 48, r=10) + T(80, 376, "Word Bank:", 17, "start", True)
+            step = (738 - 196) / len(words)
+            for idx, w in enumerate(words):
+                b += T(round(196 + (idx + 0.5) * step, 1), 376, w, fit_size(w, step - 8, 18), bold=True)
+            frame_top = 404
+
+        frame_h = 988 - frame_top
+        b += box(60, frame_top, 696, frame_h, r=12)
+        sections = [
+            ("My opinion:", _wrap_lines(opinion, 42, 2), 2),
+            ("Reason 1:", _wrap_lines(reason1, 42, 2), 2),
+            ("Reason 2:", _wrap_lines(reason2, 42, 2) if reason2 else [], 2),
+            ("Closing:", [closing] if closing else [], 1),
+        ]
+        total_lines = sum(n for _, _, n in sections)
+        pitch = (frame_h - 30) / total_lines
+        lx, lw = 82, 652
+        lh = min(28, pitch * 0.42)
+        cur_y = frame_top + 28
+        for title, ans_lines, nlines in sections:
+            b += T(lx, round(cur_y, 1), title, 18, "start", True)
+            for li in range(nlines):
+                ly = cur_y + 28 + li * (pitch - 6 if li > 0 else 0)
+                if li > 0:
+                    ly = cur_y + 28 + li * (pitch * 0.78)
+                b += _wline(lx, ly, lw, lh)
+                if li < len(ans_lines) and ans_lines[li]:
+                    o += A(lx + 8, round(ly - 6, 1), ans_lines[li], fit_size(ans_lines[li], lw - 16, 24), "start")
+            cur_y += nlines * pitch + 2
+        return b, o
+    return fn
+
+
+def act_fix_sentence(art, p):
+    """Find and fix the mistakes in each sentence, then rewrite it correctly.
+    params: items [{wrong, right, art?}] (4-5 rows)."""
+    raw = p.get("items") or []
+    _need(4 <= len(raw) <= 5, "fix_sentence: 4-5 items")
+    items = []
+    for it in raw:
+        _need(isinstance(it, dict), "fix_sentence: each item must be a dict")
+        wrong = str(it.get("wrong") or "").strip()
+        right = str(it.get("right") or "").strip()
+        _need(wrong and right, "fix_sentence: each item needs wrong and right")
+        _need(wrong != right, "fix_sentence: wrong and right must differ")
+        items.append({"wrong": wrong, "right": right, "art": str(it.get("art") or "").strip()})
+
+    def fn(k):
+        b = o = ""
+        rows = fill_rows(len(items), 150)
+        for i, it in enumerate(items):
+            y, h = rows[i]
+            b += box(60, y, 696, h, r=12)
+            has_art = bool(it["art"])
+            if has_art:
+                isz = min(64, int(h - 24))
+                b += art.img(676, y + (h - isz) / 2, isz, isz, it["art"])
+            text_w = 550 if has_art else 620
+            lw = 556 if has_art else 634
+            b += T(82, round(y + h * 0.34, 1), f"{i + 1}.", 20, "start", True)
+            b += T(110, round(y + h * 0.34, 1), it["wrong"], fit_size(it["wrong"], text_w, 22), "start")
+            ly = y + h * 0.80
+            b += _wline(96, ly, lw, min(32, h * 0.25))
+            o += A(104, round(ly - 6, 1), it["right"], fit_size(it["right"], lw - 16, 26), "start")
+        return b, o
+    return fn
+
+
+def act_friendly_letter(art, p):
+    """Write a friendly letter using all five parts (date, greeting, body, closing, signature).
+    params: recipient str, prompt? str, art? str, words? [str] (up to 6), sample {date?, greeting?, body [str] (2..4 lines), closing?, signature?}."""
+    recipient = str(p.get("recipient") or "").strip()
+    _need(recipient, "friendly_letter: needs recipient")
+    sample = p.get("sample")
+    _need(isinstance(sample, dict), "friendly_letter: needs sample dict")
+    raw_body = sample.get("body") or []
+    if isinstance(raw_body, str):
+        raw_body = [s.strip() for s in raw_body.splitlines() if s.strip()]
+    body = [str(x or "").strip() for x in raw_body if str(x or "").strip()][:5]
+    _need(len(body) >= 2, "friendly_letter: sample body needs at least 2 lines")
+    words = _bank_words(p.get("words"))
+    prompt = str(p.get("prompt") or f"Write a friendly letter to {recipient}.").strip()
+    s_date = str(sample.get("date") or "December 10").strip()
+    s_greet = str(sample.get("greeting") or recipient).strip()
+    s_close = str(sample.get("closing") or "Your friend").strip()
+    s_sig = str(sample.get("signature") or "Sam").strip()
+
+    def fn(k):
+        b = box(60, 182, 696, 86, r=12)
+        b += T(408, 214 if words else 233, prompt, fit_size(prompt, 660, 22), bold=True)
+        if words:
+            b += T(84, 250, "Words:", 17, "start", True)
+            step = (738 - 160) / len(words)
+            for idx, w in enumerate(words):
+                b += T(round(160 + (idx + 0.5) * step, 1), 250, w, fit_size(w, step - 8, 17), bold=True)
+
+        b += box(60, 280, 696, 708, r=14)
+        if p.get("art"):
+            b += art.img(644, 294, 92, 92, p["art"])
+
+        b += T(96, 342, "Date:", 20, "start", True) + _wline(166, 342, 260, 28) + T(442, 342, "(Date)", 14, "start", fill="#777")
+        b += T(96, 414, "Dear", 20, "start", True) + _wline(166, 414, 340, 28) + T(514, 414, ",", 24, "start", True) + T(534, 414, "(Greeting)", 14, "start", fill="#777")
+        b += T(722, 464, "(Body)", 14, "end", fill="#777")
+        body_ys = (490, 562, 634, 706, 778)
+        for by in body_ys:
+            b += _wline(96, by, 624, 30)
+        b += T(390, 860, "(Closing)", 14, "end", fill="#777") + _wline(406, 860, 290, 28) + T(704, 860, ",", 24, "start", True)
+        b += T(390, 940, "(Signature)", 14, "end", fill="#777") + _wline(406, 940, 290, 28)
+
+        o = A(176, 336, s_date, fit_size(s_date, 240, 26), "start")
+        o += A(176, 408, s_greet, fit_size(s_greet, 320, 26), "start")
+        for idx, line in enumerate(body[:len(body_ys)]):
+            o += A(106, body_ys[idx] - 6, line, fit_size(line, 604, 26), "start")
+        o += A(416, 854, s_close, fit_size(s_close, 270, 26), "start")
+        o += A(416, 934, s_sig, fit_size(s_sig, 270, 26), "start")
+        return b, o
+    return fn
+
+
 TYPES = {
     "trace_shapes": act_trace_shapes, "bigger_smaller": act_bigger_smaller, "dot_to_dot": act_dot_to_dot,
     "find_and_color": act_find_and_color, "order_by_size": act_order_by_size,
@@ -758,13 +1053,18 @@ TYPES = {
     "digraph_sort": act_digraph_sort,
     "count_money": act_count_money, "arrays": act_arrays, "read_bar_graph": act_read_bar_graph,
     "compound_words": act_compound_words,
+    "picture_sentence": act_picture_sentence, "how_to_writing": act_how_to_writing,
+    "opinion_writing": act_opinion_writing, "fix_sentence": act_fix_sentence,
+    "friendly_letter": act_friendly_letter,
 }
 
 # The grade each type is written for (the blueprint bands and the docs read this).
 GRADE_OF = {"trace_shapes": "prek", "bigger_smaller": "prek", "dot_to_dot": "prek", "find_and_color": "prek",
             "order_by_size": "prek", "picture_graph": "k", "shape_hunt": "k", "beginning_sound": "k",
             "position_words": "k", "clock_time": "1", "tens_ones": "1", "measure_length": "1", "digraph_sort": "1",
-            "count_money": "2", "arrays": "2", "read_bar_graph": "2", "compound_words": "2"}
+            "count_money": "2", "arrays": "2", "read_bar_graph": "2", "compound_words": "2",
+            "picture_sentence": ("K", "1", "2"), "how_to_writing": ("1", "2"),
+            "opinion_writing": ("1", "2"), "fix_sentence": ("1", "2"), "friendly_letter": ("1", "2")}
 
 # Register here as well as in packet.py: whichever module is imported first, the other is only
 # partly loaded at that moment, so both sides add the types once they exist (update is idempotent).

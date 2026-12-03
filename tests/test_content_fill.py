@@ -72,6 +72,8 @@ FULL = {
     "letter_sound_write": {"items": [{"art": "pie", "word": "pie", "answer": "p"}] * 4},
     "read_and_match": {"items": [{"sentence": "I see a pie.", "art": "pie"}] * 3},
     "fill_in_the_blank": {"items": [{"before": "I see a", "after": ".", "answer": "pie", "art": "pie"}] * 3},
+    "picture_sentence": {"items": [{"art": "pie", "sample": "The pie is hot."}] * 3},
+    "fix_sentence": {"items": [{"wrong": "i see a pie", "right": "I see a pie."}] * 4},
 }
 
 

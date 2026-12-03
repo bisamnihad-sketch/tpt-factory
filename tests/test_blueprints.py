@@ -219,7 +219,7 @@ class Repair(unittest.TestCase):
         self.assertFalse(any(t in MQA.MATH_TYPES for t in prek_ela))
         self.assertNotIn("dot_to_dot", prek_ela)
         self.assertNotIn("color_by_code", prek_ela)
-        self.assertEqual(BPL.want_distinct(18, "2", "december writing activities 2nd grade"), 9)
+        self.assertEqual(BPL.want_distinct(18, "2", "december writing activities 2nd grade"), 11)
 
     def test_fix_and_repair_strip_stray_math_in_ela_order(self):
         from oakwonder import mqa as MQA
@@ -285,3 +285,47 @@ class Repair(unittest.TestCase):
         repaired_types = [a["type"] for a in bp["activities"]]
         self.assertTrue(all(t in BPL.allowed_types("2", term) for t in repaired_types))
         self.assertLessEqual(max(repaired_types.count(t) for t in repaired_types), 2)
+
+    def test_capacity_for_2nd_grade_writing_and_prek_limit(self):
+        c2 = BPL.capacity_for("december writing activities 2nd grade", ["2nd"], 18)
+        self.assertTrue(c2["ok"], c2)
+        self.assertEqual(c2["writing_types"], 8)
+        self.assertEqual(c2["max_pages"], 28)
+
+        cpk = BPL.capacity_for("december writing activities preschool", ["PreK"], 20)
+        self.assertFalse(cpk["ok"])
+        self.assertEqual(cpk["max_pages"], 16)
+        self.assertIn("writing", cpk["warning"])
+
+    def test_tracing_cap_validates_repairs_and_exempts_tracing_terms(self):
+        self.assertIsNone(BPL.max_tracing("k", 12, "kindergarten tracing practice"))
+        self.assertIsNone(BPL.max_tracing("prek", 12, "december writing activities preschool"))
+        self.assertEqual(BPL.max_tracing("k", 12, "december worksheets kindergarten"), 3)
+
+        arts = ["pie", "leaf", "corn", "acorn", "hat", "star", "sled", "bell", "tree", "sun", "cat", "dog"]
+        bp = {
+            "name": "Winter Fun Pack",
+            "theme_art": arts,
+            "activities": [
+                {"type": t, "title": f"Page {i}", "skill": "s", "kind": "literacy", "standard": "K.RF.1",
+                 "why_this_level": "Fits K.", "art": arts[i]}
+                for i, t in enumerate([
+                    "trace_words", "trace_words", "trace_and_copy_words", "trace_and_copy_words",
+                    "trace_sentences", "trace_numbers",
+                    "count_and_write", "ten_frames", "beginning_sound", "label_picture", "picture_graph", "shape_hunt"
+                ])
+            ],
+        }
+        errs = BPL.validate(bp, "winter activities kindergarten", "K", 12)
+        self.assertTrue(any("max 3 unless the term asks for tracing" in e for e in errs), errs)
+
+        bp_tracing = json.loads(json.dumps(bp))
+        notes = BPL.repair(bp, "k", 12, "winter activities kindergarten")
+        self.assertTrue(notes)
+        n_trace = sum(1 for a in bp["activities"] if a["type"] in BPL.TRACING_TYPES)
+        self.assertLessEqual(n_trace, 3)
+
+        # If the search term asks for tracing, 6 tracing pages pass the tracing rule
+        errs_tr = BPL.validate(bp_tracing, "winter tracing activities kindergarten", "K", 12)
+        self.assertFalse(any("unless the term asks for tracing" in e for e in errs_tr), errs_tr)
+        self.assertFalse(errs_tr, errs_tr)

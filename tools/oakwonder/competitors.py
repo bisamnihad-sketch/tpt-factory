@@ -210,6 +210,57 @@ def summarise(products: list[dict], grade: str | None = None) -> dict:
     }
 
 
+def planned_subjects(order_id: str | None = None, term: str | None = None, grade: str | None = None,
+                     valid=None, skip=()) -> dict:
+    """The subject areas the blueprint planning's top TpT competitors file their listings under.
+
+    Source order (the first source that has any competitor subject data wins; sources are never mixed):
+      1. the order's blueprint: control-center/data/blueprints/<order_id>.json  market.summary
+      2. the shared competitor cache for the same term/grade (also the blueprint's own query)
+    Within a source: summary["subject_areas"] (top 3 by count, see summarise()), topped up with the
+    next most common entries of summary["subjects"] when some of those are not selectable.
+    `valid` limits the result to selectable leaf names; `skip` drops names never to be auto-picked.
+    Returns {"subjects": [<= 3 leaves], "source": "blueprint:<id>" | "competitor-cache:<file>" | None,
+             "raw": [...]}.  Nothing here is derived from our own activities.
+    """
+    cands: list[tuple[str, dict]] = []
+    bterm, bgrade, bquery = term, grade, None
+    if order_id:
+        bp_path = ROOT / "control-center" / "data" / "blueprints" / f"{order_id}.json"
+        try:
+            bp = json.loads(bp_path.read_text(encoding="utf-8"))
+            mk = bp.get("market") or {}
+            cands.append((f"blueprint:{order_id}", mk.get("summary") or {}))
+            bterm, bgrade, bquery = bp.get("term") or term, bp.get("grade") or grade, mk.get("query")
+        except Exception:
+            pass
+    keys = []
+    if bterm:
+        keys.append(_key(bterm, bgrade))
+    if bquery:
+        keys.append(_key(bquery, ""))
+    for k in dict.fromkeys(keys):
+        try:
+            d = json.loads((CACHE / f"{k}.json").read_text(encoding="utf-8"))
+            cands.append((f"competitor-cache:{k}.json", d.get("summary") or {}))
+        except Exception:
+            pass
+    for src, summ in cands:
+        ranked = list(summ.get("subject_areas") or [])
+        counts = summ.get("subjects") or {}
+        ranked += [k for k, _ in sorted(counts.items(), key=lambda kv: -kv[1]) if k not in ranked]
+        if not ranked:
+            continue
+        out: list[str] = []
+        for a in ranked:
+            if (valid is None or a in valid) and a not in skip and a not in out:
+                out.append(a)
+            if len(out) >= 3:
+                break
+        return {"subjects": out, "source": src, "raw": list(summ.get("subject_areas") or [])}
+    return {"subjects": [], "source": None, "raw": []}
+
+
 def scan(term: str, grade: str | None = None, refresh: bool = False, fetch=None) -> dict:
     """Competitor scan for a term, from the week-old cache unless refresh=True.
 

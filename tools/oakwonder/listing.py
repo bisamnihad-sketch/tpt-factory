@@ -108,14 +108,23 @@ def _map_grades(raw_grades: list, slug: str, title: str) -> list[str]:
     return out[:4]
 
 
-def _derive_subjects(content: dict, slug: str, title: str) -> list[str]:
+def _derive_subjects(content: dict, slug: str, title: str, order_id: str | None = None) -> list[str]:
     """Exactly three TpT *leaf* subjects.
 
-    Order of evidence: what the top competitors file their listings under (stage-01 scan),
-    then what our own activities teach. Parent names ("Math", "English Language Arts") are
-    disabled headers on TpT's form and can never be selected, so they are never emitted.
+    Subject areas come from the blueprint planning's top TpT competitors: the order's stored
+    market.summary.subject_areas (or, for older blueprints, the shared competitor cache for the same
+    term/grade). They are used as-is, in competitor order; a competitor subject outside the packet's own
+    domain is NOT dropped. Only when the competitors give fewer than three selectable leaves is the
+    remainder filled from our own activities (a labelled fallback, never presented as competitor data).
+    Parent names ("Math", "English Language Arts") are disabled headers on TpT's form and are never emitted.
     """
     from . import competitors as CP, tpt_vocab as TV
+    valid = set(TV.SUBJECT_SLUGS.values()) - {"Math Test Prep", "ELA Test Prep"}
+    plan = CP.planned_subjects(order_id, content.get("term") or title, content.get("grade"), valid=valid)
+    out: list[str] = list(plan["subjects"])
+    if len(out) >= 3:
+        return out[:3]
+    # --- fallback only: fewer than 3 competitor leaves; fill from the product's own activities ---
     hay = f"{slug} {title} {content.get('term', '')}".lower()
     acts = content.get("activities") or []
     dom: set[str] = set()
@@ -129,17 +138,6 @@ def _derive_subjects(content: dict, slug: str, title: str) -> list[str]:
     if "life cycle" in hay or "science" in hay or "plant" in hay:
         dom.add("science")
 
-    valid = set(TV.SUBJECT_SLUGS.values())
-    out: list[str] = []
-    try:
-        scan = CP.scan(content.get("term") or title, content.get("grade"))
-        areas = (scan.get("summary") or {}).get("subject_areas") or []
-    except Exception:                      # no research: plan from our own activities
-        areas = []
-    for a in areas:
-        if a in valid and (not dom or TV.SUBJECT_GROUP.get(a) in dom) and a not in out:
-            out.append(a)
-
     fallbacks: list[str] = []
     if "math" in dom:
         fallbacks += ["Numbers", "Basic Operations", "Other (Math)"]
@@ -152,9 +150,6 @@ def _derive_subjects(content: dict, slug: str, title: str) -> list[str]:
             break
         if f in valid and f not in out:
             out.append(f)
-    if "science" in dom and not any(TV.SUBJECT_GROUP.get(s) == "science" for s in out):
-        sci = next((a for a in areas if TV.SUBJECT_GROUP.get(a) == "science"), "Other (Science)")
-        out = ([sci] + out)[:3]        # a life-cycle packet must be filed under Science
     return out[:3]
 
 
@@ -314,8 +309,15 @@ def compile_listing(target_dir: Path) -> dict:
     _tags = set(TV.TAG_SLUGS.values())
     _base = {"TPT Sellers", "Parents", "Printables", "Worksheets", "Activities"}
     subj = existing.get("tpt_subjects") or existing.get("subjects") or []
-    if len(set(subj)) != 3 or not all(s in _leaves for s in subj):
-        subj = _derive_subjects(content, slug, title)
+    _oid = meta.get("order_id") or content.get("order_id")
+    # Subject areas come from the blueprint planning's top competitors. Earlier picks are kept only
+    # when there are no competitor subjects at all for this order (or they already match them).
+    from . import competitors as _CP
+    _plan = _CP.planned_subjects(_oid, content.get("term") or title, content.get("grade"), valid=_leaves)
+    if len(_plan["subjects"]) >= 3:
+        subj = _plan["subjects"][:3]
+    elif len(set(subj)) != 3 or not all(s in _leaves for s in subj):
+        subj = _derive_subjects(content, slug, title, _oid)
     tags_ = existing.get("tpt_tags") or []
     if len(set(tags_)) != 6 or not all(t in _tags for t in tags_) or not _base <= set(tags_):
         tags_ = _derive_tpt_tags(slug, title, keywords)

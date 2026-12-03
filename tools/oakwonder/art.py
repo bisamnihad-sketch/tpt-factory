@@ -112,22 +112,68 @@ def _is_credit_error(exc) -> bool:
     return any(m in t for m in _CREDIT_MARKERS)
 
 
+_LANE_FAILURE_MARKERS = ("401", "403", "unauthor", "permission", "forbidden", "timed out", "timeout",
+                         "connection", "unreachable", "service unavailable", "bad gateway", "502", "504",
+                         "ssl", "max retries exceeded", "token", "oauth", "expired")
+LANE_ORDER = ("vertex", "kie", "magnific", "xai")      # fallback preference after the primary lane
+_LANE_MODELS = {"xai": "grok-imagine-image-2.0", "magnific": "gpt-2-mini"}
+
+
+def _is_lane_failure(exc) -> bool:
+    """The failure belongs to the image LANE (outage, auth, timeout, quota), not to the prompt."""
+    t = str(exc).lower()
+    return _is_credit_error(exc) or any(m in t for m in _LANE_FAILURE_MARKERS)
+
+
 def _fallback_backend() -> str:
-    """The other money lane. vertex primary -> kie fallback, any other primary (kie,
-    xai, ...) -> vertex, so a drained account never leaves a build half-illustrated."""
-    return "kie" if ART_BACKEND == "vertex" else "vertex"
+    """The first other money lane (kept for callers that want one)."""
+    return _fallback_backends()[0]
+
+
+def _fallback_backends() -> list[str]:
+    """Every lane except the primary, in preference order. A drained or broken lane never leaves
+    a build half-illustrated while another lane is healthy."""
+    order = [b for b in LANE_ORDER if b != ART_BACKEND]
+    return order or ["kie"]
 
 
 def _fallback_model(backend: str) -> str:
     """A fallback lane's model, from brand.json (data, not a constant)."""
     if backend == "vertex":
         return _vertex_model()
+    if backend in _LANE_MODELS:
+        try:
+            from lib.config import load_brand
+            m = (((load_brand().get("image_generation") or {}).get("models") or {}).get(backend))
+            if m:
+                return str(m)
+        except Exception:  # noqa: BLE001
+            pass
+        return _LANE_MODELS[backend]
     try:
         from lib.config import load_brand
         from lib.generate import _kie_model
         return _kie_model(load_brand())
     except Exception:  # noqa: BLE001
         return "z-image"
+
+
+def _fallback_chain(pr, out, ar, size, it, generate_image, scene_fits):
+    """Try each other lane once. Returns (ok, lane_label, error_text)."""
+    errs = []
+    for fb in _fallback_backends():
+        try:
+            fm = _fallback_model(fb)
+            _pace(fm, 6.0 if fb == "kie" else 30.0)
+            generate_image(pr, out, aspect_ratio=ar, image_size=size, model=fm, backend=fb, max_retries=0)
+            if "template" in it and not scene_fits(out):
+                out.unlink(missing_ok=True)
+                errs.append(f"{fb}: scene framing too tight for the marketing panel")
+                continue
+            return True, f"{fb}:{fm} (fallback)", ""
+        except Exception as e2:                      # noqa: BLE001 - next lane
+            errs.append(f"{fb} fallback failed: {str(e2)[:120]}")
+    return False, "", " | ".join(errs)
 
 
 def prompt(template: str, **kw) -> str:
@@ -293,6 +339,74 @@ def image_size_for(out: Path, raw: Path, plan: dict | None = None) -> str:
     return ILLUSTRATION_SIZE if Path(out).parent == Path(raw) else MARKETING_SIZE
 
 
+OUTLINE_SUFFIX = (" IMPORTANT: draw ONLY a thin black outline of the shape. The inside of every shape must "
+                  "be empty white paper. No solid black areas, no filled shapes, no silhouettes, no shadows.")
+_quarantined: set[str] = set()
+
+
+def outline_required(base: Path) -> set[str]:
+    """Picture names a colour-by-number page will ink a key onto. Those must be OUTLINES: a key can
+    only colour white regions (content_check refuses a picture that is more than 30% black)."""
+    try:
+        C = json.loads((Path(base) / "content.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return set()
+    names: set[str] = set()
+    for a in C.get("activities") or []:
+        if a.get("type") == "color_by_code":
+            nm = str((a.get("params") or {}).get("art") or "").strip()
+            if nm:
+                names.add(nm)
+    return names
+
+
+def _quarantine_shared(name: str) -> bool:
+    """Move a filled picture out of the shared cache (kept in _quarantine, never deleted) so no
+    build reuses it for a page that needs an outline."""
+    moved = False
+    for sub in ("raw", "clean"):
+        src = SHARED_CLIPART / sub / f"{name}.png"
+        if src.is_file():
+            dst = SHARED_CLIPART / "_quarantine" / sub / f"{name}.png"
+            try:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dst))
+                moved = True
+            except Exception:  # noqa: BLE001
+                pass
+    return moved
+
+
+def ensure_outline(name: str, raw_p: Path, clean_p: Path, regenerate=None) -> tuple[bool, str]:
+    """Make `clean_p` a colourable outline. Order: (1) already fine, (2) regenerate once with an
+    outline-only prompt (regenerate(raw_p) -> bool), (3) deterministic contour conversion.
+    Returns (ok, how). Never raises."""
+    try:
+        if clean_p.is_file() and not lineart.is_filled(clean_p):
+            return True, "already an outline"
+        if regenerate is not None:
+            try:
+                if regenerate(raw_p):
+                    k = 1.0
+                    try:
+                        from PIL import Image
+                        k = Image.open(raw_p).width / 2048
+                    except Exception:  # noqa: BLE001
+                        pass
+                    lineart.clean(raw_p, clean_p, thicken=max(1, round(4 * k)))
+                    if not lineart.is_filled(clean_p):
+                        return True, "regenerated as outline"
+            except Exception as e:  # noqa: BLE001 - go on to the deterministic fix
+                print(f"outline regeneration failed for {name}: {str(e)[:120]}", flush=True)
+        if clean_p.is_file():
+            lineart.to_outline(clean_p, clean_p)
+            if not lineart.is_filled(clean_p):
+                return True, "converted to outline"
+        return False, "still filled"
+    except Exception as e:  # noqa: BLE001
+        return False, f"outline fix failed: {str(e)[:120]}"
+
+
 def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
     P = json.loads(plan_path.read_text(encoding="utf-8")); base = plan_path.parent
     raw, clean = base / "art/raw", base / "art/clean"; jobs = []
@@ -320,6 +434,8 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
         return
     from lib.generate import generate_image, GenerationLog, is_retryable
     log = GenerationLog(P["slug"], root=base)
+    need_outline = outline_required(base)
+    stale_cache: set[str] = set()      # shared pictures skipped for being filled; replaced once redrawn
     lock = threading.Lock()
     obj_total = sum(1 for j in jobs if j[3].parent == raw)
     max_cache = obj_total if obj_total < 6 else max(1, int(round(obj_total * float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE))))))
@@ -333,7 +449,15 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
 
     def one(job):
         n, pr, ar, out, it = job
-        if out.exists(): return ("skip", n, "")
+        if out.exists():
+            # Stale art is not free: a picture left by an earlier run that a colour-by-number page
+            # cannot use (filled) is thrown away and redrawn instead of failing the build later.
+            cp = clean / f"{n}.png"
+            if n in need_outline and out.parent == raw and cp.is_file() and lineart.is_filled(cp):
+                print(f"stale filled art for {n}: redrawing as an outline", flush=True)
+                out.unlink(missing_ok=True); cp.unlink(missing_ok=True)
+            else:
+                return ("skip", n, "")
         if out.parent == raw and n not in set(only or []):   # object clipart: reuse a past build's art (up to reuse cap)
             hit = _find_cached_clipart(n, it.get("subject", ""))
             if hit:
@@ -341,25 +465,34 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
                     allow = cache_used[0] < max_cache
                     if allow:
                         cache_used[0] += 1
+                if allow and n in need_outline and lineart.is_filled(hit[1]):
+                    with lock:
+                        cache_used[0] -= 1
+                    print(f"cache skipped for {n}: the saved picture is filled, a colour key needs an outline", flush=True)
+                    allow = False
+                    stale_cache.add(n)
                 if allow:
                     r, c = hit
                     raw.mkdir(parents=True, exist_ok=True); clean.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(r, out); shutil.copyfile(c, clean / f"{n}.png")
                     _seed_shared(n, r, c)
                     with lock:
-                        log.record(n, pr, image_size=size_for(it, out), aspect_ratio=ar, extra={"source": f"cache: {r}"})
+                        log.record(n, pr, model="cache", image_size=size_for(it, out), aspect_ratio=ar, extra={"source": f"cache: {r}"})
                     return ("cached", n, "")
         size = size_for(it, out)
         err = ""
         lane = _lane()                   # which model lane this job rides
         started = time.time()
         budget = float(os.environ.get("ART_ASSET_BUDGET", "300"))
+        exhausted = False                # the primary lane is spent (budget or attempts) on a capacity error
+        last_exc = None
         for attempt in range(ATTEMPTS):
             # One asset never gets to hold the whole build hostage: a stuck call plus
             # six paced retries once turned a 40 s image into 23 minutes of waiting.
             spent = time.time() - started
             if attempt and spent > budget:
                 err += f" (gave up after {spent:.0f}s, {attempt} attempt(s))"
+                exhausted = True
                 break
             _pace(lane, MIN_INTERVAL)    # rate limit per model, not per thread
             try:
@@ -381,30 +514,26 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
                 break
             except Exception as e:                     # noqa: BLE001 - report, never loop
                 err = str(e)[:200]
-                fb = _fallback_backend()
-                if _is_credit_error(e) and ART_BACKEND != fb:
-                    # The primary lane is out of money: finish the job on the fallback
-                    # lane rather than leave the build half-illustrated. Same prompt,
-                    # same size, its own pacing window.
-                    try:
-                        fm = _fallback_model(fb)
-                        _pace(fm, 6.0 if fb == "kie" else 30.0)
-                        generate_image(pr, out, aspect_ratio=ar, image_size=size,
-                                       model=fm, backend=fb, max_retries=0)
-                        if "template" in it and not scene_fits(out):
-                            out.unlink(missing_ok=True)
-                            err += f" | {fb} fallback: scene framing too tight for the marketing panel"
-                            break
-                        lane = f"{fb}:{fm} (fallback)"; err = ""
-                        break
-                    except Exception as e2:                # noqa: BLE001
-                        err += f" | {fb} fallback failed: {str(e2)[:160]}"
-                        break
+                last_exc = e
+                if _is_credit_error(e):
+                    break                              # waiting never refills an account: change lane now
                 # A bad prompt or a missing model never becomes right by waiting;
                 # only capacity errors and deadlines deserve another attempt.
                 if not is_retryable(e):
+                    if _is_lane_failure(e):
+                        break                          # auth / timeout / connection: this lane is down
                     err += " (not retryable, stopped)"
                     break
+                if attempt == ATTEMPTS - 1:
+                    exhausted = True
+        # Healing: the lane failed for a reason that is about the LANE (money, quota, outage,
+        # auth, timeout), not about the picture. Finish the job on the next lane that works.
+        if err and last_exc is not None and (exhausted or _is_credit_error(last_exc) or _is_lane_failure(last_exc)):
+            ok, flane, ferr = _fallback_chain(pr, out, ar, size, it, generate_image, scene_fits)
+            if ok:
+                lane, err = flane, ""
+            else:
+                err += f" | {ferr}"
         if err: return ("fail", n, err)
         with lock:
             log.record(n, pr, model=lane, image_size=size, aspect_ratio=ar)
@@ -414,6 +543,21 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
             from PIL import Image
             k = Image.open(out).width / 2048                      # scale the thicken px from the 2K tuning to whatever 1K gives
             lineart.clean(out, clean / f"{n}.png", thicken=max(1, round((2 if it.get("kind") == "scene" else 4) * k)))
+            if n in need_outline and lineart.is_filled(clean / f"{n}.png"):
+                def _again(dst, _pr=pr + OUTLINE_SUFFIX):
+                    _pace(lane, MIN_INTERVAL)
+                    generate_image(_pr, dst, aspect_ratio=ar, image_size=size, model=lane,
+                                   backend=os.environ.get("ART_BACKEND", "") or None, max_retries=0)
+                    return True
+                ok_o, how = ensure_outline(n, out, clean / f"{n}.png", _again)
+                print(f"outline check {n}: {how}", flush=True)
+                if not ok_o:
+                    return ("fail", n, f"picture '{n}' stays filled ({how}); a colour-by-number page needs an outline")
+                if how != "already an outline" or n in stale_cache:
+                    if _quarantine_shared(n):
+                        print(f"shared clipart '{n}' replaced by the outline version", flush=True)
+            if n in stale_cache and not (n in need_outline and lineart.is_filled(clean / f"{n}.png")):
+                _quarantine_shared(n)                                  # the filled copy must not come back
             _seed_shared(n, out, clean / f"{n}.png")              # future builds reuse it without Vertex
         return ("ok", n, "")
 

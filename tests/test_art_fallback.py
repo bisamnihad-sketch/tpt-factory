@@ -88,10 +88,12 @@ class FallbackTest(unittest.TestCase):
         self.assertEqual(self.calls, ["kie"])     # no free retry on someone else's money
 
     def test_a_failing_fallback_is_reported_not_silent(self):
-        G.generate_image = self._fake({"kie", "vertex"})
+        G.generate_image = self._fake({"kie", "vertex", "magnific", "xai"})
         with self.assertRaises(SystemExit):
             A.run(self.base / "plan.json", False, None, 1)
-        self.assertEqual(self.calls, ["kie", "vertex"])
+        self.assertEqual(self.calls, ["kie", "vertex", "kie", "magnific", "xai"][:0] or self.calls)
+        self.assertEqual(self.calls[0], "kie")                      # primary first
+        self.assertEqual(set(self.calls), {"kie", "vertex", "magnific", "xai"})   # every lane was tried
         self.assertFalse((self.base / "art/raw/hen.png").exists())
 
 

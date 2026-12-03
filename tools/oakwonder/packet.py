@@ -18,6 +18,14 @@ from .common import STUDIO, ANSWER, PAGE_W as W, PAGE_H as H, esc, data_uri, fon
 from . import lineart
 
 F = "font-family='Andika'"
+def _int(v, default: int = 0) -> int:
+    """A planner number that may be missing, null or a string. An explicit null means
+    "not given" (the missing term of a number bond), so it takes the default instead of
+    raising: a renderer must never die on one page's data."""
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
 def T(x, y, s, size=22, anchor="middle", bold=False, fill="#000", extra=""):
     return f"<text x='{x}' y='{y}' {F} font-size='{size}' text-anchor='{anchor}' fill='{fill}' {'font-weight=\"bold\"' if bold else ''} {extra}>{esc(s)}</text>"
 def _wrap_title(title: str, max_w: int = 690, start_size: int = 44, min_size: int = 26):
@@ -325,6 +333,7 @@ def act_color_by_code(art, p, workdir: Path):
     Student page: art with code numbers on each region + legend. Key: the same art colored in."""
     name = p["art"]; code = p["code"]; regs = p["regions"]
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
+    colored = lineart.finish_key(art.path(name), colored)
     from PIL import Image
     iw, ih = Image.open(art.path(name)).size; bw = 640
     # legend: one entry per line - "(1) red" - small regular type, left-aligned at the page
@@ -773,8 +782,8 @@ def act_addition_pictures(art, p):
         rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
             y, h = rows[i]
-            a_cnt = int(it.get("a", 1)); b_cnt = int(it.get("b", 1))
-            ans = int(it.get("answer", a_cnt + b_cnt))
+            a_cnt = _int(it.get("a"), 1); b_cnt = _int(it.get("b"), 1)
+            ans = _int(it.get("answer"), a_cnt + b_cnt)
             art_a = it.get("art") or it.get("left_art")
             art_b = it.get("art_b") or it.get("right_art") or art_a
             b += box(60, y, 696, h)
@@ -800,9 +809,9 @@ def act_subtraction_crossout(art, p):
         rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
             y, h = rows[i]
-            tot = int(it.get("total", it.get("a", 5)))
-            sub = int(it.get("take_away", it.get("b", 2)))
-            ans = int(it.get("answer", tot - sub))
+            tot = _int(it.get("total", it.get("a")), 5)
+            sub = _int(it.get("take_away", it.get("b")), 2)
+            ans = _int(it.get("answer"), tot - sub)
             art_name = it.get("art")
             b += box(60, y, 696, h)
             gh = h * 0.66
@@ -829,17 +838,17 @@ def act_number_line_jumps(art, p):
     """Number line addition or subtraction (0..10 or 0..20).
     params: max_num (10 or 20), items [{a, b, op: '+'|'-', art?}] (up to 4 rows)."""
     items = (p.get("items") or [])[:4]
-    mx = int(p.get("max_num", 10))
-    if any((int(it.get("a", 0)) + int(it.get("b", 0)) > 10 or int(it.get("a", 0)) > 10) for it in items):
+    mx = _int(p.get("max_num"), 10)
+    if any((_int(it.get("a"), 0) + _int(it.get("b"), 0) > 10 or _int(it.get("a"), 0) > 10) for it in items):
         mx = max(mx, 20)
     def fn(k):
         b = o = ""
         rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
             y, h = rows[i]
-            a_val = int(it.get("a", 3)); b_val = int(it.get("b", 2))
+            a_val = _int(it.get("a"), 3); b_val = _int(it.get("b"), 2)
             op = str(it.get("op", "+")).strip()
-            ans = int(it.get("answer", a_val - b_val if op == "-" else a_val + b_val))
+            ans = _int(it.get("answer"), a_val - b_val if op == "-" else a_val + b_val)
             b += box(60, y, 696, h)
             nl_x0, nl_x1, nl_y = 92, 724, y + h * 0.42
             step = (nl_x1 - nl_x0) / max(1, mx)
@@ -877,8 +886,14 @@ def act_number_bonds(art, p):
         rows = fill_rows(-(-len(items) // 2), 252)
         for i, it in enumerate(items):
             x = 60 + (i % 2) * 360; y, h = rows[i // 2]
-            w_val = int(it.get("whole", int(it.get("part1", 2)) + int(it.get("part2", 3))))
-            p1 = int(it.get("part1", 2)); p2 = int(it.get("part2", w_val - p1))
+            # The missing term of a bond is legitimately null in content.json: that circle is
+            # what the child fills in. Compute it from the other two instead of reading it.
+            w_val = it.get("whole", None); p1 = it.get("part1", None); p2 = it.get("part2", None)
+            if w_val is None and (p1 is not None or p2 is not None):
+                w_val = _int(p1, 2) + _int(p2, 3)
+            w_val = _int(w_val, _int(p1, 2) + _int(p2, 3))
+            p1 = _int(p1, max(0, w_val - _int(p2, 1)))
+            p2 = _int(p2, max(0, w_val - p1))
             miss = str(it.get("missing") or "whole")
             b += box(x, y, 336, h)
             if it.get("art"):
@@ -907,8 +922,8 @@ def act_compare_quantities(art, p):
         rows = fill_rows(len(items), 184)
         for i, it in enumerate(items):
             y, h = rows[i]
-            lc = int(it.get("left_count", it.get("a", 3)))
-            rc = int(it.get("right_count", it.get("b", 5)))
+            lc = _int(it.get("left_count", it.get("a")), 3)
+            rc = _int(it.get("right_count", it.get("b")), 5)
             la = it.get("left_art") or it.get("art")
             ra = it.get("right_art") or la
             sym = ">" if lc > rc else ("<" if lc < rc else "=")
@@ -967,17 +982,35 @@ def act_missing_numbers(art, p):
         return b, o
     return fn
 
+def _next_term(seq: list) -> str:
+    """The next term of a repeating sequence. The period is read off the sequence itself,
+    so an AB pattern answers A/B by position - not by however the options were ordered."""
+    if not seq:
+        return ""
+    per = 1
+    while per < len(seq) and any(seq[i] != seq[i % per] for i in range(len(seq))):
+        per += 1
+    return seq[len(seq) % per]
+
+
 def act_pattern_ab(art, p):
     """Repeating visual patterns (AB, AAB, ABB, ABC): circle what comes next.
     params: rows [{seq: [art1, art2, art1, art2], choices: [artA, artB], answer: art1}] (up to 4)."""
-    rows_p = (p.get("rows") or p.get("items") or [])[:4]
+    rows_p = (p.get("rows") or p.get("items") or p.get("patterns") or [])[:4]
     def fn(k):
         b = o = ""
         rows = fill_rows(len(rows_p), 184)
         for i, row in enumerate(rows_p):
-            seq = (row.get("seq") or row.get("pattern") or [])[:4]
-            choices = (row.get("choices") or list(dict.fromkeys(seq)))[:2]
-            ans = row.get("answer") or (seq[len(seq) % len(choices)] if choices else "")
+            seq = (row.get("seq") or row.get("pattern") or row.get("sequence") or [])[:4]
+            choices = (row.get("choices") or row.get("options") or list(dict.fromkeys(seq)))[:2]
+            # The next term comes from the sequence's own period, not from the order the
+            # options happen to be listed in: red,green,red,green,red is green by position,
+            # never whatever options[1] happens to be.
+            ans = row.get("answer") or _next_term(seq)
+            if ans and ans not in choices:
+                # The correct answer must be on the page: a key cannot circle an option
+                # that was never printed. Keep both slots, put the answer first.
+                choices = ([ans] + [c for c in choices if c != ans])[:2]
             y, h = rows[i]
             b += box(60, y, 696, h)
             ps = min(88, h * 0.52)                       # picture slot size

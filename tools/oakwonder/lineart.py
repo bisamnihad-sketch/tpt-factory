@@ -70,6 +70,25 @@ def auto_color(png: Path, dst: Path, palette=("#E03A2F", "#F28C28", "#F6D23A", "
     rs = regions(png)[:max_regions]
     return color_in(png, dst, [(x, y, palette[i % len(palette)]) for i, (x, y, _) in enumerate(rs)])
 
+def finish_key(src: Path, dst: Path, palette=("#E03A2F", "#F28C28", "#F6D23A", "#4CAF50", "#8B5A2B", "#8E5CC4")) -> Path:
+    """Fill every enclosed region still white, so a coloring KEY is fully colored.
+
+    The planner only seeds the regions it wrote codes for, and it cannot see how many
+    regions the generated art actually has - 17 uncolored parts is a failed key page,
+    not a style choice."""
+    rs = regions(src)
+    im = Image.open(dst).convert("RGBA"); alpha = im.getchannel("A"); rgb = im.convert("RGB")
+    n = 0
+    for i, (x, y, _a) in enumerate(rs):
+        p = (int(x * (rgb.width - 1)), int(y * (rgb.height - 1)))
+        if all(c > 200 for c in rgb.getpixel(p)):
+            ImageDraw.floodfill(rgb, p, hexrgb(palette[i % len(palette)]), thresh=60); n += 1
+    if not n:
+        return dst
+    out = rgb.convert("RGBA"); out.putalpha(alpha); out.save(dst)
+    return dst
+
+
 def crayon_texture(colored_page: Path, plain_page: Path, dst: Path) -> Path:
     """Make a flat-colored page render look hand-colored (port of color23.py, Pillow only)."""
     import random

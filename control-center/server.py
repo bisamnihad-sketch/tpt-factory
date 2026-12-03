@@ -3205,7 +3205,7 @@ class H(BaseHTTPRequestHandler):
                 "started_at": r.get("started_at"),
                 "ended_at": r.get("ended_at"),
                 "duration_min": dur_min,
-                "images": r.get("images"),
+                "images": MT.resolve_build_images(r["id"], r.get("images"), r.get("status") or ""),
                 "tokens": r.get("tokens"),
                 "error": r.get("error") or "",
             })

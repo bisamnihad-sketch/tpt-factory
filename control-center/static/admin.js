@@ -122,7 +122,8 @@
       const cr = qu.bonus_credits ?? u.bonus_credits ?? 0;
       const crTxt = cr > 0 ? ` (+${cr})` : "";
       const avgTxt = m.avg_duration_min ? ` · avg ${OW.minLabel(m.avg_duration_min)}` : "";
-      const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${m.total_images || 0} img${avgTxt}`;
+      const imgTxt = m.total_images == null ? "— img" : `${m.total_images} img`;
+      const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${imgTxt}${avgTxt}`;
       return `
       <tr data-id="${esc(u.id)}">
         <td class="mono">${esc(u.email)}</td>

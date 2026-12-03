@@ -34,7 +34,8 @@ from . import draft as DR
 ROUNDS = int(os.environ.get("TPT_CONTENT_REPAIR_ROUNDS", "3"))
 
 # Errors that can only be answered by changing a page's type: allow the swap immediately.
-VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg", "PreK-only", "needs params.")
+VARIETY_HINTS = ("per packet", "distinct mechanic", "custom_svg", "PreK-only", "needs params.",
+                 "not a colouring outline")
 
 
 def _write(path: Path, content: dict) -> None:

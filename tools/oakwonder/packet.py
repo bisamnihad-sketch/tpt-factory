@@ -378,9 +378,26 @@ def act_color_by_code(art, p, workdir: Path):
     # b266cd89. Normalise every swatch to the colour it is named after.
     code = {str(k): [v[0], CODE_COLORS.get(str(v[0]).lower(), v[1]) if isinstance(v, (list, tuple)) and len(v) > 1 else v]
             for k, v in code.items()}
+    from PIL import Image
+    src = art.path(name)
+    # A seed that lands on ink silently colours nothing, so the key ships mostly black while the
+    # legend promises colours (b266cd89 p28). Move such a seed to the nearest white region.
+    try:
+        im0 = Image.open(src).convert("RGB")
+        W0, H0 = im0.size
+        white_regions = lineart.regions(src)
+        fixed = []
+        for x, y, c in regs:
+            r0, g0, b0 = im0.getpixel((min(int(x * (W0 - 1)), W0 - 1), min(int(y * (H0 - 1)), H0 - 1)))
+            if r0 < 128 and white_regions:
+                near = min(white_regions, key=lambda q: (q[0] - x) ** 2 + (q[1] - y) ** 2)
+                x, y = near[0], near[1]
+            fixed.append((x, y, c))
+        regs = fixed
+    except Exception:
+        pass
     colored = lineart.color_in(art.path(name), workdir / f"_colored_{name}.png", [(x, y, code[c][1]) for x, y, c in regs])
     colored = lineart.finish_key(art.path(name), colored)
-    from PIL import Image
     iw, ih = Image.open(art.path(name)).size; bw = 640
     # legend: one entry per line - "(1) red" - small regular type, left-aligned at the page
     # margin (NOT centred); only the art is centred in the band below it

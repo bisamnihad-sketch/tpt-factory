@@ -81,6 +81,39 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             from . import colorsense as CS
             for msg in CS.check(prm.get("art", ""), prm.get("code") or {}, prm.get("regions") or []):
                 errors.append(f"activity #{i} '{title}': {msg}")
+            # The numbers printed in the picture and the numbers in the legend must be the same
+            # set: a region labelled 4 with no legend entry is an impossible task (b266cd89 p15).
+            codes = {str(k) for k in (prm.get("code") or {})}
+            used = {str(c) for _x, _y, c in (prm.get("regions") or [])}
+            extra = sorted(used - codes)
+            if extra:
+                errors.append(f"activity #{i} '{title}': regions are numbered {extra} but params.code has no "
+                              f"entry for them - add those numbers to the colour key or renumber the regions")
+            dead = sorted(codes - used)
+            if dead:
+                errors.append(f"activity #{i} '{title}': colour key lists {dead} but no region uses them - "
+                              f"either place those numbers on the picture or drop them from the key")
+            # Colour-by-number only works on an outline: ink that is already black cannot take a
+            # colour, so a filled illustration ships a black page with an impossible key.
+            art = p.parent / "art/clean" / f"{prm.get('art', '')}.png"
+            if art.is_file():
+                from PIL import Image
+                im = Image.open(art).convert("RGBA")
+                im.thumbnail((240, 240))
+                w0, h0 = im.size
+                pxp = im.load()
+                solid = dark = 0
+                for yy in range(h0):
+                    for xx in range(w0):
+                        r0, g0, b0, a0 = pxp[xx, yy]
+                        if a0 > 0:
+                            solid += 1
+                            if r0 < 100 and g0 < 100 and b0 < 100:
+                                dark += 1
+                if solid and dark / solid > 0.30:
+                    errors.append(f"activity #{i} '{title}': '{prm.get('art')}' is a filled picture "
+                                  f"({100 * dark // solid}% ink), not a colouring outline - a colour key "
+                                  f"can only colour white regions; choose an outline picture or another page type")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
         if t == "read_and_match":

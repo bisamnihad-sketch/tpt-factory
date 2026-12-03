@@ -121,7 +121,8 @@
       const mLim = qu.monthly_limit ?? u.monthly_limit ?? -1;
       const cr = qu.bonus_credits ?? u.bonus_credits ?? 0;
       const crTxt = cr > 0 ? ` (+${cr})` : "";
-      const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${m.total_images || 0} img${m.avg_duration_min ? ` · ${m.avg_duration_min}m` : ""}`;
+      const avgTxt = m.avg_duration_min ? ` · avg ${OW.minLabel(m.avg_duration_min)}` : "";
+      const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${m.total_images || 0} img${avgTxt}`;
       return `
       <tr data-id="${esc(u.id)}">
         <td class="mono">${esc(u.email)}</td>

@@ -436,19 +436,47 @@ def cbc_layout(art, p) -> dict:
     s = min(bw / iw, bh / ih); dw, dh = iw * s, ih * s
     ox, oy = 88 + (bw - dw) / 2, art_y + (bh - dh) / 2
     hole_px = 1500 / (s * (100 / 96)) ** 2           # a region this big left white fails the key's hole check
-    labels, fills = [], {}
+    fs_min = 10
+    rmin = fs_min / (1.7 * s)                        # smallest inscribed radius that holds a readable numeral
+    spacing = 0.2 * min(iw, ih)
+    pts, dist = lineart.place_labels(lab, comps, (iw, ih), rmin, spacing)
+    labels, fills, skipped = [], {}, []
     for cp in comps:
         c = assign.get(cp["id"])
         if c is None:
             continue
-        fs = int(min(26, cp["r"] * s * 1.7))
-        if fs >= 11:
-            labels.append({"code": c, "hex": code[c][1], "x": ox + cp["x"] * dw, "y": oy + cp["y"] * dh, "fs": fs, "id": cp["id"]})
-            fills[cp["id"]] = code[c][1]
+        hx = code[c][1]
+        mine = [(x, y, r) for x, y, r in pts.get(cp["id"], []) if int(min(26, r * s * 1.7)) >= fs_min]
+        for x, y, r in mine:
+            labels.append({"code": c, "hex": hx, "x": ox + x * dw, "y": oy + y * dh, "fs": int(min(26, r * s * 1.7)),
+                           "id": cp["id"], "ink": ink_for(hx)})
+        if mine:
+            fills[cp["id"]] = hx
         elif cp["area"] >= hole_px:
-            fills[cp["id"]] = code[c][1]             # too thin to print a numeral in, but too big to leave white
-    return {"code": code, "labels": labels, "fills": fills, "lab": lab, "comps": comps, "size": (iw, ih),
-            "box": (ox, oy, dw, dh), "legend_y": legend_y, "pitch": pitch, "le": le, "art_y": art_y, "bh": bh, "bw": bw}
+            fills[cp["id"]] = hx                     # too thin for any numeral, but too big to leave white
+            skipped.append({"code": c, "area_px": cp["area"], "x": round(cp["x"], 2), "y": round(cp["y"], 2),
+                            "why": "too thin to hold a numeral; coloured like its code but unnumbered"})
+    return {"code": code, "labels": labels, "fills": fills, "lab": lab, "comps": comps, "size": (iw, ih), "dist": dist,
+            "box": (ox, oy, dw, dh), "legend_y": legend_y, "pitch": pitch, "le": le, "art_y": art_y, "bh": bh, "bw": bw,
+            "scale": s, "rmin": rmin, "spacing": spacing, "skipped": skipped}
+
+
+def _lum(hx: str) -> float:
+    c = [int(hx.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG contrast ratio of two #rrggbb colours (1 = identical, 21 = black on white)."""
+    la, lb = _lum(a), _lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def ink_for(fill_hex: str) -> str:
+    """The numeral colour that reads best on this fill: black on light colours, white on dark ones."""
+    return "#000000" if contrast("#000000", fill_hex) >= contrast("#ffffff", fill_hex) else "#ffffff"
 
 
 def act_color_by_code(art, p, workdir: Path):
@@ -459,6 +487,16 @@ def act_color_by_code(art, p, workdir: Path):
     L = cbc_layout(art, p)
     code, labels = L["code"], L["labels"]
     colored = lineart.paint_regions(art.path(name), workdir / f"_colored_{name}.png", L["lab"], L["fills"])
+    if L["skipped"]:
+        try:                                        # reported, never silent: autobuild turns this into a build note
+            import json as _json
+            sf = Path(workdir) / "qa" / "cbc_skipped.json"
+            sf.parent.mkdir(parents=True, exist_ok=True)
+            cur = _json.loads(sf.read_text()) if sf.is_file() else {}
+            cur[name] = L["skipped"]
+            sf.write_text(_json.dumps(cur, indent=1))
+        except Exception:  # noqa: BLE001
+            pass
     r = 12; fs = 18; le = L["le"]; legend_y = L["legend_y"]; pitch = L["pitch"]; art_y = L["art_y"]; bw = L["bw"]; bh = L["bh"]
     def fn(k):
         b = ""
@@ -467,7 +505,8 @@ def act_color_by_code(art, p, workdir: Path):
             b += f"<circle cx='{le + r:.1f}' cy='{y}' r='{r}' fill='{hx}' stroke='#000' stroke-width='2.5'/>"
             b += T(le + 2 * r + 14, y + 6, f"({num}) {word}", fs, "start")
         b += art.img(88, art_y, bw, bh, name, colored if k else None)
-        for lb in labels: b += T(lb["x"], lb["y"] + lb["fs"] * 0.35, lb["code"], lb["fs"], bold=True)
+        for lb in labels:
+            b += T(lb["x"], lb["y"] + lb["fs"] * 0.35, lb["code"], lb["fs"], bold=True, fill=(lb["ink"] if k else "#000000"))
         return b, ""
     return fn
 

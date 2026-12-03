@@ -147,6 +147,38 @@ def cbc_components(png: Path, min_px: int = 600):
     return comps, lab, (W, H)
 
 
+def place_labels(lab, comps, size, rmin: float, spacing: float):
+    """Where the numerals go. Every region gets one at its deepest point; a region too big and winding
+    for one numeral to serve (a penguin's outer ring running round the wings and feet) gets more: the
+    next numeral goes at the deepest remaining point that is more than `spacing` px from every numeral
+    already in that region. Returns ({comp_id: [(x_frac, y_frac, r_px)]}, distance_map)."""
+    import numpy as np
+    from scipy import ndimage
+    W, H = size
+    ids = [c["id"] for c in comps]
+    dist = ndimage.distance_transform_edt(np.isin(lab, ids))
+    out = {}
+    for c in comps:
+        px, py = c["x"] * W - .5, c["y"] * H - .5
+        pts = [(px, py, c["r"])]
+        ys, xs = np.nonzero((lab == c["id"]) & (dist >= rmin))
+        if len(xs):
+            sel = np.arange(0, len(xs), 3)
+            ys, xs = ys[sel], xs[sel]
+            dv = dist[ys, xs]
+            order = np.argsort(-dv)
+            ys, xs, dv = ys[order], xs[order], dv[order]
+            near = np.hypot(xs - px, ys - py)
+            ok = near > spacing
+            while ok.any():
+                i = int(np.argmax(ok))              # deepest candidate that is far enough from every numeral
+                pts.append((float(xs[i]), float(ys[i]), float(dv[i])))
+                near = np.minimum(near, np.hypot(xs - xs[i], ys - ys[i]))
+                ok = near > spacing
+        out[c["id"]] = [((x + .5) / W, (y + .5) / H, r) for x, y, r in pts]
+    return out, dist
+
+
 def assign_codes(comps, lab, size, seeds, codes):
     """One code per region. The planner's seeds decide the regions they land in; every other region gets
     the least-used code, so each code of the key ends up on the picture at least once. Returns

@@ -219,3 +219,59 @@ class ColourByNumberPlacementTest(unittest.TestCase):
         self.assertTrue(any("never appear" in m for m in msgs), msgs)
         svg_margin = f"<svg>{legend}{T(ox + 2, oy + 6, '2')}</svg>"
         self.assertTrue(any("not inside" in m for m in PCK.cbc_issues(act, d / "art" / "clean", svg_margin)))
+
+
+class ColourByNumberReadabilityTest(unittest.TestCase):
+    """The key's numerals must be readable on their fill, and every colourable part needs a numeral."""
+
+    def setUp(self):
+        from PIL import Image, ImageDraw
+        import oakwonder.packet as PKG
+        d = Path(tempfile.mkdtemp(prefix="cbr-")); (d / "art" / "clean").mkdir(parents=True)
+        im = Image.new("RGBA", (500, 300), (255, 255, 255, 0)); dr = ImageDraw.Draw(im)
+        dr.rectangle([10, 10, 490, 290], fill=(255, 255, 255, 255), outline=(0, 0, 0, 255), width=8)
+        dr.rectangle([150, 60, 350, 240], outline=(0, 0, 0, 255), width=8)       # a hole: the ring round it is one long region
+        im.save(d / "art" / "clean" / "pic.png")
+        self.d = d; self.art = d / "art" / "clean"
+        self.params = {"art": "pic", "code": {"1": ["black", "#1A1A1A"], "2": ["orange", "#F58A1F"]},
+                       "regions": [[2, 20, "2"]]}
+        self.L = PKG.cbc_layout(PKG.Art(self.art), PKG.normalise_params(self.params))
+        self.act = {"type": "color_by_code", "params": self.params}
+
+    def svg(self, labels, ink=None):
+        out = []
+        for lb in labels:
+            c = ink(lb) if ink else lb["ink"]
+            out.append(f'<text x="{lb["x"]}" y="{lb["y"] + lb["fs"] * .35}" font-size="{lb["fs"]}" text-anchor="middle" '
+                       f'font-weight="700" fill="{c}">{lb["code"]}</text>')
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="816" height="1056">' + "".join(out) + "</svg>"
+
+    def test_ink_is_white_on_black_and_black_on_orange(self):
+        import oakwonder.packet as PKG
+        self.assertEqual(PKG.ink_for("#1A1A1A"), "#ffffff")
+        self.assertEqual(PKG.ink_for("#F58A1F"), "#000000")
+        self.assertEqual(PKG.ink_for("#000000"), "#ffffff")
+
+    def test_a_long_ring_gets_several_numerals(self):
+        ring = [lb for lb in self.L["labels"] if lb["code"] == "2" or lb["code"] == "1"]
+        by_id = {}
+        for lb in ring:
+            by_id.setdefault(lb["id"], []).append(lb)
+        self.assertGreaterEqual(max(len(v) for v in by_id.values()), 3)
+
+    def test_good_page_passes_black_on_black_and_a_missing_part_fail(self):
+        import oakwonder.pagecheck as PCK
+        self.assertEqual(PCK.cbc_issues(self.act, self.art, self.svg(self.L["labels"]), None, is_key=True), [])
+        # a black numeral on the black fill is caught on the key, but is fine on the student page
+        dark = lambda lb: "#000000"
+        bad = PCK.cbc_issues(self.act, self.art, self.svg(self.L["labels"], dark), None, is_key=True)
+        self.assertTrue(any("unreadable" in m for m in bad), bad)
+        self.assertEqual(PCK.cbc_issues(self.act, self.art, self.svg(self.L["labels"], dark), None, is_key=False), [])
+        # drop every numeral of the longest region except one: part of it has no numeral
+        by_id = {}
+        for lb in self.L["labels"]:
+            by_id.setdefault(lb["id"], []).append(lb)
+        big = max(by_id.values(), key=len)
+        kept = [lb for lb in self.L["labels"] if lb not in big[1:]]
+        miss = PCK.cbc_issues(self.act, self.art, self.svg(kept), None, is_key=False)
+        self.assertTrue(any("no numeral" in m for m in miss), miss)

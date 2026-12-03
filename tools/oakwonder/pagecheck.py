@@ -63,10 +63,21 @@ def uncolored_holes(im, box, min_px=1500):   # ~0.15 sq in: a missed part; small
             if not edge and n >= min_px: holes.append(n)
     return holes
 
-def cbc_issues(act: dict, art_dir: Path, svg: str = "", key_im=None) -> list[str]:
+def _hex6(c: str) -> str:
+    c = (c or "#000").strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{3}", c):
+        c = "#" + "".join(ch * 2 for ch in c[1:])
+    return c if re.fullmatch(r"#[0-9a-f]{6}", c) else {"white": "#ffffff", "black": "#000000"}.get(c, "#000000")
+
+
+def cbc_issues(act: dict, art_dir: Path, svg: str = "", key_im=None, is_key: bool = False) -> list[str]:
     """Objective checks for a colour-by-number page, from the picture and the printed page, not from the
-    planner's seeds: every number of the key is printed on the picture, every numeral sits inside a real
-    enclosed region, and (key page) each region is filled with the colour its numeral names."""
+    planner's seeds:
+      * every number of the key is printed on the picture, and every numeral sits inside a real region;
+      * every region that can hold a numeral has one, and no part of a big winding region (an outer ring
+        round wings and feet) is left more than ~1.6 numeral-spacings from a numeral;
+      * key page: each region is filled with the colour its numeral names, and each numeral's ink is
+        readable on that fill (black-on-black is a fail)."""
     import numpy as np
     from . import packet as PK
     prm = PK.normalise_params((act or {}).get("params") or {})
@@ -85,25 +96,60 @@ def cbc_issues(act: dict, art_dir: Path, svg: str = "", key_im=None) -> list[str
         miss = sorted(legend - printed)
         if miss:
             out.append(f"key number(s) {', '.join(miss)} never appear on the picture")
+        at = []                                                  # (ax, ay, comp_id, text)
         for t in nums:
             ax = int(((t["x0"] + t["x1"]) / 2 - ox) / dw * iw); ay = int(((t["y0"] + t["y1"]) / 2 - oy) / dh * ih)
-            if not (0 <= ax < iw and 0 <= ay < ih) or int(lab[ay, ax]) not in ids:
+            cid = int(lab[ay, ax]) if (0 <= ax < iw and 0 <= ay < ih) else 0
+            if cid not in ids:
                 out.append(f"numeral {t['s'].strip()} is not inside an enclosed region of the picture")
                 break
-    if key_im is not None:
+            at.append((ax, ay, cid, t))
+        if not out or all("not inside" not in m for m in out):
+            have = {}
+            for ax, ay, cid, _t in at:
+                have.setdefault(cid, []).append((ax, ay))
+            rmin = L["rmin"]; dist = L["dist"]; far = 1.6 * L["spacing"]
+            for cp in L["comps"]:
+                if cp["r"] < rmin:
+                    continue                                     # too thin for a numeral: reported in the notes, not a fail
+                mine = have.get(cp["id"])
+                if not mine:
+                    out.append(f"a region of about {cp['area']} px has no numeral"); break
+                ys, xs = np.nonzero((lab == cp["id"]) & (dist >= rmin))
+                if len(xs):
+                    sel = np.arange(0, len(xs), 4)
+                    d = np.min([np.hypot(xs[sel] - x, ys[sel] - y) for x, y in mine], axis=0)
+                    if d.max() > far:
+                        out.append(f"part of a region (about {cp['area']} px) has no numeral anywhere near it"); break
+        if is_key and not out:
+            for ax, ay, cid, t in at:
+                lbs = [lb for lb in L["labels"] if lb["id"] == cid]
+                if not lbs:
+                    continue
+                lb = min(lbs, key=lambda q: (q["x"] - (t["x0"] + t["x1"]) / 2) ** 2 + (q["y"] - (t["y0"] + t["y1"]) / 2) ** 2)
+                if PK.contrast(_hex6(t.get("fill")), lb["hex"]) < 3.0:
+                    out.append(f"numeral {t['s'].strip()} is unreadable: {t.get('fill')} ink on a {lb['hex']} fill"); break
+    if key_im is not None and not out:
         from scipy import ndimage
-        W, H = key_im.size; px = np.asarray(key_im.convert("RGB")); sc = 100 / 96
-        for lb in L["labels"]:
-            m = ndimage.binary_erosion(lab == lb["id"], iterations=4)
+        W, H = key_im.size; px = np.asarray(key_im.convert("RGB")); sc = 100 / 96; s_ = L["scale"]
+        for cid in sorted({lb["id"] for lb in L["labels"]}):
+            lbs = [lb for lb in L["labels"] if lb["id"] == cid]
+            m = ndimage.binary_erosion(lab == cid, iterations=4)
             ys, xs = np.nonzero(m)
+            for lb in lbs:                                      # leave out the ground under each numeral
+                rad = lb["fs"] * 0.9 / s_
+                lx, ly = (lb["x"] - ox) / dw * iw, (lb["y"] - oy) / dh * ih
+                k = np.hypot(xs - lx, ys - ly) > rad
+                xs, ys = xs[k], ys[k]
             if len(xs) < 20:
                 continue
             sel = np.linspace(0, len(xs) - 1, min(500, len(xs))).astype(int)
             gx = ((ox + xs[sel] / iw * dw) * sc).astype(int); gy = ((oy + ys[sel] / ih * dh) * sc).astype(int)
             okp = (gx >= 0) & (gx < W) & (gy >= 0) & (gy < H)
-            c = px[gy[okp], gx[okp]]; c = c[c.max(axis=1) > 120]            # drop the numeral's own ink
+            c = px[gy[okp], gx[okp]]
             if len(c) < 10:
                 continue
+            lb = lbs[0]
             got = np.median(c, axis=0); want = np.array([int(lb["hex"][i:i + 2], 16) for i in (1, 3, 5)])
             if np.abs(got - want).max() > 45:
                 out.append(f"the region marked {lb['code']} is filled rgb{tuple(int(v) for v in got)} on the key, not the key's {lb['hex']}")
@@ -271,7 +317,7 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
         ok("answers do not hide printed text", hidden / nA < 0.06, f"{hidden / nA:.1%} of the printed marks are painted over in red" if hidden / nA >= 0.06 else "")
         if is_color:
             box = (int(60 * SVG2PX), int(240 * SVG2PX), int(756 * SVG2PX), int(990 * SVG2PX))
-            ci = cbc_issues(a, Path(png).parents[2] / "art" / "clean", "", im)
+            ci = cbc_issues(a, Path(png).parents[2] / "art" / "clean", svg, im, is_key=True)
             ok("every region is filled with its numeral's key color", not ci, "; ".join(ci[:3]))
             holes = uncolored_holes(im, box); ok("coloring key fully colored", len(holes) == 0, f"{len(holes)} uncolored area(s) inside the picture, largest {max(holes) if holes else 0} px")
     return kind, R

@@ -632,6 +632,11 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
             CR.sync_art_plan(b, json.loads(cpath.read_text(encoding="utf-8")))
     if meta is None:
         return 3
+    try:                                           # regions too thin for a numeral: say so, never silently skip
+        for art_name, regs in (json.loads((b / "qa" / "cbc_skipped.json").read_text(encoding="utf-8")) or {}).items():
+            _note(b, "colour page", f"'{art_name}': {len(regs)} region(s) too thin to hold a numeral were coloured but left unnumbered")
+    except (OSError, ValueError):
+        pass
     rep = json.loads((b / "qa" / "pages.json").read_text(encoding="utf-8"))
     if rep.get("auto_failed"):
         print(PC.summary(rep))

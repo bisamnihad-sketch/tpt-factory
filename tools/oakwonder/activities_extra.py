@@ -204,6 +204,11 @@ def act_dot_to_dot(art, p):
     pic = str(p.get("picture") or "star").lower()
     _need(pic in _OUTLINES, f"dot_to_dot: picture must be one of {', '.join(_OUTLINES)}")
     n = int(p.get("max_num") or 10); _need(5 <= n <= 20, "dot_to_dot: max_num must be 5..20")
+    corners = len(_OUTLINES[pic])
+    # Fewer dots than corners cannot show the shape: a 10-corner star at max_num 5 is drawn
+    # as a pentagon and the key still says "star" (page 18, order 46812f64). Refuse instead.
+    _need(n >= corners, f"dot_to_dot: '{pic}' has {corners} corners, so max_num must be at least "
+                        f"{corners}; {n} dots would draw a different shape")
     x0, y0, s = 168, 238, 480
     pts = [(x0 + u * s, y0 + v * s) for u, v in _resample(_OUTLINES[pic], n)]
     cx, cy = x0 + s / 2, y0 + s / 2

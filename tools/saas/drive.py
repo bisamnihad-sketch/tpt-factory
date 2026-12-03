@@ -81,6 +81,31 @@ def service():
     return build("drive", "v3", credentials=_creds(), cache_discovery=False)
 
 
+def storage_quota(svc=None) -> dict:
+    """Read-only current storageQuota from the Drive API.
+
+    Returns {"usage": int, "limit": int | None} in bytes. limit is
+    None when the account has no stated cap. Raises DriveError if the
+    check cannot run (missing token, network, or an unexpected payload).
+    """
+    try:
+        svc = svc or service()
+        about = svc.about().get(fields="storageQuota").execute()
+    except DriveError:
+        raise
+    except Exception as exc:
+        raise DriveError("could not read Drive storage quota: %s" % exc)
+    quota = (about or {}).get("storageQuota") or {}
+    if quota.get("usage") is None:
+        raise DriveError("Drive storageQuota did not include usage")
+    try:
+        usage = int(quota["usage"])
+        limit = int(quota["limit"]) if quota.get("limit") is not None else None
+    except (TypeError, ValueError) as exc:
+        raise DriveError("Drive storageQuota was not numeric: %s" % exc)
+    return {"usage": usage, "limit": limit}
+
+
 # --------------------------------------------------------------------- folders
 def workspace_id(svc=None, refresh: bool = False) -> str:
     """The 'iTpt Workspace' folder. Found by name once, then kept in settings."""

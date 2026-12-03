@@ -73,7 +73,8 @@ class HealthProbeTests(unittest.TestCase):
             (old_started, old_started),
         )
 
-        with mock.patch("shutil.which", return_value=None):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch.object(HEALTH, "_drive_storage_quota", return_value=None):
             rep = HEALTH.collect(
                 root=str(self.root),
                 pinterest_dir=str(self.pdir),
@@ -87,6 +88,97 @@ class HealthProbeTests(unittest.TestCase):
         self.assertIn("pinterest_sync_stale", ids)
         self.assertIn("tpt_browser_down", ids)
         self.assertIn("builds_stuck", ids)
+
+
+    def _write_drive_fail(self, slug: str, error: str, hours_ago: float = 1):
+        d = self.root / "products" / slug
+        d.mkdir(parents=True, exist_ok=True)
+        tried = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        (d / "drive.json").write_text(json.dumps({
+            "status": "failed",
+            "tried_at": tried,
+            "error": error,
+        }))
+
+    def _collect_drive_only(self, quota):
+        with mock.patch("shutil.which", return_value=None), \
+             mock.patch.object(HEALTH, "_drive_storage_quota", return_value=quota):
+            return HEALTH.collect(
+                root=str(self.root),
+                pinterest_dir=str(self.pdir),
+                cdp_port=59999,
+                stuck_min=75,
+                backups_dir=str(self.bdir),
+            )
+
+    def test_stale_quota_alert_clears_when_drive_has_room(self):
+        self._write_drive_fail(
+            "pack-a",
+            "HttpError 403: The user\'s Drive storage quota has been exceeded.",
+        )
+        (self.pdir / "state.json").write_text(json.dumps({
+            "last_sync": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pending": 0,
+        }))
+        rep = self._collect_drive_only({"usage": 47916627196, "limit": 5497558138880})
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertNotIn("drive_quota", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "ok")
+        self.assertTrue(rep["checks"]["drive"]["quota_has_room"])
+        self.assertEqual(rep["checks"]["drive"]["failed_count"], 1)
+
+    def test_quota_alert_remains_when_live_quota_check_fails(self):
+        self._write_drive_fail(
+            "pack-a",
+            "HttpError 403: The user\'s Drive storage quota has been exceeded.",
+        )
+        (self.pdir / "state.json").write_text(json.dumps({
+            "last_sync": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pending": 0,
+        }))
+        rep = self._collect_drive_only(None)
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertIn("drive_quota", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "critical")
+        self.assertNotIn("quota_has_room", rep["checks"]["drive"])
+
+    def test_quota_alert_remains_when_drive_is_actually_full(self):
+        self._write_drive_fail(
+            "pack-a",
+            "HttpError 403: The user\'s Drive storage quota has been exceeded.",
+        )
+        (self.pdir / "state.json").write_text(json.dumps({
+            "last_sync": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pending": 0,
+        }))
+        rep = self._collect_drive_only({"usage": 5497558138880, "limit": 5497558138880})
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertIn("drive_quota", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "critical")
+        self.assertFalse(rep["checks"]["drive"]["quota_has_room"])
+
+    def test_non_quota_delivery_alert_not_cleared_when_drive_has_room(self):
+        self._write_drive_fail(
+            "pack-a",
+            "HttpError 403: The user\'s Drive storage quota has been exceeded.",
+            hours_ago=2,
+        )
+        self._write_drive_fail(
+            "pack-b",
+            "HttpError 401: Invalid Credentials",
+            hours_ago=1,
+        )
+        (self.pdir / "state.json").write_text(json.dumps({
+            "last_sync": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "pending": 0,
+        }))
+        rep = self._collect_drive_only({"usage": 100, "limit": 10000})
+        ids = {a["id"] for a in rep["alerts"]}
+        self.assertNotIn("drive_quota", ids)
+        self.assertIn("drive_delivery", ids)
+        self.assertEqual(rep["checks"]["drive"]["status"], "critical")
+        self.assertTrue(rep["checks"]["drive"]["quota_has_room"])
+
 
     def test_alert_dedup_and_recovery(self):
         state_file = str(self.root / "alert_state.json")

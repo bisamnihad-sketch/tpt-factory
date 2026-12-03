@@ -145,6 +145,34 @@ def _check_db(backups_dir: str) -> tuple[dict, list[dict]]:
     }, alerts
 
 
+
+def _drive_storage_quota() -> dict | None:
+    """Live Drive storageQuota, or None when the check could not run."""
+    try:
+        from . import drive as DRIVE
+        return DRIVE.storage_quota()
+    except Exception:
+        return None
+
+
+def _quota_has_room(quota: dict | None) -> bool | None:
+    """True if Drive has free space, False if it is full, None if unknown."""
+    if not quota or quota.get("usage") is None:
+        return None
+    limit = quota.get("limit")
+    if limit is None:
+        return True
+    try:
+        return int(quota["usage"]) < int(limit)
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_quota_error(err: str) -> bool:
+    low = (err or "").lower()
+    return "quota" in low or "storage" in low
+
+
 def _check_drive(root: str, now: datetime) -> tuple[dict, list[dict]]:
     alerts: list[dict] = []
     cutoff_7d = now - timedelta(days=7)
@@ -195,22 +223,61 @@ def _check_drive(root: str, now: datetime) -> tuple[dict, list[dict]]:
     elif failed_recent:
         sev = "warn"
 
-    if sev != "ok":
-        is_quota = "quota" in latest_error.lower() or "storage" in latest_error.lower()
-        alerts.append({
-            "id": "drive_quota" if is_quota else "drive_delivery",
-            "severity": sev,
-            "title": "Google Drive quota exceeded" if is_quota else "Google Drive delivery failing",
-            "detail": f"{len(failed_recent) or audit_fails} failed product(s) (24h={max(failed_24h, audit_fails)}): {latest_error[:240]}",
-        })
+    quota_recent = [x for x in failed_recent if _is_quota_error(x["error"])]
+    other_recent = [x for x in failed_recent if not _is_quota_error(x["error"])]
+    audit_is_quota = bool(audit_err and _is_quota_error(audit_err))
+    audit_is_other = bool(audit_fails and not audit_is_quota)
 
-    return {
+    live_quota = None
+    quota_room = None
+    if sev != "ok" and (quota_recent or audit_is_quota or _is_quota_error(latest_error)):
+        # Only a successful live read can drop a historical quota alert.
+        live_quota = _drive_storage_quota()
+        quota_room = _quota_has_room(live_quota)
+
+    if sev != "ok":
+        suppress_quota = quota_room is True
+        if suppress_quota and not other_recent and not audit_is_other:
+            # Historical quota/storage failures only, and Drive currently has room.
+            sev = "ok"
+        elif suppress_quota and (other_recent or audit_is_other):
+            other_24h = sum(
+                1 for x in other_recent
+                if _parse_iso(x["tried_at"]) is not None and _parse_iso(x["tried_at"]) >= cutoff_24h
+            )
+            if audit_is_other:
+                other_24h = max(other_24h, audit_fails)
+            other_sev = "critical" if other_24h > 0 else "warn"
+            other_err = (other_recent[0]["error"] if other_recent else "") or (audit_err if audit_is_other else "")
+            alerts.append({
+                "id": "drive_delivery",
+                "severity": other_sev,
+                "title": "Google Drive delivery failing",
+                "detail": f"{len(other_recent) or audit_fails} failed product(s) (24h={other_24h}): {other_err[:240]}",
+            })
+            sev = other_sev
+        else:
+            # Live quota is full, or the live check could not run: keep prior behaviour.
+            is_quota = _is_quota_error(latest_error)
+            alerts.append({
+                "id": "drive_quota" if is_quota else "drive_delivery",
+                "severity": sev,
+                "title": "Google Drive quota exceeded" if is_quota else "Google Drive delivery failing",
+                "detail": f"{len(failed_recent) or audit_fails} failed product(s) (24h={max(failed_24h, audit_fails)}): {latest_error[:240]}",
+            })
+
+    result = {
         "status": sev,
         "failed_count": len(failed_recent),
         "failed_24h": max(failed_24h, audit_fails),
         "affected_slugs": affected[:15],
         "latest_error": latest_error,
-    }, alerts
+    }
+    if live_quota is not None:
+        result["quota_usage"] = live_quota.get("usage")
+        result["quota_limit"] = live_quota.get("limit")
+        result["quota_has_room"] = quota_room
+    return result, alerts
 
 
 def _systemd_unit_state(unit: str) -> dict | None:

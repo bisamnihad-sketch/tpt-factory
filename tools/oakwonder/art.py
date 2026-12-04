@@ -15,7 +15,10 @@ from .common import ROOT
 from . import lineart
 
 SHARED_CLIPART = ROOT / "shared" / "clipart"   # cross-build cache of object clipart (raw/ + clean/)
-MAX_CACHE_SHARE = float(os.environ.get("ART_MAX_CACHE_SHARE", "0.35"))
+# Reuse is the default: a picture we already own is a picture we do not pay for. The share is
+# still a knob (ART_MAX_CACHE_SHARE=0.35 brings back the old anti-repetition throttle) but 1.0
+# means every object that exists in shared clipart is copied, not redrawn.
+MAX_CACHE_SHARE = float(os.environ.get("ART_MAX_CACHE_SHARE", "1.0"))
 STRIP_MODS = ("smiling", "happy", "cute", "big", "small", "little", "tiny", "friendly", "cartoon",
               "simple", "kawaii", "thanksgiving", "november", "fall", "autumn", "winter", "christmas",
               "holiday", "veterans", "baby", "single", "whole", "fresh", "warm", "cozy")
@@ -260,7 +263,10 @@ def _canonical_candidates(name: str, subject: str = "") -> list[str]:
         if s and s not in cands:
             cands.append(s)
     add(raw)
-    base = re.sub(r"_?\d+$", "", raw)
+    # "..._colorbynum", "..._bw", "..._lineart" describe the same drawing, not a new one.
+    base = re.sub(r"_(colorbynum|color_by_number|coloring|colour|bw|blackwhite|lineart|outline|clean)$", "", raw)
+    add(base)
+    base = re.sub(r"_?\d+$", "", base)
     add(base)
     toks = [t for t in base.split("_") if t and t not in STRIP_MODS]
     if toks:
@@ -280,6 +286,20 @@ def _canonical_candidates(name: str, subject: str = "") -> list[str]:
         else:
             add(c + "s")
     return cands
+
+
+def cache_budget(obj_total: int) -> int:
+    """How many object pictures this plan may take from the shared cache.
+
+    Below six objects there is nothing to throttle. Above it the share applies, and a share of
+    1.0 (the default) means "reuse every picture we already have, draw only the missing ones".
+    """
+    if obj_total < 6:
+        return obj_total
+    share = float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE)))
+    if share >= 1:
+        return obj_total
+    return max(1, int(round(obj_total * share)))
 
 
 def available_clipart() -> list[str]:
@@ -438,12 +458,18 @@ def run(plan_path: Path, dry=False, only=None, workers=None, on_progress=None):
     stale_cache: set[str] = set()      # shared pictures skipped for being filled; replaced once redrawn
     lock = threading.Lock()
     obj_total = sum(1 for j in jobs if j[3].parent == raw)
-    max_cache = obj_total if obj_total < 6 else max(1, int(round(obj_total * float(os.environ.get("ART_MAX_CACHE_SHARE", str(MAX_CACHE_SHARE))))))
+    max_cache = cache_budget(obj_total)
     cache_used = [0]
     # Owner rule (Nov 2026): illustrations are 1K, marketing art stays 2K. Desk scenes are
     # composited into 1600 px cover/thumbnail art, so they keep 2K; object clipart lands in
     # a 140-160 px line-art box where 1K is already ~600 dpi. A plan may still pin its own
     # `image_size`, and `raw` is what distinguishes an object from a scene.
+    if obj_total:
+        with_hit = [j for j in jobs if j[3].parent == raw and _find_cached_clipart(j[0], j[4].get("subject", ""))]
+        take = min(len(with_hit), max_cache)
+        print(f"art: {obj_total} object picture(s) - {take} from the shared cache, "
+              f"{obj_total - take} to draw", flush=True)
+
     def size_for(it, out):
         return image_size_for(out, raw, P)
 

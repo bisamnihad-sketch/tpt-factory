@@ -225,6 +225,25 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
     key = _grade_key(meta if _has_grade(meta) else content); out = []
     for i, a in enumerate(content.get("activities") or [], 1):
         t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        if t == "maze":
+            # The corridor prints one number per cell, so the grid size decides the counting range:
+            # a 4x4 K maze runs to 16, past the 10 a K page may use. Ask the renderer for the exact
+            # corridor length instead of guessing from rows*cols.
+            from . import packet as PK
+            seq = PK.maze_progression(p, 1)
+            cap = GB.BANDS.get(key, {}).get("max_number")
+            if seq is not None and cap:
+                try:
+                    _w, sol = PK.maze_solution(int(p.get("rows") or 6), int(p.get("cols") or 6),
+                                               int(p.get("seed") or 5))
+                except Exception:  # noqa: BLE001 - a broken grid is the gate's job elsewhere
+                    sol = []
+                step = int((p.get("path") or {}).get("step") or 1)
+                last = int((p.get("path") or {}).get("from") or 1) + step * max(0, len(sol) - 1)
+                if sol and last > cap:
+                    out.append(f"{key.upper()} activity #{i} '{title}' is a {p.get('rows') or 6}x{p.get('cols') or 6} "
+                               f"maze whose corridor prints up to {last}; this band counts to {cap}. Use a smaller "
+                               f"grid (about {(cap // max(1, step)) + 1} cells) or a smaller step.")
         if key == "prek" and t == "dot_to_dot":
             pic = str(p.get("picture") or "star").lower()
             if pic not in GB.dot_pictures("prek") or int(p.get("max_num") or 10) > GB.BANDS["prek"]["dots"]:

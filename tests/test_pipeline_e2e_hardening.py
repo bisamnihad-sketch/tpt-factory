@@ -503,25 +503,43 @@ class DirectBuildOrchestratorTests(unittest.TestCase):
         self.assertEqual(by_id["o2"]["status"], "Hermes failed")
         self.assertEqual(by_id["o2"]["hermes_result"]["reason"], "boom")
 
-    def test_hermes_start_uses_direct_runner_and_archives_old_results(self):
+    def test_hermes_start_uses_the_configured_runner_and_archives_old_results(self):
         u = SU.create("dir-run@example.com", "StrongPass123!", role="owner", store_name="Test")
         ws = WS.ensure(u)
         proj = Path(ws["root"])
         od = proj / "orders"
         od.mkdir(parents=True, exist_ok=True)
+        (proj / "HERMES_PLAYBOOK.md").write_text("# playbook\n")
         (od / "o3.done.json").write_text('{"old": true}')
         order = {"id": "o3", "term": "snow", "grades": ["K"], "pages": 10, "chosen_blueprint": "A"}
         fake_pr = mock.Mock(pid=424242)
-        with mock.patch.object(server.subprocess, "Popen", return_value=fake_pr) as pop:
+        cfg = dict(server.hcfg())
+        cfg.update({"build_runner": "hermes", "bin": sys.executable,
+                    "args": ["chat", "--in", "{project}", "--query-file", "{prompt_file}"]})
+        with mock.patch.object(server, "hcfg", return_value=cfg), \
+                mock.patch.object(server.subprocess, "Popen", return_value=fake_pr) as pop:
             res = server.hermes_start(order, u)
-        self.assertTrue(res["ok"])
-        self.assertEqual(res["runner"], "direct")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["runner"], "hermes")
         cmd = pop.call_args[0][0]
-        self.assertTrue(any("build" in str(x) for x in cmd))
+        self.assertEqual(cmd[0], sys.executable)
+        self.assertTrue((od / "o3.prompt.txt").is_file())
         self.assertFalse((od / "o3.done.json").exists())
         self.assertTrue(list((od / "_history").glob("o3-*.done.json")))
         written = json.loads((od / "o3.json").read_text())
         self.assertEqual(written["chosen_blueprint"], "A")
+
+    def test_direct_runner_is_still_selectable(self):
+        u = SU.create("dir-run2@example.com", "StrongPass123!", role="owner", store_name="Test")
+        od = Path(WS.ensure(u)["root"]) / "orders"
+        od.mkdir(parents=True, exist_ok=True)
+        order = {"id": "o4", "term": "snow", "grades": ["K"], "pages": 10}
+        cfg = dict(server.hcfg()); cfg["build_runner"] = "direct"
+        with mock.patch.object(server, "hcfg", return_value=cfg), \
+                mock.patch.object(server.subprocess, "Popen", return_value=mock.Mock(pid=5)) as pop:
+            res = server.hermes_start(order, u)
+        self.assertEqual(res["runner"], "direct")
+        self.assertTrue(any("build" in str(x) for x in pop.call_args[0][0]))
 
 
 class AdminBuildsControlTests(unittest.TestCase):

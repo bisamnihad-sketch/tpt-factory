@@ -135,6 +135,56 @@ def strict() -> bool:
     return os.environ.get("TPT_STRICT_CHECKS", "0") == "1"
 
 
+SVG_BOX = (56.0, 178.0, 760.0, 994.0)          # the content area every renderer draws inside
+
+
+def _svg_problems(p: dict) -> list[str]:
+    """A custom_svg page is hand-written markup, so it gets the gates a renderer cannot skip.
+
+    It was the one page type with no contract at all - 22 sold pages shipped through it, any of
+    which could have left the content box, pointed at a file that is not on the machine, or
+    carried an answer identical to the question.
+    """
+    import xml.etree.ElementTree as ET
+    out: list[str] = []
+    base, ans = p.get("base_svg"), p.get("answer_svg")
+    if not (isinstance(base, str) and base.strip()):
+        return ["custom_svg needs params.base_svg (the student page)"]
+    if not (isinstance(ans, str) and ans.strip()):
+        return ["custom_svg needs params.answer_svg (the key overlay)"]
+    if " ".join(ans.split()) == " ".join(base.split()):
+        out.append("custom_svg answer_svg is identical to base_svg - the key would print no answers")
+    for name, svg in (("base_svg", base), ("answer_svg", ans)):
+        low = svg.lower()
+        if "<script" in low or "javascript:" in low:
+            out.append(f"{name} carries script; a printed page never executes anything")
+        if re.search(r"(href|src)\s*=\s*['\"]\s*(https?:|file:)", low):
+            out.append(f"{name} points at an external file; every picture must come from the packet's art folder")
+        try:
+            root = ET.fromstring(f"<svg xmlns='http://www.w3.org/2000/svg'>{svg}</svg>")
+        except ET.ParseError as e:
+            out.append(f"{name} is not well-formed SVG markup ({e})")
+            continue
+        x0, y0, x1, y1 = SVG_BOX
+        stray = []
+        for el in root.iter():
+            tag = str(el.tag).split("}")[-1]
+            for attr, lo, hi in (("x", x0, x1), ("x1", x0, x1), ("x2", x0, x1), ("cx", x0, x1),
+                                 ("y", y0, y1), ("y1", y0, y1), ("y2", y0, y1), ("cy", y0, y1)):
+                v = (el.get(attr) or "").strip()
+                if v and re.fullmatch(r"-?\d+(?:\.\d+)?", v):
+                    n = float(v)
+                    if not (lo - 6 <= n <= hi + 6):
+                        stray.append(f"<{tag} {attr}={v}>")
+                        break
+            if len(stray) >= 3:
+                break
+        if stray:
+            out.append(f"{name} draws outside the content area {tuple(int(v) for v in SVG_BOX)}: "
+                       f"{', '.join(stray)}")
+    return out
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -222,10 +272,19 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     for i, a in enumerate(acts, 1):
         t = a.get("type") or ""
         title = a.get("title") or f"Activity {i}"
+        prm = a.get("params") or {}
         if t not in PK.TYPES:
             errors.append(f"activity p{i} '{title}': unknown type '{t}' (must be in packet.TYPES)")
         if t == "maze" and not (allow_maze or is_rebuild or legacy):
-            errors.append(f"activity p{i} '{title}': type 'maze' is retired for new packets; use a curriculum-grounded built-in type")
+            # A bare maze is fine-motor busy work with no standard to cite; the same page with the
+            # counting sequence along its corridor is counting/skip-counting practice. Same renderer,
+            # same walls - params.path is what makes it a lesson.
+            path = prm.get("path")
+            ok = isinstance(path, dict) and str(path.get("step", 1)).isdigit() and int(path.get("step", 1)) >= 1
+            if not ok:
+                errors.append(f"activity #{i} '{title}': maze needs params.path "
+                              f'{{"from": 1, "step": 1}} so the corridor counts (PreK/K: step 1, 1st: '
+                              f"step 2 or 5, 2nd: step 5, 10 or 100); a bare maze has no standard")
         if t in AX.TYPES:
             # the Nov 2026 types check their own params (a beginning-sound row with no matching picture,
             # a graph with a tie for "most", coins over a dollar) - catch it here, not mid-render
@@ -237,6 +296,8 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             custom_count += 1
             if not allow_custom_svg and not is_rebuild and not legacy:
                 errors.append(f"activity p{i} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
+            for msg in _svg_problems(prm):
+                errors.append(f"activity #{i} '{title}': {msg}")
         prm = a.get("params") or {}
         need = NEEDS_LIST.get(t)
         if need is not None and not legacy and not is_rebuild and not PK._params(prm, need):
@@ -246,20 +307,22 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                           f"found params keys {sorted(prm)}")
         if t == "color_by_code":
             from . import colorsense as CS
-            for msg in CS.check(prm.get("art", ""), prm.get("code") or {}, prm.get("regions") or []):
-                errors.append(f"activity #{i} '{title}': {msg}")
-            # The numbers printed in the picture and the numbers in the legend must be the same
-            # set: a region labelled 4 with no legend entry is an impossible task (b266cd89 p15).
-            codes = {str(k) for k in (prm.get("code") or {})}
-            used = {str(c) for _x, _y, c in (prm.get("regions") or [])}
-            extra = sorted(used - codes)
-            if extra:
-                errors.append(f"activity #{i} '{title}': regions are numbered {extra} but params.code has no "
-                              f"entry for them - add those numbers to the colour key or renumber the regions")
-            dead = sorted(codes - used)
-            if dead:
-                errors.append(f"activity #{i} '{title}': colour key lists {dead} but no region uses them - "
-                              f"either place those numbers on the picture or drop them from the key")
+            code = prm.get("code") or {}
+            for msg in CS.check(prm.get("art", ""), code, prm.get("regions") or []):
+                # "unused"/"no regions" are hints: the renderer re-derives regions from the picture
+                # and gives every colour one, so those two never make a page impossible.
+                hint = "not used by any region" in msg or "no numbered regions" in msg
+                (warnings if hint else errors).append(f"activity #{i} '{title}': {msg}")
+            seen: dict[str, str] = {}
+            for ck in sorted(map(str, code)):
+                e = code.get(ck) or code.get(int(ck) if ck.isdigit() else ck)
+                word = str(e[0]) if isinstance(e, (list, tuple)) and e else str(e)
+                hx = (PK.CODE_COLORS.get(word.lower())
+                      or (str(e[1]) if isinstance(e, (list, tuple)) and len(e) > 1 else word)).upper()
+                if hx in seen:
+                    errors.append(f"activity #{i} '{title}': colours {seen[hx]} and {ck} print the same "
+                                  f"swatch ({hx}); the legend needs {len(code)} colours a child can tell apart")
+                seen[hx] = ck
             # Colour-by-number only works on an outline: ink that is already black cannot take a
             # colour, so a filled illustration ships a black page with an impossible key.
             art = p.parent / "art/clean" / f"{prm.get('art', '')}.png"
@@ -270,6 +333,20 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                     errors.append(f"activity #{i} '{title}': '{prm.get('art')}' is a filled picture "
                                   f"({int(100 * share)}% ink), not a colouring outline - a colour key "
                                   f"can only colour white regions; choose an outline picture or another page type")
+                # Judge the page that will print. Seeds are a hint (assign_codes rebalances them),
+                # so the question is not "did the planner number the regions" but "does every colour
+                # of the key reach paper" - b266cd89 p15 shipped a legend entry with no region.
+                try:
+                    L = PK.cbc_layout(PK.Art(art.parent), prm)
+                except Exception as exc:  # noqa: BLE001 - say it in the build's words, before art is paid
+                    errors.append(f"activity #{i} '{title}': the colour page cannot be laid out ({exc})")
+                else:
+                    printed = {str(lb["code"]) for lb in L["labels"]}
+                    dead = sorted(set(map(str, code)) - printed)
+                    if dead:
+                        errors.append(f"activity #{i} '{title}': colour(s) {dead} are in the key but land on "
+                                      f"no region - the picture has {len(L['comps'])} colouring regions for "
+                                      f"{len(code)} colours; use fewer colours or a picture with more regions")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
         if t == "read_and_match":

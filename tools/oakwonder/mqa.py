@@ -172,7 +172,7 @@ SYLLABLE_TYPES = ("syllable_clap", "word_search", "beginning_sound", "digraph_so
 MATH_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "addition_pictures",
               "subtraction_crossout", "number_line_jumps", "number_bonds", "compare_quantities",
               "missing_numbers", "pattern_ab", "bigger_smaller", "order_by_size", "picture_graph", "shape_hunt",
-              "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph", "trace_shapes")
+              "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph", "trace_shapes", "maze")
 
 MATH_WORDS_RX = r"\b(number|numeral|count(ing)?|math|sum|add(ition|ing|s)?|subtract(ion|ing)?|ten[ -]?frame|more or fewer|bigger|smaller|equal|tally|graph|coin|money|clock|time|even or odd|bonds?|doubles?)\b"
 ELA_WORDS_RX = r"\b(literacy|ela|phonics|reading|comprehension|writ(e|ing)|sight[ -]?words?|cvc|vowel|consonant|blend|digraph|rhym(e|ing)|syllables?|sentences?|letters?|alphabet|abc|words?|story|passage|grammar|noun|verb)\b"

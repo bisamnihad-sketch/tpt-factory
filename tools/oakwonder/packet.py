@@ -394,12 +394,45 @@ def maze_grid(MR, MC, seed):
     while prev[sol[-1]]: sol.append(prev[sol[-1]])
     return walls, sol[::-1]
 
+def maze_progression(p, n: int):
+    """The numbers printed along the solution, in order; None for a bare maze.
+
+    A bare maze is fine-motor busy work with no standard to cite, which is why it was retired.
+    A maze whose corridor is the counting sequence is practice: params.path {"from": 1, "step": 1}
+    prints n numbers from `from` upward (1..n, or 2,4,6.. for skip counting). The walls still
+    define the route, so the numbers are read on the way through - they cannot make a wrong turn.
+    """
+    spec = p.get("path")
+    if not isinstance(spec, dict):
+        return None
+    try:
+        frm, step = int(spec.get("from", 1)), int(spec.get("step", 1))
+    except (TypeError, ValueError):
+        return None
+    if frm < 0 or step < 1 or n < 1:
+        return None
+    return [frm + i * step for i in range(n)]
+
+
+def maze_solution(rows: int, cols: int, seed: int):
+    """The maze and its corridor. One function, because the grade gate has to know the corridor
+    length the page will print (a 4x4 runs to 16 numbers) without rendering the page first."""
+    walls, sol = maze_grid(rows, cols, seed)
+    for k in range(1, 60):        # the path must wind through at least a third of the maze
+        if len(sol) >= max(rows + cols - 1, rows * cols // 3):
+            break
+        walls, sol = maze_grid(rows, cols, seed + k)
+    return walls, sol
+
+
 def act_maze(art, p):
+    """Walk the corridor from start to finish. params: rows, cols, seed, start_art, end_art,
+    path {"from": int, "step": int} - the numbers printed along the corridor, which is what makes
+    the page counting practice (PreK/K step 1, 1st step 2 or 5, 2nd step 5, 10 or 100).
+    Without path it is a bare maze: fine motor only, refused on new packets.
+    """
     MR, MC = p.get("rows", 6), p.get("cols", 6); CS = min(110, 640 // MC, 520 // MR); MX = (W - MC * CS) // 2; MY = 318
-    seed = p.get("seed", 5); walls, sol = maze_grid(MR, MC, seed)
-    for k in range(1, 60):                                   # the path must wind through at least a third of the maze
-        if len(sol) >= max(MR + MC - 1, MR * MC // 3): break
-        walls, sol = maze_grid(MR, MC, seed + k)
+    walls, sol = maze_solution(MR, MC, p.get("seed", 5))
     def fn(k):
         b = art.img(MX - 6, 186, 124, 124, p["start_art"]) + T(MX + 186, 262, "Start", 32, bold=True)
         b += art.img(MX + (MC - 1) * CS - 6, MY + MR * CS + 10, 110, 110, p["end_art"]) + T(MX + (MC - 1) * CS - 80, MY + MR * CS + 80, "Finish", 32, bold=True)
@@ -408,6 +441,19 @@ def act_maze(art, p):
             x, y = MX + c * CS, MY + r * CS
             seg.add({"N": (x, y, x + CS, y), "S": (x, y + CS, x + CS, y + CS), "W": (x, y, x, y + CS), "E": (x + CS, y, x + CS, y + CS)}[d])
         for x1, y1, x2, y2 in sorted(seg): b += f"<line x1='{x1}' y1='{y1}' x2='{x2}' y2='{y2}' stroke='#000' stroke-width='7' stroke-linecap='round'/>"
+        seq = maze_progression(p, len(sol))
+        if seq:
+            fs = max(13, int(CS * 0.34))
+            for i, (r, c) in enumerate(sol):
+                b += T(MX + c * CS + CS / 2, MY + r * CS + CS / 2 + fs * 0.35, str(seq[i]), fs, bold=True)
+            step = seq[1] - seq[0] if len(seq) > 1 else 1
+            if step > 1:                              # off-sequence numbers exist only when skipping
+                rng = random.Random(int(p.get("seed", 5)) * 7 + 1)
+                pool = [v for v in range(seq[0], seq[-1] + 1) if v not in set(seq)]
+                rng.shuffle(pool)
+                onpath = set(sol)
+                for (r, c), v in zip([(r, c) for r in range(MR) for c in range(MC) if (r, c) not in onpath], pool):
+                    b += T(MX + c * CS + CS / 2, MY + r * CS + CS / 2 + fs * 0.35, str(v), fs, fill="#9A9A9A")
         pts = [(MX + CS / 2, MY - 30)] + [(MX + c * CS + CS / 2, MY + r * CS + CS / 2) for r, c in sol] + [(MX + (MC - 1) * CS + CS / 2, MY + MR * CS + 14)]
         o = "<polyline points='" + " ".join(f"{a},{c}" for a, c in pts) + f"' fill='none' stroke='{ANSWER}' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/>"
         return b, o
@@ -1344,6 +1390,13 @@ def preflight(C: dict) -> list[str]:
         title = a.get("title") or kind or "activity %d" % i
         where = 'activity #%d "%s"' % (i, title)
         asked = _asked_count(a.get("instr"))
+        if kind == "custom_svg":
+            if not (str(p.get("base_svg") or "").strip() and str(p.get("answer_svg") or "").strip()):
+                out.append('%s: custom_svg needs params.base_svg and params.answer_svg (hand-written '
+                           'markup inside the content area 56..760 x 178..994).' % where)
+        elif kind == "maze" and p.get("path") is not None and maze_progression(p, 3) is None:
+            out.append('%s: params.path must be {"from": 1, "step": 1} with from >= 0 and step >= 1 '
+                       '(step 2/5 for skip counting).' % where)
         if kind == "sentence_starter":
             words = [(w.get("word") if isinstance(w, dict) else str(w)) for w in (p.get("words") or [])][:6]
             if len(p.get("words") or []) > 6:

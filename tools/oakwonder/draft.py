@@ -286,7 +286,7 @@ def _eligible_swap_types(content: dict, failing_nums: list[int]) -> list[str]:
 
     gkey = GR._grade_key(content)
     term = str(content.get("term") or "")
-    pool = [t for t in BPL.allowed_types(gkey, term) if t in PK.TYPES and t not in ("custom_svg", "maze")]
+    pool = [t for t in BPL.allowed_types(gkey, term) if t in PK.TYPES and t != "custom_svg"]
     acts = content.get("activities") or []
     fail_set = set(failing_nums)
     counts: dict[str, int] = {}
@@ -428,7 +428,7 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bo
         except ValueError:
             continue
         t = str((v or {}).get("type") or "") if isinstance(v, dict) else ""
-        if i + 1 in nums and isinstance(v, dict) and t in PK.TYPES and t not in ("custom_svg", "maze"):
+        if i + 1 in nums and isinstance(v, dict) and t in PK.TYPES and t != "custom_svg":
             fixed["activities"][i] = v
             changed = True
     return fixed if changed else None

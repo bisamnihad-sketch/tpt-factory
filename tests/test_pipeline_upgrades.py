@@ -76,7 +76,7 @@ class BuiltinMathAndEarlyChildhoodLayouts(unittest.TestCase):
 
 
 class ContentCheckAndClipartAliasing(unittest.TestCase):
-    def test_content_check_rejects_maze_on_new_builds_and_passes_valid_math(self):
+    def test_content_check_refuses_a_bare_maze_and_accepts_a_counting_one(self):
         tmp = Path(_support.tmpdir("cc"))
         bad = {
             "slug": "new-math-k", "title": "Kindergarten Math Packet", "term": "kindergarten math",
@@ -94,7 +94,13 @@ class ContentCheckAndClipartAliasing(unittest.TestCase):
         p.write_text(json.dumps(bad), encoding="utf-8")
         res = CC.check_content(p)
         self.assertFalse(res["ok"])
-        self.assertTrue(any("maze" in e for e in res["errors"]))
+        self.assertTrue(any("maze needs params.path" in e for e in res["errors"]))
+
+        # the same page with the sequence along its corridor is a counting lesson, not busy work
+        bad["activities"][1]["params"].update({"path": {"from": 1, "step": 1}, "rows": 3, "cols": 3, "seed": 4})
+        p.write_text(json.dumps(bad), encoding="utf-8")
+        res_counting = CC.check_content(p)
+        self.assertFalse(any("maze" in e.lower() for e in res_counting["errors"]), res_counting["errors"])
 
         bad["activities"][1]["type"] = "addition_pictures"
         bad["activities"][1]["params"] = {"items": [{"art": "turkey", "a": 2, "b": 3},

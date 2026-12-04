@@ -38,26 +38,28 @@ BAND_TYPES = {
              "find_and_color", "order_by_size", "sequence_123",
              # writing types a PreK packet may use (dotted-model tracing / bank labeling only;
              # no independent writing). grade.PREK_NOT_ON_GRADE must agree with this list.
-             "trace_and_copy_words", "trace_sentences", "label_picture"],
+             "trace_and_copy_words", "trace_sentences", "label_picture",
+             # a counting maze: the corridor prints the sequence, so it carries a real standard
+             "maze"],
     "k": ["count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
           "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
           "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",
           "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap", "label_picture",
           "picture_sentence",
           "read_and_match", "word_search", "picture_graph", "shape_hunt", "beginning_sound",
-          "position_words", "dot_to_dot", "order_by_size", "bigger_smaller"],
+          "position_words", "dot_to_dot", "order_by_size", "bigger_smaller", "maze"],
     "1": ["count_and_write", "ten_frames", "addition_pictures", "subtraction_crossout", "number_line_jumps",
           "number_bonds", "missing_numbers", "compare_quantities", "color_by_code", "category_sort",
           "sequence_123", "trace_sentences", "trace_and_copy_words", "letter_sound_write", "syllable_clap",
           "label_picture", "sentence_starter", "list_writing", "picture_sentence", "how_to_writing",
           "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension", "read_and_match",
           "fill_in_the_blank", "word_search", "picture_graph", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "shape_hunt"],
+          "digraph_sort", "shape_hunt", "maze"],
     "2": ["addition_pictures", "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers",
           "compare_quantities", "sequence_123", "sentence_starter", "list_writing", "picture_sentence",
           "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension",
           "fill_in_the_blank", "word_search", "label_picture", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words"],
+          "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words", "maze"],
 }
 
 PROMPT = """You plan printable no-prep packets for Teachers Pay Teachers. Plan THREE different packets
@@ -312,7 +314,7 @@ def _subject_mode(term: str) -> str:
 
 
 def allowed_types(band: str, term: str = "") -> list[str]:
-    have = set(PK.TYPES) - {"custom_svg", "maze"}
+    have = set(PK.TYPES) - {"custom_svg"}
     # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
     # build dies at the gate with a plan the owner already approved (7f05d1b8).
     base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]

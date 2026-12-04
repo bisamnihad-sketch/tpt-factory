@@ -231,3 +231,15 @@ def test_equal_groups_cannot_answer_circle_the_group_with_more(tmp_path):
     act["instr"] = "Write <, > or = to compare the groups."
     res = _gate(tmp_path, [act])
     assert not any("equal groups" in e for e in res["errors"]), res["errors"]
+
+
+def test_colour_page_needs_two_regions_per_colour_not_two_codes(tmp_path):
+    """Regression: counting distinct codes instead of printed numerals refused a 17-region page."""
+    _outline(tmp_path / "build/t/art/clean", "house", cells=4)
+    act = {"type": "color_by_code", "title": "Colour", "instr": "Colour by number.",
+           "skill": "numerals", "kind": "math", "standard": "K.CC.B.4", "why_this_level": "matches",
+           "params": {"art": "house",
+                      "code": {"1": ["red", "#E03A2F"], "2": ["blue", "#4A90D9"]},
+                      "regions": [[0.3, 0.3, "1"], [0.6, 0.3, "2"]]}}
+    res = _gate(tmp_path, [act])
+    assert not any("two regions per colour" in e for e in res["errors"]), res["errors"]

@@ -382,10 +382,10 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                     errors.append(f"activity #{i} '{title}': the colour page cannot be laid out ({exc})")
                 else:
                     printed = {str(lb["code"]) for lb in L["labels"]}
-                    if printed and len(printed) < 2 * len(code):
+                    if L["labels"] and len(L["labels"]) < 2 * len(code):
                         # One numeral per colour is a legend, not practice: the K reviewer asked for
                         # repeated numeral matching (january-math-activities-kindergarten-k p8).
-                        errors.append(f"activity #{i} '{title}': the picture offers {len(printed)} numbered "
+                        errors.append(f"activity #{i} '{title}': the picture offers {len(L['labels'])} numbered "
                                       f"regions for {len(code)} colours - a colour page needs at least two "
                                       f"regions per colour, so pick a picture with more regions")
                     dead = sorted(set(map(str, code)) - printed)

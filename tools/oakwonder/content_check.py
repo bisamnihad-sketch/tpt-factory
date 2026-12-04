@@ -387,6 +387,20 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                         errors.append(f"activity #{i} '{title}': colour(s) {dead} are in the key but land on "
                                       f"no region - the picture has {len(L['comps'])} colouring regions for "
                                       f"{len(code)} colours; use fewer colours or a picture with more regions")
+        if t == "compare_quantities":
+            # "Circle the group with more" has no answer when both groups hold the same number
+            # (the K reviewer caught 6 vs 6 on january-math-activities-kindergarten-k p10).
+            instr = str(a.get("instr") or "")
+            if "=" not in instr and not re.search(r"\b(symbol|compare with)\b", instr, re.I):
+                for j, it in enumerate(prm.get("items") or [], 1):
+                    try:
+                        l, rr = int(it.get("left_count")), int(it.get("right_count"))
+                    except (TypeError, ValueError, AttributeError):
+                        continue
+                    if l == rr:
+                        errors.append(f"activity #{i} '{title}': row {j} has {l} on both sides - equal groups "
+                                      f"cannot answer \"circle the group with more\"; make them unequal or ask "
+                                      f"the child to write <, > or =")
         if t == "sequence_123" and not (isinstance(prm.get("rows"), list) and prm["rows"]):
             errors.append(f"activity p{i} '{title}': sequence_123 needs params.rows (the renderer cannot draw it)")
         if t == "read_and_match":

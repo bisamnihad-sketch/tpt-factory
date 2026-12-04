@@ -219,3 +219,15 @@ def test_shared_clipart_satisfies_an_art_reference(tmp_path):
            "params": {"items": [{"art": "pumpkin", "count": 3}]}}
     res = _gate(tmp_path, [act])
     assert not any("art_plan.json" in e for e in res["errors"]), res["errors"]
+
+
+def test_equal_groups_cannot_answer_circle_the_group_with_more(tmp_path):
+    act = {"type": "compare_quantities", "title": "Which Has More?", "instr": "Circle the group with more.",
+           "skill": "comparing", "kind": "math", "standard": "K.CC.C.6", "why_this_level": "compares",
+           "params": {"items": [{"left_art": "pumpkin", "left_count": 6, "right_art": "pumpkin", "right_count": 6}]}}
+    res = _gate(tmp_path, [act])
+    assert any("equal groups" in e for e in res["errors"]), res["errors"]
+
+    act["instr"] = "Write <, > or = to compare the groups."
+    res = _gate(tmp_path, [act])
+    assert not any("equal groups" in e for e in res["errors"]), res["errors"]

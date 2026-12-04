@@ -216,7 +216,10 @@ def compile_listing(target_dir: Path) -> dict:
     n_acts = int(meta.get("activities") or len(content.get("activities") or []) or max(1, (page_count - 4) // 2))
     n_keys = n_acts if meta.get("KEYMAP") is None else len(meta.get("KEYMAP") or {})
 
-    title = (existing.get("title") or parsed.get("title") or content.get("title") or slug.replace("-", " ").title()).strip()
+    # The listing.md heading is regenerated when it drifts from content.json, so it is the
+    # freshest title. Preferring the previous listing.json kept "10 No-Prep Counting Pages No Prep"
+    # alive across three rebuilds of january-math-activities-kindergarten-k.
+    title = (parsed.get("title") or existing.get("title") or content.get("title") or slug.replace("-", " ").title()).strip()
     title = BANNED_AI.sub("", title).strip()
     if len(title) > 80:
         title = title[:77].rsplit(" ", 1)[0].strip(" -|•")

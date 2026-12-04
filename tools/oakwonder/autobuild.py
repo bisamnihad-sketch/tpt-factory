@@ -421,29 +421,34 @@ def _marketing_current(b: Path, spec: dict, fp: str) -> bool:
 
 def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     md_path = b / "listing.md"
-    # An existing listing.md is reused so a hand-written one survives a rebuild - but that
-    # also means a stale one survives editing content.json, and the product then ships a
-    # listing describing activities it does not contain (found live: 8 of 12 titles wrong).
-    # Regenerate when the file's activity bullets disagree with the packet.
-    if md_path.is_file() and md_path.stat().st_size > 200:
-        try:
-            old = md_path.read_text(encoding="utf-8")
-            real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
-            named = [ln for ln in old.splitlines() if ln.lstrip().startswith(("- **", "* **")) or re.match(r"^\s*-\s", ln)]
-            stale = [ln for ln in named
-                     if "—" in ln and not any(
-                         t and (t in ln.lower() or ln.lower().split("—")[0].strip(" -*)").replace("**", "") in t)
-                         for t in real)]
-            if real and stale:
-                print(f"listing.md is stale ({len(stale)} activity bullet(s) not in this packet) - regenerating")
-            else:
-                return md_path
-        except Exception:
-            return md_path
     title = (content.get("title") or meta.get("slug", "").replace("-", " ").title()).strip()
     if "no prep" not in title.lower() and len(title) <= 68:
         title = f"{title} No Prep"
     title = title[:80].strip()
+    # An existing listing.md is reused so a hand-written one survives a rebuild - but that
+    # also means a stale one survives editing content.json, and the product then ships a
+    # listing describing activities it does not contain (found live: 8 of 12 titles wrong)
+    # or a title that no longer matches the cover (found live: "10 No-Prep Counting Pages No Prep").
+    # Regenerate when the heading or the activity bullets disagree with the packet.
+    if md_path.is_file() and md_path.stat().st_size > 200:
+        try:
+            old = md_path.read_text(encoding="utf-8")
+            head = next((ln.strip() for ln in old.splitlines() if ln.strip().startswith("#")), "")
+            if head and head.lstrip("# ").strip() != title:
+                print(f"listing.md heading is stale ('{head.lstrip('# ').strip()}' -> '{title}') - regenerating")
+            else:
+                real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
+                named = [ln for ln in old.splitlines() if ln.lstrip().startswith(("- **", "* **")) or re.match(r"^\s*-\s", ln)]
+                stale = [ln for ln in named
+                         if "—" in ln and not any(
+                             t and (t in ln.lower() or ln.lower().split("—")[0].strip(" -*)").replace("**", "") in t)
+                             for t in real)]
+                if real and stale:
+                    print(f"listing.md is stale ({len(stale)} activity bullet(s) not in this packet) - regenerating")
+                else:
+                    return md_path
+        except Exception:
+            return md_path
     grades = content.get("grades") or ([content["grade"]] if content.get("grade") else ["K"])
     grade_str = ", ".join(grades)
     npg = int(meta.get("NP") or 44)

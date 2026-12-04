@@ -201,3 +201,21 @@ def test_colour_by_code_gate_accepts_a_page_the_renderer_can_draw(tmp_path):
     res = _gate(tmp_path, [act])
     bad = [e for e in res["errors"] if "swatch" in e or "land on" in e or "laid out" in e]
     assert not bad, bad
+
+
+# --------------------------------------------------------------- art references
+
+def test_art_the_plan_does_not_have_is_refused_before_rendering(tmp_path):
+    act = {"type": "count_and_write", "title": "Count", "instr": "Count. Write.",
+           "skill": "counting", "kind": "math", "standard": "K.CC.B.4", "why_this_level": "counts",
+           "params": {"items": [{"art": "narwhal_horn_zzz", "count": 3}]}}
+    res = _gate(tmp_path, [act])
+    assert any("narwhal_horn_zzz" in e and "art_plan.json" in e for e in res["errors"]), res["errors"]
+
+
+def test_shared_clipart_satisfies_an_art_reference(tmp_path):
+    act = {"type": "count_and_write", "title": "Count", "instr": "Count. Write.",
+           "skill": "counting", "kind": "math", "standard": "K.CC.B.4", "why_this_level": "counts",
+           "params": {"items": [{"art": "pumpkin", "count": 3}]}}
+    res = _gate(tmp_path, [act])
+    assert not any("art_plan.json" in e for e in res["errors"]), res["errors"]

@@ -185,6 +185,46 @@ def _svg_problems(p: dict) -> list[str]:
     return out
 
 
+ART_PARAM_KEYS = ("art", "target_art", "start_art", "end_art", "left_art", "right_art",
+                  "ref_art", "art_a", "art_b", "picture")
+
+
+def _art_refs(acts) -> dict[str, set[int]]:
+    """Every picture name the pages ask for, and which activity asks for it."""
+    refs: dict[str, set[int]] = {}
+
+    def walk(node, i):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ART_PARAM_KEYS and isinstance(v, str) and v.strip():
+                    refs.setdefault(v.strip(), set()).add(i)
+                else:
+                    walk(v, i)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, i)
+
+    for i, a in enumerate(acts, 1):
+        walk(a.get("params") or {}, i)
+    return refs
+
+
+def _art_known(build_dir: Path) -> set[str]:
+    """Names that will resolve at render time: the plan, the build's art, and shared clipart."""
+    known = set(ART.available_clipart())
+    for sub in ("art/clean", "art/raw"):
+        d = build_dir / sub
+        if d.is_dir():
+            known |= {q.stem for q in d.glob("*.png")}
+    ap = build_dir / "art_plan.json"
+    if ap.is_file():
+        try:
+            known |= {str(i.get("name")) for i in (json.loads(ap.read_text()).get("items") or []) if i.get("name")}
+        except (OSError, ValueError):
+            pass
+    return known
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -355,6 +395,13 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             for s in sents:
                 if len(" ".join(str(s).split())) > 90:
                     errors.append(f"activity p{i} '{title}': a {len(s)}-character sentence will not fit its box (max 90); shorten it")
+
+    known_art = _art_known(p.parent)
+    for name, ids in sorted(_art_refs(acts).items()):
+        if name in known_art or any(c in known_art for c in ART._canonical_candidates(name)):
+            continue
+        errors.append(f"activity #{min(ids)}: art '{name}' is not in art_plan.json, art/clean, art/raw or "
+                      f"shared clipart - the renderer would refuse this page after the art was paid for")
 
     if custom_count > 0:
         warnings.append(f"{custom_count}/{len(acts)} activities use custom_svg (prefer built-in packet.TYPES to avoid layout/key drift)")

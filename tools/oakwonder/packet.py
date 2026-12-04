@@ -1318,7 +1318,12 @@ def act_word_search(art, p):
     return fn
 
 def act_custom_svg(art, p):
-    """For anything else: Hermes writes base_svg + answer_svg (content area 60..756 x 182..990)."""
+    """For anything else: base_svg is the page, answer_svg is the red marks drawn ON TOP of it.
+
+    The key page is base + answer overlay, exactly like every built-in renderer - so answer_svg
+    must contain the answers only, never a second copy of the page (that prints every glyph twice
+    and the page check refuses it on a text collision).
+    """
     return lambda k: (p["base_svg"], p["answer_svg"])
 
 TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_circle, "count_and_write": act_count_and_write,

@@ -36,6 +36,7 @@ NEEDS_LIST = {
     "pattern_ab": "rows", "shape_hunt": "rows", "trace_numbers": "numbers",
     "trace_words": "words", "trace_and_copy_words": "words", "word_search": "words",
     "match_same": "art", "dot_to_dot": "picture",
+    "word_problem": "items", "rhyme": "rows", "blends_cvce": "items", "vowel_teams": "items",
 }
 from . import activities_extra as AX
 

@@ -1,0 +1,34 @@
+{
+ "template": "desk_scene_coral_hand_single",
+ "hand": true,
+ "paper": {
+  "share": 0.314,
+  "p10": 227,
+  "p50": 236
+ },
+ "added_at": "2026-11-06T13:51:31",
+ "hand_side": "bottom-right",
+ "sheets": 1,
+ "pose": "holding a plain pencil, writing",
+ "corners": [
+  [
+   [
+    575.2,
+    328.6
+   ],
+   [
+    1577.8,
+    166.2
+   ],
+   [
+    1788.7,
+    1468.6
+   ],
+   [
+    786.1,
+    1631.0
+   ]
+  ]
+ ],
+ "corners_note": "lum 160 sat 22, ghost 0.03%, paper 96%"
+}

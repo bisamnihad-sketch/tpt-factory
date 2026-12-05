@@ -1,0 +1,277 @@
+{
+ "slug": "thanksgiving-prek-2",
+ "title": "Thanksgiving PreK No Prep Packet",
+ "grade": "PreK",
+ "grades": [
+  "PreK"
+ ],
+ "theme": "thanksgiving / fall",
+ "term": "thanksgiving prek",
+ "activity_pages": 20,
+ "art_dir": "art/clean",
+ "decor_art": [
+  "turkey",
+  "pie",
+  "acorn"
+ ],
+ "activities": [
+  {
+   "type": "trace_numbers",
+   "title": "Trace the Numbers",
+   "instr": "Count the dots. Trace the number.",
+   "skill": "numbers 1-10",
+   "kind": "math",
+   "params": {
+    "numbers": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10
+    ]
+   },
+   "standard": "K.CC.A.3",
+   "why_this_level": "Counts 1-10 with dots under each numeral, so a kindergartner can do it one-to-one on their own; teens and 20+ belong to first grade."
+  },
+  {
+   "type": "count_and_circle",
+   "title": "Count the Pies",
+   "instr": "Count. Circle the number.",
+   "skill": "counting 1-5",
+   "kind": "math",
+   "params": {
+    "items": [
+     {
+      "art": "pie",
+      "count": 3,
+      "choices": [
+       2,
+       3,
+       4
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "count_and_write",
+   "title": "How Many?",
+   "instr": "Count. Write how many.",
+   "skill": "counting to 10",
+   "kind": "math",
+   "params": {
+    "items": [
+     {
+      "art": "acorn",
+      "count": 4
+     }
+    ]
+   }
+  },
+  {
+   "type": "match_same",
+   "title": "Find the Match",
+   "instr": "Draw a line to the same picture.",
+   "skill": "visual matching",
+   "kind": "readiness",
+   "params": {
+    "art": [
+     "turkey",
+     "pie",
+     "acorn",
+     "leaf"
+    ],
+    "order": [
+     2,
+     3,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "type": "maze",
+   "title": "Turkey Maze",
+   "instr": "Help the turkey get to the pie.",
+   "skill": "fine motor",
+   "kind": "readiness",
+   "params": {
+    "start_art": "turkey",
+    "end_art": "pie",
+    "rows": 4,
+    "cols": 5,
+    "seed": 5
+   }
+  },
+  {
+   "type": "color_by_code",
+   "title": "Color by Number",
+   "instr": "Use the code to color.",
+   "skill": "numbers 1-4",
+   "kind": "math",
+   "params": {
+    "art": "turkey_scene",
+    "code": {
+     "1": [
+      "brown",
+      "#8B5A2B"
+     ],
+     "2": [
+      "orange",
+      "#F28C28"
+     ]
+    },
+    "regions": [
+     [
+      0.5,
+      0.4,
+      "1"
+     ],
+     [
+      0.3,
+      0.6,
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "type": "sequence_123",
+   "title": "First, Next, Last",
+   "instr": "Write 1, 2, 3 to show the order.",
+   "skill": "sequencing",
+   "kind": "readiness",
+   "params": {
+    "rows": [
+     [
+      [
+       "seed",
+       1
+      ],
+      [
+       "sprout",
+       2
+      ],
+      [
+       "pumpkin",
+       3
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "trace_words",
+   "title": "Trace the Words",
+   "instr": "Trace each word.",
+   "skill": "pre-writing",
+   "kind": "literacy",
+   "params": {
+    "words": [
+     {
+      "word": "pie",
+      "art": "pie"
+     }
+    ]
+   }
+  },
+  {
+   "type": "trace_and_copy_words",
+   "title": "Trace and Copy",
+   "instr": "Trace the word, then copy it on the line below.",
+   "skill": "word writing",
+   "kind": "writing",
+   "params": {
+    "words": [
+     {
+      "word": "leaf",
+      "art": "leaf"
+     }
+    ]
+   }
+  },
+  {
+   "type": "trace_sentences",
+   "title": "Trace the Sentence",
+   "instr": "Trace each sentence.",
+   "skill": "sentence writing",
+   "kind": "writing",
+   "params": {
+    "sentences": [
+     {
+      "sentence": "I see a red leaf.",
+      "art": "leaf"
+     }
+    ]
+   }
+  },
+  {
+   "type": "label_picture",
+   "title": "Label the Pictures",
+   "instr": "Write the word for each picture.",
+   "skill": "labeling with a word bank",
+   "kind": "writing",
+   "params": {
+    "items": [
+     {
+      "art": "turkey",
+      "word": "turkey"
+     }
+    ]
+   }
+  },
+  {
+   "type": "sentence_starter",
+   "title": "Finish the Sentence",
+   "instr": "Draw a picture, then finish the sentence.",
+   "skill": "opinion/prompt writing",
+   "kind": "writing",
+   "params": {
+    "starter": "In November, I see a ",
+    "words": [
+     "pie",
+     "leaf",
+     "turkey"
+    ],
+    "sample_answer": "In November, I see a pie."
+   }
+  },
+  {
+   "type": "list_writing",
+   "title": "Make a List",
+   "instr": "Write your own words on the numbered lines.",
+   "skill": "list writing",
+   "kind": "writing",
+   "params": {
+    "heading": "My November Words",
+    "bank": [
+     {
+      "word": "leaf",
+      "art": "leaf"
+     }
+    ],
+    "lines": 4,
+    "sample_list": [
+     "leaf"
+    ]
+   }
+  },
+  {
+   "type": "custom_svg",
+   "title": "Your Own Layout",
+   "instr": "Directions here.",
+   "skill": "skill here",
+   "kind": "literacy",
+   "params": {
+    "base_svg": "<!-- student page SVG, content area x 60-756, y 182-990 -->",
+    "answer_svg": "<!-- red answers drawn ON TOP of the same page -->"
+   }
+  }
+ ],
+ "_note": "Only 14 example activities shown; a real file needs exactly activity_pages activities. Writing terms need >= 50% writing pages (types: trace_words, trace_and_copy_words, trace_sentences, label_picture, sentence_starter, list_writing). For color_by_code, get region seeds with: tools/py -c \"from oakwonder.lineart import regions; print(regions('art/clean/turkey_scene.png')[:12])\""
+}

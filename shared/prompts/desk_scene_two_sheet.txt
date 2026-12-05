@@ -1,0 +1,4 @@
+# Marketing desk photo with TWO overlapping blank sheets (for "What's Included" / "Look Inside").
+# Corners of the lower sheet are partly hidden: pass corners by hand in marketing.json
+# (hidden corner: BR = TR + BL - TL).
+Realistic top-down flat-lay photo, warm honey wooden desk, soft window light from the upper left. Two completely blank white US-letter printer sheets on a slightly larger {mat} cardstock mat: the back sheet rotated about 6 degrees counter-clockwise, the front sheet rotated about 3 degrees clockwise and overlapping the back sheet by about one third, all corners of the front sheet visible and flat. Props off the paper on the right side: {props}. A single plain red crayon (one pointed tip only, no bands, no stripes, no label). No text, no logos, no tape, no people, no hands. Never three sheets, never a crayon box.

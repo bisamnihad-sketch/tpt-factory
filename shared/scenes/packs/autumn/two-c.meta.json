@@ -1,0 +1,15 @@
+{
+ "template": "desk_scene_coral_hand_two",
+ "hand": true,
+ "paper": {
+  "share": 0.476,
+  "p10": 218,
+  "p50": 233
+ },
+ "added_at": "2026-11-06T13:45:37",
+ "hand_side": "bottom-left",
+ "pose": "holding an orange wax crayon in a tripod grip",
+ "sheets": 2,
+ "note": "mild glare near the top edges",
+ "corners_note": "detect at render time"
+}

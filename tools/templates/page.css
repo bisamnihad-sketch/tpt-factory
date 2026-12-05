@@ -1,0 +1,204 @@
+/*
+  Layout for Oak & Wonder Studio worksheet products.
+
+  Every value comes from brand.css, which build_product.py generates from
+  tools/config/brand.json. Do not hardcode a color or a font size here.
+
+  CRITICAL: do not add an `@page { size: ... }` rule. The page size is set by Playwright
+  at render time, which is what makes one template produce both A4 and US Letter. An
+  @page rule here would override that and silently break one of the two sizes.
+*/
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  color: var(--color-neutral-dark);
+  font-family: var(--font-body);
+  font-size: var(--font-body-min);
+  line-height: 1.45;
+}
+
+/* One .page per printed page. The break keeps content from bleeding across pages. */
+.page {
+  break-after: page;
+  page-break-after: always;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.page:last-of-type {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+/* ---------- Cover ---------- */
+
+.cover {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8mm;
+}
+
+.eyebrow {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 11pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.cover-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 40pt;
+  line-height: 1.1;
+  color: var(--color-primary);
+}
+
+.cover-sub {
+  margin: 0;
+  font-size: 14pt;
+  color: var(--color-accent);
+}
+
+.cover-art {
+  max-width: 70%;
+  max-height: 110mm;
+  object-fit: contain;
+}
+
+.cover-foot {
+  margin: 0;
+  font-size: 12pt;
+  color: var(--color-secondary);
+}
+
+/* ---------- Interior pages ---------- */
+
+.page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8mm;
+  border-bottom: 2px solid var(--color-secondary);
+  padding-bottom: 3mm;
+  margin-bottom: 5mm;
+}
+
+.page-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--font-heading-min);
+  color: var(--color-primary);
+}
+
+/* A fill-in line for the student's name. */
+.name-line {
+  display: flex;
+  align-items: baseline;
+  gap: 3mm;
+  margin: 0;
+  font-size: 11pt;
+  white-space: nowrap;
+}
+.name-line .rule {
+  display: inline-block;
+  width: 45mm;
+  border-bottom: 1px solid var(--color-neutral-dark);
+}
+
+/* Directions addressed to the student use the student font and size floor. */
+.direction {
+  font-family: var(--font-student);
+  font-size: var(--font-student-min);
+  margin: 0 0 5mm;
+}
+
+/* ---------- Worksheet grid ---------- */
+
+.grid {
+  display: grid;
+  gap: 5mm;
+  flex: 1;
+}
+.grid[data-columns="1"] { grid-template-columns: 1fr; }
+.grid[data-columns="2"] { grid-template-columns: repeat(2, 1fr); }
+.grid[data-columns="3"] { grid-template-columns: repeat(3, 1fr); }
+.grid[data-columns="4"] { grid-template-columns: repeat(4, 1fr); }
+
+.item {
+  border: 1px solid var(--color-accent);
+  border-radius: 3mm;
+  padding: 4mm;
+  display: flex;
+  flex-direction: column;
+  gap: 3mm;
+  min-height: 26mm;
+}
+
+/* Traceable letterforms. Light enough to trace over, dark enough to see. */
+.trace-letter {
+  font-family: var(--font-student);
+  font-size: 30pt;
+  line-height: 1;
+  color: var(--color-accent);
+  letter-spacing: 0.06em;
+}
+
+/* A dotted guide line students write on. */
+.trace-rule {
+  display: block;
+  border-bottom: 2px dotted var(--color-secondary);
+  height: 8mm;
+}
+
+/* ---------- Answer keys and legal ---------- */
+
+.answers {
+  font-family: var(--font-student);
+  font-size: var(--font-student-min);
+  columns: 3;
+  column-gap: 8mm;
+  margin: 0;
+  padding-left: 6mm;
+}
+.answers li { break-inside: avoid; }
+
+.legal {
+  justify-content: flex-end;
+  color: var(--color-secondary);
+  font-size: 9pt;
+}
+.copyright { margin: 0 0 2mm; }
+
+/* ---------- Print ---------- */
+
+@media print {
+  /* Keep the palette on paper. Browsers drop backgrounds otherwise. */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page { min-height: 0; }
+}
+
+/* ---------- Screen preview ---------- */
+
+@media screen {
+  body {
+    background: #e9e6df;
+    padding: 10mm;
+  }
+  .page {
+    background: #fff;
+    width: var(--page-a4-width);
+    min-height: var(--page-a4-height);
+    padding: var(--page-margin);
+    margin: 0 auto 10mm;
+    box-shadow: 0 2px 14px rgb(0 0 0 / 12%);
+  }
+}

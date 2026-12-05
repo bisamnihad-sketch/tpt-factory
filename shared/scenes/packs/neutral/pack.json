@@ -1,0 +1,22 @@
+{
+ "label": "Neutral desk (pencils only)",
+ "theme": "neutral",
+ "neutral": true,
+ "slots": {
+  "hero": {
+   "source": "shared/scenes/packs/neutral/hero.jpg"
+  },
+  "two-a": {
+   "source": "shared/scenes/packs/neutral/two-a.jpg"
+  },
+  "two-b": {
+   "source": "shared/scenes/packs/neutral/two-b.jpg"
+  },
+  "two-c": {
+   "source": "shared/scenes/packs/neutral/two-c.jpg"
+  },
+  "two-d": {
+   "source": "shared/scenes/packs/neutral/two-d.jpg"
+  }
+ }
+}

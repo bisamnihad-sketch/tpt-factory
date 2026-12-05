@@ -1,0 +1,14 @@
+<!doctype html><title>TPT</title>
+<header><form action="/browse"><div role="combobox"><input type="search" aria-label="Search TPT" placeholder="Search"></div></form></header>
+<!-- variant A: ARIA listbox with Recent + Popular groups -->
+<div id="A" role="listbox" style="display:none">
+  <div role="group" aria-label="Recent searches"><div role="option">my old search</div></div>
+  <p>Popular searches</p>
+  <div role="group" aria-label="Popular searches">
+    <div role="option">Thanksgiving Activities</div><div role="option">  fall   math </div><div role="option">veterans day</div><div role="option">Thanksgiving Activities</div>
+  </div>
+</div>
+<!-- variant B: class-named list, no ARIA -->
+<div id="B" class="SearchAutocomplete-module__list" style="display:none">
+  <ul><li><a href="/browse?search=snowman">snowman</a></li><li><a href="/browse?search=winter+math">winter math</a></li><li><a>See all</a></li></ul>
+</div>

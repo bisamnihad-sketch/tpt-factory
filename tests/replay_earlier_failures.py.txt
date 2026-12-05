@@ -1,0 +1,60 @@
+import sys, os, json, shutil, tempfile
+from pathlib import Path
+W = "/opt/tpt/worktrees/self-healing"
+os.environ["OAK_ROOT"] = "/opt/tpt/TPT"        # read-only: only copies are written
+sys.path.insert(0, W + "/tools")
+from oakwonder import blueprints as BPL, gradeband as GB, grade as GR, heal as HL, mqa as MQA, content_check as CC
+
+print("=== 7f05d1b8 (PreK christmas, approved blueprint with two beginning_sound pages) - reconstructed from the recorded error")
+bp = {"name": "Christmas Match, Sort and Sequence Readiness Packet", "key": "B", "activities": [
+    {"type": "match_same", "title": "Match the Ornaments", "kind": "readiness", "skill": "s", "standard": "x", "why_this_level": "w"},
+    {"type": "beginning_sound", "title": "Christmas Beginning Sounds", "kind": "literacy", "skill": "s", "standard": "x", "why_this_level": "w"},
+    {"type": "beginning_sound", "title": "The G Sound: Christmas Gifts", "kind": "literacy", "skill": "s", "standard": "x", "why_this_level": "w"}]}
+print(" offered to PreK blueprints now:", "beginning_sound" in BPL.allowed_types("prek"))
+notes = BPL.fix_types(bp, "prek", "christmas")
+print(" blueprint repair:", notes)
+print(" types after:", [a["type"] for a in bp["activities"]], "| any banned left:", any(a["type"] in GB.banned_types("prek") for a in bp["activities"]))
+content = {"grade": "PreK", "grades": ["PreK"], "activities": [dict(a, params={}) for a in [
+    {"type": "beginning_sound", "title": "Christmas Beginning Sounds"}, {"type": "beginning_sound", "title": "The G Sound: Christmas Gifts"}]]}
+errs = GR.check_bands(content)
+print(" if a banned page still reaches the gate:", len(errs), "errors ->", [f.kind + ("/swap" if f.swap else "") for f in HL.classify(errs, 2)])
+
+print("=== d1671e04 (2nd grade thanksgiving, tens_ones / 2.NBT.A.1) - reconstructed from the recorded error")
+print(" offered to 2nd-grade blueprints now:", "tens_ones" in BPL.allowed_types("2"))
+bp2 = {"name": "Thanksgiving Math Practice Packet", "key": "B", "activities": [
+    {"type": "tens_ones", "title": "Basket Base-Ten Count", "kind": "math", "skill": "s", "standard": "2.NBT.A.1", "why_this_level": "w"}]}
+print(" blueprint repair:", BPL.fix_types(bp2, "2", "thanksgiving activities math"))
+c2 = {"grade": "2nd", "grades": ["2nd"], "activities": [{"type": "tens_ones", "title": "Basket Base-Ten Count", "params": {"items": [{"number": 34}]}, "standard": "2.NBT.A.1"}]}
+e2 = GR.check_bands(c2)
+print(" gate says:", e2[0][:110], "->", [(f.kind, f.swap) for f in HL.classify(e2, 2)])
+
+print("=== november-writing-activities-kindergarten (marketing: title_rule, math pages in a writing packet)")
+src = Path("/opt/tpt/TPT/build/november-writing-activities-kindergarten/content.json")
+c = json.loads(src.read_text())
+tmp = Path(tempfile.mkdtemp(prefix="heal-nov-")); (tmp / "content.json").write_text(json.dumps(c))
+texts = [c.get("title", ""), c.get("term", "")]
+bad = MQA.title_rule(c, texts)
+print(" original title_rule problems:", len(bad), "|", bad[0][:150] if bad else "")
+fails = HL.classify(["title_rule: " + x for x in bad], 3)
+print(" classified:", [(f.kind, f.swap) for f in fails])
+swapped = []
+def mock_repair(msgs, swap):
+    # stands in for the model repair: replace each named math page by a writing page
+    cc = json.loads((tmp / "content.json").read_text())
+    import re
+    for m in msgs:
+        n = int(re.search(r"activity #(\d+)", m).group(1))
+        cc["activities"][n - 1].update({"type": "trace_words", "title": f"Trace Writing Words {n}", "kind": "writing", "skill": "writing words"})
+        swapped.append(n)
+    (tmp / "content.json").write_text(json.dumps(cc)); return True
+h = HL.Healer(tmp, mock_repair, sleep=lambda s: None, deadline=lambda: 5000, log=lambda m: print("  ", m))
+res = h.heal(3, ["title_rule: " + x for x in bad], "7 Marketing")
+after = json.loads((tmp / "content.json").read_text())
+print(" healer progress:", res.progress, "| pages swapped:", swapped, "| swap=True used:", True)
+print(" title_rule after repair:", MQA.title_rule(after, [after.get("title", ""), after.get("term", "")]) or "clean")
+
+print("=== d3a14dba log line: 'promises coloring pages, but only 4 of 12' (draft gate, repair returned nothing)")
+c3 = {"title": "Winter Fine Motor PreK: 12 No-Prep Trace and Color Pages", "activities": []}
+e3 = ("'Winter Fine Motor PreK: 12 No-Prep Trace and Color Pages' promises coloring pages, but only 4 of 12 activities are "
+      "coloring pages (needs 50%). Rename it or rebalance the activities.")
+print(" fixed without a model:", HL.fix_title_claims(c3, [e3]))

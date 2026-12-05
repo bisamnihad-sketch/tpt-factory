@@ -1,0 +1,41 @@
+{
+ "grade_seeds": {
+  "prek": "PreK",
+  "preschool": "PreK",
+  "kindergarten": "K",
+  "1st grade": "1st",
+  "2nd grade": "2nd"
+ },
+ "seasonal_seeds": [
+  "thanksgiving",
+  "november",
+  "fall",
+  "december",
+  "christmas",
+  "winter"
+ ],
+ "port": 8766,
+ "hermes": {
+  "bin": "/usr/local/lib/hermes-agent/.hermes/bin/hermes",
+  "args": [
+   "chat",
+   "-m",
+   "deepseek-v4.1-flash",
+   "--provider",
+   "opencode-go",
+   "--oneshot",
+   "--yolo",
+   "--accept-hooks",
+   "--source",
+   "tool",
+   "--in",
+   "{project}",
+   "--query-file",
+   "{prompt_file}"
+  ],
+  "project_dir": "..",
+  "prompt": "Build the Oak & Wonder Studio TpT package for the order in orders/{id}.json. SPEED: Do not open HERMES_PLAYBOOK.md, packet.py, marketing_coral.py, layouts.py, or any renderer source. Do not study contracts or example products. For a NEW full packet (no output_slug, no blueprint_only, and no existing content.json + art_plan.json), run `tools/ow draft {id}` to write content and art_plan in one structured call; do not hand-write or re-draft files the tool has validated. Then run `tools/ow autobuild build/<slug> --order {id} --repair` for fresh full packets so grade objections get one bounded in-process repair before returning control. For blueprint_only sample gates and output_slug rebuilds, keep the existing sample/targeted-rebuild workflow; never run draft over an approved or existing plan. The draft tool writes new activity content and answers using the configured text lane; the deterministic renderer and QA own correctness. Preserve the generated listing unless a concrete validation error requires a change; do not add redundant model review or cosmetic rewrites after AUTOBUILD PASS. All pictures must come from the configured image backend through tools/lib/generate.py (tools/ow art); never force a retired backend or draw art in code. Reuse the approved marketing scene bank; do not generate desk scenes the thumbs runner will not use. Use the order's term, grades, activity_pages and notes; skip step 1 research because the term is already chosen. Hard rules are enforced by content_check, grade, and qa — do not re-read them. Run `tools/ow progress {id} init --activities <activity_pages> --slug <slug>` once, then run autobuild in the foreground and wait until it exits. If the order has output_slug, it is a rebuild of products/<rebuild_of>: run `tools/ow rebuild_prep <rebuild_of> <output_slug> --order {id}` first to clone the existing build, art and QA verdicts into build/<output_slug>, and unless the order notes ask for a FULL REBUILD from scratch, rebuild ONLY the corrupted, failed or requested pages while keeping all passing pages, art and SHA-verified verdicts untouched; never modify or overwrite products/<rebuild_of> or any other existing products folder. Stop at step 10 for Yassine's review; never publish or upload anything. When finished, write orders/{id}.done.json with keys output_folder (path), qa_passed (true/false) and summary. On failure, write orders/{id}.failed.json with keys reason and step. Never end the session while autobuild is still running. If a tool backgrounds it, poll until it exits, then fix the named page or write the failed file. Do not end without done.json or failed.json. The done.json summary must be a plain string, never a JSON object. Never modify shared toolkit code during a build; report the exact blocker instead.",
+  "build_runner": "hermes"
+ },
+ "top_search_depth": 300
+}

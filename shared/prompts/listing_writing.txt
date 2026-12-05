@@ -1,0 +1,12 @@
+Write the Teachers Pay Teachers listing for this Oak & Wonder Studio packet.
+
+PRODUCT (title, grade, page list, activities):
+{BRIEF}
+
+RULES
+- Title: max 80 characters, starts with the theme + grade + "No Prep", includes the main search term naturally.
+- Description: warm, practical teacher-to-teacher voice (see brand-vault/voice-and-tone.md). Sections: one-line hook; "What's inside" with the real page count and every activity named; "Why teachers love it" (no prep, print and go, answer keys for every page, black and white saves ink); "Great for" (centers, morning work, early finishers, sub plans, homework); "Terms of use" (one classroom license).
+- Only describe what is really in the file. Never invent ratings, review counts, sales or "best seller" claims.
+- Never mention how the pages or pictures were made, and never mention software or tools.
+- 20 tags/keywords a teacher would type, lowercase, no trademarks.
+Return Markdown with headings: Title, Description, Tags, Grade, Subject, Resource type, Price suggestion (in line with similar resources; say "check top 10 median" if unknown).

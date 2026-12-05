@@ -1,0 +1,24 @@
+{
+ "slug": "thanksgiving-prek-2",
+ "image_size": "2K",
+ "items": [
+  {
+   "name": "turkey",
+   "subject": "a smiling turkey with big round tail feathers",
+   "kind": "object"
+  },
+  {
+   "name": "turkey_scene",
+   "subject": "a turkey standing next to a pumpkin and two leaves",
+   "kind": "scene"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "desk1",
+   "template": "desk_scene_single",
+   "mat": "mint",
+   "props": "two small orange pumpkins, three fall leaves"
+  }
+ ]
+}

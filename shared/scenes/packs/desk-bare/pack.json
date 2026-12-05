@@ -1,0 +1,10 @@
+{
+ "label": "Bare desk (nothing on it)",
+ "theme": "neutral",
+ "neutral": true,
+ "slots": {
+  "hero": {"note": "empty wood, no paper, no props", "hand": false, "has_paper": false},
+  "two-a": {"note": "empty wood, no paper, no props", "hand": false, "has_paper": false},
+  "two-d": {"note": "empty wood, no paper, no props", "hand": false, "has_paper": false}
+ }
+}

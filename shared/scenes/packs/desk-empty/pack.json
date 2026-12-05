@@ -1,0 +1,19 @@
+{
+ "label": "Empty desk (print placemat)",
+ "theme": "neutral",
+ "neutral": true,
+ "slots": {
+  "hero": {
+   "note": "no paper in the photo",
+   "hand": false
+  },
+  "two-a": {
+   "note": "no paper in the photo",
+   "hand": false
+  },
+  "two-d": {
+   "note": "no paper in the photo",
+   "hand": false
+  }
+ }
+}

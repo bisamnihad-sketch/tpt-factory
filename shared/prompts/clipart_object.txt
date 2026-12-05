@@ -1,0 +1,3 @@
+# Single object for activity pages. {subject} = e.g. "a smiling turkey with big round tail feathers"
+# Used by: tools/ow art  (object art is thickened 4 px after cleanup)
+Bold coloring book illustration of {subject}, for preschool and kindergarten children. Thick bold black outlines of even width, simple rounded shapes, large open areas, solid white fill everywhere inside the lines, no shading, no gray, no hatching, no gradients, no texture, no color. Cute friendly style with a simple happy face if it is a character. One single object, centered, whole object visible, nothing touching the edges. Plain pure white background. No text, no letters, no numbers, no words, no watermark, no border, no frame.

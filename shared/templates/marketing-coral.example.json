@@ -1,0 +1,56 @@
+{
+ "_note": "DEFAULT coral style. tools/ow marketing_coral build/<slug>/marketing-coral.json. Paths relative to this file. '|' in a title = line break (cover uses 2 lines). corners optional: auto-detected for blank sheets, order TL,TR,BR,BL in scene pixels. Pages: only real renders from hi/. Titles must match the contents.",
+ "grade_label": "KINDERGARTEN",
+ "pages": 28,
+ "out_dir": "marketing",
+ "assets": [
+  {
+   "name": "cover",
+   "title": "THANKSGIVING|WRITING",
+   "sub": "NO PREP KINDERGARTEN PACKET",
+   "scene": "scenes/coral-hero.jpg",
+   "pages": [
+    "hi/p-05.png"
+   ]
+  },
+  {
+   "name": "thumb-1",
+   "title": "THANKSGIVING|WRITING",
+   "sub": "NO PREP KINDERGARTEN PACKET",
+   "scene": "scenes/coral-hero.jpg",
+   "pages": [
+    "hi/p-07.png"
+   ]
+  },
+  {
+   "name": "thumb-2",
+   "title": "LOOK INSIDE",
+   "sub": "12 WRITING PAGES + ANSWER KEYS",
+   "scene": "scenes/coral-two-a.jpg",
+   "pages": [
+    "hi/p-06.png",
+    "hi/p-11.png"
+   ]
+  },
+  {
+   "name": "thumb-3",
+   "title": "ANSWER KEYS",
+   "sub": "A KEY FOR EVERY ACTIVITY",
+   "scene": "scenes/coral-two-b.jpg",
+   "pages": [
+    "hi/p-11.png",
+    "hi/p-24.png"
+   ]
+  },
+  {
+   "name": "thumb-4",
+   "title": "WRITING SKILLS",
+   "sub": "LETTERS • WORDS • SENTENCES",
+   "scene": "scenes/coral-two-c.jpg",
+   "pages": [
+    "hi/p-08.png",
+    "hi/p-14.png"
+   ]
+  }
+ ]
+}

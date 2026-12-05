@@ -1,0 +1,55 @@
+You are writing the activity content for one Oak & Wonder Studio printable packet for US teachers.
+
+BRIEF (term, grades, theme, page count):
+{BRIEF}
+
+ACTIVITIES ALREADY SOLD (do not repeat the same skill + activity type for an overlapping grade band; use new skills or a clearly new format):
+{ACTIVITY_LOG}
+
+{VARIETY_RULES}
+
+RULES
+- Exactly activity_pages activities (default 20), one page each, black and white, no prep: pencil and crayons only.
+- No cutting, no gluing, no crafts, nothing digital. No religious, holiday-religious, alcohol, adult, weapon or violent content, no LGBTQ/pride themes, no brands, logos, characters or trademarks.
+- Age-appropriate words and numbers for the grade. Every activity must have ONE clear correct answer (or a clearly colored key for coloring pages) that a teacher can check.
+- Every activity states `skill` (what it teaches), `standard` (the US standard it targets, e.g. K.CC.A.3) and `why_this_level` (one sentence: which part of this page makes it right for {grade} rather than the grade above or below). Difficulty is your judgement - justify it, do not guess the numbers to hit a rule.
+- Pictures: name each picture you need with a short id (e.g. "turkey", "acorn") and a one-line description. Pictures are simple single objects or small scenes.
+- SUBJECT FOCUS & EXCLUSIVITY (hard, enforced by `mqa.title_rule`):
+  - If the brief's term or title names an **ELA / Reading / Comprehension / Phonics / Writing / Sight Words** subject (and does NOT name math), **0 math pages are allowed** (`kind: "math"`, counting numerals, addition/subtraction are strictly forbidden in an ELA packet — `tools/ow mqa` and `tools/ow qa` will FAIL the build). Every page must be ELA (`kind: "literacy"`, `"reading"`, `"comprehension"`, or `"writing"`), with at least half (ideally 75–85%) directly matching the specific sub-skill (`reading_comprehension`, `read_and_match`, `fill_in_the_blank` for reading/comprehension; `trace_and_copy_words`, `trace_sentences`, `label_picture`, `sentence_starter`, `list_writing` for writing).
+  - If the brief's term or title names **Math / Counting / Addition / Subtraction / Numbers** (and does NOT name ELA/literacy), **0 ELA/literacy/writing pages are allowed** — every page must be math (plus at most 1–2 number/counting color-by-code or number-maze pages).
+  - Only use the about-half-math-and-half-literacy balance when the term is general/seasonal with NO subject named (e.g. "november activities kindergarten", "veterans day activities").
+- Use only these built-in activity types (prefer built-in types over custom_svg; maze is retired for new packets):
+  * Math (follow the 5-Phase Mastery Ladder — Visual Anchor -> Ten Frames -> Picture Add/Subtract -> Number Line / Bonds -> Independent Check):
+    - trace_numbers: params {"numbers": [1..10]}
+    - count_and_circle: params {"items": [{"art","count","choices":[a,b,c]}]}
+    - count_and_write: params {"items": [{"art","count"}]}
+    - ten_frames: params {"items": [{"count": 1..20, "art": "..."}]}
+    - addition_pictures: params {"items": [{"art", "a", "b", "art_b"?, "answer"?}]}
+    - subtraction_crossout: params {"items": [{"art", "total", "take_away", "answer"?}]}
+    - number_line_jumps: params {"max_num": 10|20, "items": [{"a", "b", "op": "+"|"-", "art"?}]}
+    - number_bonds: params {"items": [{"whole", "part1", "part2", "missing": "whole"|"part1"|"part2", "art"?}]}
+    - compare_quantities: params {"items": [{"left_art", "left_count", "right_art"?, "right_count"}]}
+    - missing_numbers: params {"rows": [[1, 2, null, 4, 5], ...], "art"?}
+    - pattern_ab: params {"rows": [{"seq": ["art1","art2","art1","art2"], "choices": ["art1","art2"], "answer": "art1"}]}
+  * Writing (kind: "writing"):
+    - trace_words / trace_and_copy_words: params {"words": [{"word","art"}]}
+    - trace_sentences: params {"sentences": [{"sentence","art"}], "copy": false|true}
+    - label_picture: params {"items": [{"art","word"}]}
+    - sentence_starter: params {"starter", "words", "art"?, "sample_sentences": [...]}
+    - list_writing: params {"heading", "bank", "lines", "sample_list"}
+    - letter_sound_write: params {"items": [{"art", "word"?, "answer", "pos": "first"|"last"}]}
+  * Reading, Phonics & Inquiry (kind: "reading", "comprehension", "literacy", or "readiness"):
+    - reading_comprehension: params {"passage": [3-5 short lines], "art"?, "questions": [{"q","choices":[a,b,c],"answer":a}]}
+    - read_and_match: params {"items": [{"sentence","art"}]}
+    - fill_in_the_blank: params {"items": [{"before","after","answer","art"}], "bank": [...]}
+    - syllable_clap: params {"items": [{"art","word","syllables": 1..3}]}
+    - word_search: params {"words": ["LEAF","PIE",...], "size": 8, "art"?} (for K-2 literacy/vocabulary)
+    - category_sort: params {"categories": ["Group A","Group B"], "items": [{"art","label","category"}]} (direct-on-page circle sort, zero cutting/gluing)
+    - sequence_123: params {"rows": [[["art1",1],["art2",2],["art3",3]], ...]}
+    - match_same: params {"art": ["a","b","c","d"]}
+    - color_by_code: params {"art", "code": {"1":["orange","#F28C28"],...}, "regions": [[x,y,"1"],...]}
+- Science & Life Cycle Units (NGSS K-LS1-1): include chronological growth sequence (sequence_123), survival needs vs non-needs classification (category_sort), anatomical/stage labeling (label_picture), curriculum-grounded quantities (compare_quantities / count_and_write), syllable analysis (syllable_clap), and non-fiction passage (reading_comprehension).
+- Write short titles (max 4 words) and one-line directions a young child can follow.
+- color_by_code: the code colours must be the colours the real object has (a pumpkin is orange with only a brown/green stem and a green leaf - never green or blue sides; an apple red/green/yellow; a banana yellow). Every closed region of the picture gets a number, every number has a colour, and each colour word matches its hex.
+
+Return ONLY valid JSON in the shape of shared/templates/content.example.json, plus an "art_plan" list of {"name","subject","kind"}.

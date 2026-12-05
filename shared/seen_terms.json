@@ -1,0 +1,973 @@
+{
+ "snow day packet": {
+  "total": 7439,
+  "med_reviews": 22.0,
+  "max_reviews": 248,
+  "med_price": 4.75,
+  "top3_release": [
+   "2022-11-25",
+   "2018-11-20",
+   "2024-11-03"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "6/27",
+  "top_title": "Snow Day Packet Fun Winter Math & Literacy NO PREP Activities 1st Grade",
+  "top_reviews": 18,
+  "verdict": "BUILT",
+  "date": "2026-10-29",
+  "note": "already built"
+ },
+ "christmas fine motor": {
+  "total": 26155,
+  "med_reviews": 75.0,
+  "max_reviews": 1588,
+  "med_price": 3.625,
+  "top3_release": [
+   "2016-10-26",
+   "2021-11-06",
+   "2021-08-10"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "3/30",
+  "top_title": "Q tip Painting Christmas Do a Dot Art Fine Motor Activities December Paint Craft",
+  "top_reviews": 452,
+  "verdict": "NO-GO",
+  "date": "2026-10-29",
+  "reason": "craft hard rule"
+ },
+ "christmas packet": {
+  "total": 30442,
+  "med_reviews": 93.0,
+  "max_reviews": 499,
+  "med_price": 4.995,
+  "top3_release": [
+   "2022-11-12",
+   "2021-12-02",
+   "2018-12-20"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "15/30",
+  "top_title": "Christmas Busy Packet Word Search Fun for December or Winter Morning Worksheets",
+  "top_reviews": 303,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "christmas color by number": {
+  "total": 14643,
+  "med_reviews": 339.0,
+  "max_reviews": 1712,
+  "med_price": 3.745,
+  "top3_release": [
+   "2015-11-18",
+   "2012-11-11",
+   "2014-11-27"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "4/30",
+  "top_title": "Christmas Math Craft Color by Number Santa, Elf & Gingerbread Man Activities",
+  "top_reviews": 1545,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "winter coloring sheets": {
+  "total": 25400,
+  "med_reviews": 131.5,
+  "max_reviews": 447,
+  "med_price": 4.25,
+  "top3_release": [
+   "2018-01-03",
+   "2021-11-10",
+   "2017-11-26"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "3/33",
+  "top_title": "Winter Coloring Pages January Coloring Sheets Snowflakes, polar bear gingerbread",
+  "top_reviews": 217,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "winter word search": {
+  "total": 14375,
+  "med_reviews": 95.0,
+  "max_reviews": 4163,
+  "med_price": 3.625,
+  "top3_release": [
+   "2014-12-14",
+   "2021-11-19",
+   "2022-11-12"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "13/30",
+  "top_title": "1st Grade January Worksheets Winter Snowman Craft Place Value Sight Word Search",
+  "top_reviews": 4163,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "animals in winter": {
+  "total": 21902,
+  "med_reviews": 117.5,
+  "max_reviews": 1140,
+  "med_price": 5.25,
+  "top3_release": [
+   "2020-01-22",
+   "2017-02-06",
+   "2020-12-18"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "7/30",
+  "top_title": "Hibernation, Migration, Adaptation: Animals in Winter {Hibernate, Migrate}",
+  "top_reviews": 70,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "winter clothes": {
+  "total": 7550,
+  "med_reviews": 75.5,
+  "max_reviews": 1774,
+  "med_price": 4.25,
+  "top3_release": [
+   "2013-11-14",
+   "2017-11-28",
+   "2017-01-06"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "2/31",
+  "top_title": "Kids Clothing Clip Art | Spring, Summer, Fall, Winter Clothing",
+  "top_reviews": 1774,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "the snowy day": {
+  "total": 14526,
+  "med_reviews": 154.5,
+  "max_reviews": 761,
+  "med_price": 5.0,
+  "top3_release": [
+   "2020-12-13",
+   "2022-01-18",
+   "2016-12-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "2/29",
+  "top_title": "The Snowy Day Book Companion For Special Education",
+  "top_reviews": 8,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "12 days of christmas": {
+  "total": 5750,
+  "med_reviews": 84.5,
+  "max_reviews": 3374,
+  "med_price": 4.995,
+  "top3_release": [
+   "2021-11-02",
+   "2015-11-29",
+   "2016-11-18"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "6/30",
+  "top_title": "Christmas Countdown 12 Days of Christmas Kindergarten Activities Christmas Craft",
+  "top_reviews": 174,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "christmas countdown": {
+  "total": 3334,
+  "med_reviews": 144.0,
+  "max_reviews": 3374,
+  "med_price": 5.625,
+  "top3_release": [
+   "2015-11-29",
+   "2016-11-18",
+   "2017-11-12"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "7/30",
+  "top_title": "12 Days of Christmas Countdown, Christmas Math, Christmas Crafts and Activities",
+  "top_reviews": 3374,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "holidays around the world": {
+  "total": 34015,
+  "med_reviews": 1068.0,
+  "max_reviews": 5064,
+  "med_price": 12.5,
+  "top3_release": [
+   "2022-11-27",
+   "2014-11-15",
+   "2015-11-06"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "28/30",
+  "top_title": "Holidays Around the World Activities, Kindergarten 1st Passport & Suitcase Craft",
+  "top_reviews": 647,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "winter bingo": {
+  "total": 10755,
+  "med_reviews": 78.0,
+  "max_reviews": 756,
+  "med_price": 4.25,
+  "top3_release": [
+   "2023-09-06",
+   "2018-11-27",
+   "2019-12-11"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "7/30",
+  "top_title": "Christmas Music Bingo Game - Winter Holiday Party Activity December Fun Friday",
+  "top_reviews": 286,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "christmas word search": {
+  "total": 13342,
+  "med_reviews": 151.0,
+  "max_reviews": 8867,
+  "med_price": 3.375,
+  "top3_release": [
+   "2013-11-27",
+   "2022-11-19",
+   "2015-11-22"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "7/30",
+  "top_title": "1st Grade December Christmas Worksheets Sight Word Search Phonics Addition Craft",
+  "top_reviews": 8867,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "preschool christmas packet": {
+  "total": 7838,
+  "med_reviews": 1.0,
+  "max_reviews": 42,
+  "med_price": 4.5,
+  "top3_release": [
+   "2021-11-30",
+   "2018-03-15",
+   "2020-11-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "0/29",
+  "top_title": "DECEMBER Christmas Preschool NO Prep Packet ",
+  "top_reviews": 15,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "kindergarten christmas packet": {
+  "total": 12899,
+  "med_reviews": 38.0,
+  "max_reviews": 437,
+  "med_price": 4.0,
+  "top3_release": [
+   "2021-12-02",
+   "2024-11-12",
+   "2015-12-02"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "0/28",
+  "top_title": "Christmas Fun Worksheets packet Pages Activities Kindergarten First Grade",
+  "top_reviews": 178,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "prek winter packet": {
+  "total": 19105,
+  "med_reviews": 0.5,
+  "max_reviews": 29,
+  "med_price": 5,
+  "top3_release": [
+   "2020-11-01",
+   "2015-05-27",
+   "2024-09-12"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "3/30",
+  "top_title": "Winter Break Packet | January Pre-k | Kindergarten",
+  "top_reviews": 29,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "kindergarten winter packet": {
+  "total": 20300,
+  "med_reviews": 47.5,
+  "max_reviews": 619,
+  "med_price": 5,
+  "top3_release": [
+   "2018-11-20",
+   "2023-03-21",
+   "2017-11-16"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "6/30",
+  "top_title": "Snow Day Packet Winter Color Math Activities Worksheets Preschool Kindergarten",
+  "top_reviews": 248,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "gingerbread man kindergarten": {
+  "total": 10858,
+  "med_reviews": 72.0,
+  "max_reviews": 580,
+  "med_price": 4.5,
+  "top3_release": [
+   "2023-11-11",
+   "2016-12-19",
+   "2016-11-21"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "10/30",
+  "top_title": "Gingerbread Week Unit Gingerbread Man Compare Contrast Kindergarten Reading",
+  "top_reviews": 580,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "snowman math kindergarten": {
+  "total": 11134,
+  "med_reviews": 20.5,
+  "max_reviews": 737,
+  "med_price": 3,
+  "top3_release": [
+   "2017-01-02",
+   "2020-12-28",
+   "2025-11-02"
+  ],
+  "top3_new_2025plus": 1,
+  "top3_reviews_60d": "4/30",
+  "top_title": "Snowman Math and Reading Activities - Winter Worksheets - Kindergarten No Prep",
+  "top_reviews": 737,
+  "verdict": "GO",
+  "date": "2026-10-29"
+ },
+ "preschool thanksgiving": {
+  "total": 61218,
+  "med_reviews": 102.5,
+  "max_reviews": 1981,
+  "med_price": 3.875,
+  "top3_release": [
+   "2024-11-12",
+   "2016-10-19",
+   "2017-11-02"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "9/30",
+  "top_title": "Thanksgiving Turkey Pumpkin Pie  Math Literacy Preschool Pre-K Kindergarten",
+  "top_reviews": 77,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "november morning work": {
+  "total": 9285,
+  "med_reviews": 295.0,
+  "max_reviews": 1249,
+  "med_price": 5.0,
+  "top3_release": [
+   "2013-10-19",
+   "2018-10-12",
+   "2013-10-20"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "2/30",
+  "top_title": "November Kindergarten Morning Work - Thanksgiving Math and Reading Daily Review",
+  "top_reviews": 224,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "november math": {
+  "total": 17329,
+  "med_reviews": 319.5,
+  "max_reviews": 1506,
+  "med_price": 5.25,
+  "top3_release": [
+   "2014-10-17",
+   "2021-11-03",
+   "2014-10-20"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "3/30",
+  "top_title": "Thanksgiving Math Worksheets November Morning Work Kindergarten Pumpkins",
+  "top_reviews": 367,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "november writing": {
+  "total": 19934,
+  "med_reviews": 189.5,
+  "max_reviews": 2672,
+  "med_price": 4.0,
+  "top3_release": [
+   "2024-09-13",
+   "2015-06-24",
+   "2015-11-19"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "11/30",
+  "top_title": "November Writing Prompts - Kindergarten & First Grade Writing Journal - Fall",
+  "top_reviews": 25,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "november early finisher packet": {
+  "total": 1737,
+  "med_reviews": 12.0,
+  "max_reviews": 154,
+  "med_price": 4.0,
+  "top3_release": [
+   "2025-10-29",
+   "2024-09-20",
+   "2022-10-08"
+  ],
+  "top3_new_2025plus": 1,
+  "top3_reviews_60d": "15/29",
+  "top_title": "Fun November Activity Packet Thanksgiving Coloring Sheets Early Finisher Pages",
+  "top_reviews": 45,
+  "verdict": "GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving math": {
+  "total": 62946,
+  "med_reviews": 710.0,
+  "max_reviews": 5590,
+  "med_price": 4.85,
+  "top3_release": [
+   "2014-11-04",
+   "2021-11-03",
+   "2016-11-01"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "12/30",
+  "top_title": "Thanksgiving Math Project Plan Thanksgiving Dinner Thanksgiving Math Activities",
+  "top_reviews": 5590,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving writing": {
+  "total": 61538,
+  "med_reviews": 479.0,
+  "max_reviews": 4458,
+  "med_price": 4.25,
+  "top3_release": [
+   "2024-10-29",
+   "2015-10-27",
+   "2025-10-09"
+  ],
+  "top3_new_2025plus": 1,
+  "top3_reviews_60d": "12/30",
+  "top_title": "SALE 50% OFF 48 HOURS | THANKSGIVING WRITE A STORY - NARRATIVE WRITING",
+  "top_reviews": 76,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving worksheets": {
+  "total": 69864,
+  "med_reviews": 467.0,
+  "max_reviews": 4213,
+  "med_price": 4.6,
+  "top3_release": [
+   "2016-10-19",
+   "2014-10-12",
+   "2014-11-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "10/30",
+  "top_title": "November Preschool Worksheets | Thanksgiving & Turkey Math, Literacy No\u2011Prep",
+  "top_reviews": 704,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving word search": {
+  "total": 7852,
+  "med_reviews": 98.0,
+  "max_reviews": 456,
+  "med_price": 2.425,
+  "top3_release": [
+   "2019-10-30",
+   "2019-11-03",
+   "2024-11-05"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "5/31",
+  "top_title": "GIANT THANKSGIVING VOCABULARY Word Search Puzzle Activity - Differentiated",
+  "top_reviews": 117,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "thanksgiving reading comprehension": {
+  "total": 15363,
+  "med_reviews": 390.0,
+  "max_reviews": 2848,
+  "med_price": 6.0,
+  "top3_release": [
+   "2022-10-18",
+   "2018-11-12",
+   "2018-11-05"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "15/30",
+  "top_title": "Reading Comprehension Fun Thanksgiving ELA Main Idea Passage Activity Worksheet",
+  "top_reviews": 125,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "december morning work": {
+  "total": 17885,
+  "med_reviews": 267.0,
+  "max_reviews": 10168,
+  "med_price": 5.0,
+  "top3_release": [
+   "2013-11-24",
+   "2021-11-24",
+   "2012-12-09"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "11/31",
+  "top_title": "Kindergarten December Fun Christmas Craft Morning Work Coloring Pages Sight Word",
+  "top_reviews": 10168,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "christmas math": {
+  "total": 107264,
+  "med_reviews": 1192.5,
+  "max_reviews": 4035,
+  "med_price": 4.95,
+  "top3_release": [
+   "2013-11-23",
+   "2015-11-15",
+   "2015-07-07"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "16/30",
+  "top_title": "Christmas Math Project : Christmas Math Activities",
+  "top_reviews": 3522,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "winter math": {
+  "total": 144943,
+  "med_reviews": 718.5,
+  "max_reviews": 2718,
+  "med_price": 4.95,
+  "top3_release": [
+   "2015-01-03",
+   "2020-12-17",
+   "2019-11-22"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "15/30",
+  "top_title": "Winter Math and Literacy Centers for Preschool, Pre-K, and Kindergarten",
+  "top_reviews": 2718,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "winter writing": {
+  "total": 139465,
+  "med_reviews": 574.5,
+  "max_reviews": 4251,
+  "med_price": 5.0,
+  "top3_release": [
+   "2022-11-30",
+   "2014-11-30",
+   "2018-11-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "23/30",
+  "top_title": "Melted Snowman Craft Bulletin Board Winter Activity Writing Christmas",
+  "top_reviews": 674,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "prek morning work": {
+  "total": 319488,
+  "med_reviews": 115.0,
+  "max_reviews": 672,
+  "med_price": 6.625,
+  "top3_release": [
+   "2024-10-03",
+   "2017-07-24",
+   "2022-01-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "9/30",
+  "top_title": "Pre-K Morning Work Binder Reusable Daily Morning Preschool Activity Worksheets",
+  "top_reviews": 11,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "prek math worksheets": {
+  "total": 503990,
+  "med_reviews": 25.5,
+  "max_reviews": 601,
+  "med_price": 3.875,
+  "top3_release": [
+   "2023-06-17",
+   "2018-09-29",
+   "2014-06-24"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "9/31",
+  "top_title": "Fall Worksheets Kindergarten First PreK TK Fall Packets November Math Literacy",
+  "top_reviews": 9,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "preschool number worksheets": {
+  "total": 138117,
+  "med_reviews": 181.5,
+  "max_reviews": 3004,
+  "med_price": 5.0,
+  "top3_release": [
+   "2018-02-03",
+   "2023-02-15",
+   "2015-08-19"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "10/27",
+  "top_title": "Preschool Number Worksheets 1-10",
+  "top_reviews": 115,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "1st grade word problems": {
+  "total": 120113,
+  "med_reviews": 254.0,
+  "max_reviews": 7268,
+  "med_price": 5.5,
+  "top3_release": [
+   "2013-11-02",
+   "2015-03-13",
+   "2014-05-07"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "13/30",
+  "top_title": "K-1st Grade Maths Fall Word Problems Addition & Subtraction Within 10 Worksheets",
+  "top_reviews": 135,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "2nd grade word problems": {
+  "total": 140185,
+  "med_reviews": 310.0,
+  "max_reviews": 3169,
+  "med_price": 4.995,
+  "top3_release": [
+   "2014-01-07",
+   "2022-03-15",
+   "2014-05-07"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "26/30",
+  "top_title": "2nd Grade Addition and Subtraction Word Problems Worksheets",
+  "top_reviews": 207,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "first grade addition and subtraction": {
+  "total": 206486,
+  "med_reviews": 241.5,
+  "max_reviews": 6148,
+  "med_price": 7.5,
+  "top3_release": [
+   "2019-01-31",
+   "2015-10-18",
+   "2015-01-24"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "24/30",
+  "top_title": "First Grade Addition and Subtraction Worksheets",
+  "top_reviews": 1293,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "2nd grade fluency passages": {
+  "total": 35040,
+  "med_reviews": 742.0,
+  "max_reviews": 9563,
+  "med_price": 18.95,
+  "top3_release": [
+   "2024-10-17",
+   "2013-08-25",
+   "2017-10-09"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "17/34",
+  "top_title": "Second Grade Fluency Passages for Progress Monitoring | Oral Reading Fluency",
+  "top_reviews": 26,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "2nd grade grammar": {
+  "total": 178363,
+  "med_reviews": 1141.5,
+  "max_reviews": 7396,
+  "med_price": 7.654999999999999,
+  "top3_release": [
+   "2018-04-22",
+   "2017-07-30",
+   "2014-11-30"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "23/31",
+  "top_title": "2nd Grade Grammar Review Worksheets - Grammar Practice Second Grade -ELA Review",
+  "top_reviews": 211,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving prek": {
+  "total": 57144,
+  "med_reviews": 75.0,
+  "max_reviews": 1981,
+  "med_price": 4.0,
+  "top3_release": [
+   "2023-08-28",
+   "2021-04-05",
+   "2015-10-20"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "9/30",
+  "top_title": "Turkey Unit Lesson Plans Thanksgiving Songs Activities for Preschool Pre-K",
+  "top_reviews": 89,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "november no prep": {
+  "total": 9813,
+  "med_reviews": 75.5,
+  "max_reviews": 1075,
+  "med_price": 4.245,
+  "top3_release": [
+   "2017-10-27",
+   "2015-06-24",
+   "2021-11-03"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "9/30",
+  "top_title": "November Kindergarten Worksheets - Thanksgiving - Turkey Activities - No prep",
+  "top_reviews": 841,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "kindergarten thanksgiving": {
+  "total": 99299,
+  "med_reviews": 288.5,
+  "max_reviews": 11255,
+  "med_price": 4.0,
+  "top3_release": [
+   "2017-10-29",
+   "2014-10-12",
+   "2017-10-27"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "11/30",
+  "top_title": "First Thanksgiving Unit for Kindergarten and First Grade",
+  "top_reviews": 1054,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "kindergarten november": {
+  "total": 27723,
+  "med_reviews": 200.5,
+  "max_reviews": 5232,
+  "med_price": 4.5,
+  "top3_release": [
+   "2014-10-12",
+   "2017-10-27",
+   "2013-11-02"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "10/29",
+  "top_title": "Kindergarten November Fall Thanksgiving Coloring Pages Activities Turkey Craft",
+  "top_reviews": 5232,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "november kindergarten centers": {
+  "total": 13164,
+  "med_reviews": 52.0,
+  "max_reviews": 2072,
+  "med_price": 6.0,
+  "top3_release": [
+   "2024-10-25",
+   "2015-09-21",
+   "2020-10-19"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "3/30",
+  "top_title": "Fall Morning Bins Tubs Kindergarten Thanksgiving Math Literacy Centers November",
+  "top_reviews": 37,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "november morning work kindergarten": {
+  "total": 4515,
+  "med_reviews": 182.0,
+  "max_reviews": 1249,
+  "med_price": 4.5,
+  "top3_release": [
+   "2013-11-02",
+   "2013-10-19",
+   "2014-10-20"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "4/29",
+  "top_title": "November Morning Work Kindergarten Worksheets Fall Math and Literacy Activities",
+  "top_reviews": 1249,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving first grade": {
+  "total": 109784,
+  "med_reviews": 199.0,
+  "max_reviews": 6687,
+  "med_price": 4.25,
+  "top3_release": [
+   "2013-10-08",
+   "2014-10-12",
+   "2017-10-29"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "17/30",
+  "top_title": "Fall Fun Activities Math Literacy Packet NO PREP 1st Grade Pumpkin Thanksgiving",
+  "top_reviews": 6687,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "november early finisher": {
+  "total": 6458,
+  "med_reviews": 45.5,
+  "max_reviews": 343,
+  "med_price": 4.87,
+  "top3_release": [
+   "2022-10-08",
+   "2024-09-20",
+   "2025-10-29"
+  ],
+  "top3_new_2025plus": 1,
+  "top3_reviews_60d": "15/29",
+  "top_title": "November Word Search Puzzles Mazes Early Finisher Packet Thanksgiving Activities",
+  "top_reviews": 154,
+  "verdict": "GO",
+  "date": "2026-10-29"
+ },
+ "thanksgiving bingo": {
+  "total": 4314,
+  "med_reviews": 76.5,
+  "max_reviews": 614,
+  "med_price": 4.095000000000001,
+  "top3_release": [
+   "2015-10-24",
+   "2016-10-30",
+   "2020-09-21"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "6/30",
+  "top_title": "Thanksgiving Bingo Riddles Game Speech Therapy Fun Thanksgiving Activities",
+  "top_reviews": 614,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "fall word search": {
+  "total": 33320,
+  "med_reviews": 48.5,
+  "max_reviews": 1251,
+  "med_price": 3.875,
+  "top3_release": [
+   "2025-09-07",
+   "2025-08-17",
+   "2020-09-22"
+  ],
+  "top3_new_2025plus": 2,
+  "top3_reviews_60d": "7/26",
+  "top_title": "Crossword Puzzle Fast Finishers Fall October Halloween Word Search Coloring Page",
+  "top_reviews": 14,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "fall bingo": {
+  "total": 21111,
+  "med_reviews": 67.5,
+  "max_reviews": 936,
+  "med_price": 4.0,
+  "top3_release": [
+   "2024-10-01",
+   "2016-08-28",
+   "2024-10-14"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "5/23",
+  "top_title": "Fall Bingo With Riddles Game | Print & Digital | Centers Activity Speech Therapy",
+  "top_reviews": 7,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "december writing": {
+  "total": 27503,
+  "med_reviews": 224.0,
+  "max_reviews": 2805,
+  "med_price": 4.99,
+  "top3_release": [
+   "2014-11-30",
+   "2017-11-17",
+   "2023-12-06"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "11/30",
+  "top_title": "December Winter Writing Prompts Posters Christmas Activities Weather Winter Elf",
+  "top_reviews": 2805,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "christmas writing": {
+  "total": 96718,
+  "med_reviews": 678.0,
+  "max_reviews": 5482,
+  "med_price": 4.975,
+  "top3_release": [
+   "2022-11-30",
+   "2014-11-30",
+   "2015-12-03"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "21/30",
+  "top_title": "Melted Snowman Craft Bulletin Board Winter Activity Writing Christmas",
+  "top_reviews": 674,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ },
+ "christmas bingo": {
+  "total": 9078,
+  "med_reviews": 93.0,
+  "max_reviews": 1466,
+  "med_price": 4.0,
+  "top3_release": [
+   "2016-11-22",
+   "2020-11-11",
+   "2023-09-06"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "5/30",
+  "top_title": "Christmas Bingo Cards, Christmas Party Games, Christmas Vocabulary, Articulation",
+  "top_reviews": 393,
+  "verdict": "WATCH",
+  "date": "2026-10-29"
+ },
+ "winter worksheets": {
+  "total": 148235,
+  "med_reviews": 651.5,
+  "max_reviews": 11099,
+  "med_price": 5.625,
+  "top3_release": [
+   "2014-12-14",
+   "2013-11-09",
+   "2013-11-21"
+  ],
+  "top3_new_2025plus": 0,
+  "top3_reviews_60d": "7/30",
+  "top_title": "1st Grade January Worksheets Winter Snowman Craft Place Value Sight Word Search",
+  "top_reviews": 4163,
+  "verdict": "NO-GO",
+  "date": "2026-10-29"
+ }
+}

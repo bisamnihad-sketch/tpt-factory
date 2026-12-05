@@ -1,0 +1,20 @@
+# Build and publish tooling for Oak & Wonder Studio.
+# Install:  python -m pip install -r tools/requirements.txt
+# Then:     python -m playwright install chromium
+
+# Renders HTML to pixel-exact PDF, and drives the TPT upload form.
+# One dependency, two jobs.
+playwright>=1.49
+
+# Image work: resizing, transparency, line art, cover composition.
+Pillow>=11.0
+
+# Renders pages of a finished PDF back to images, for thumbnails.
+# Pure pip wheel, no system libraries, unlike pdf2image.
+pypdfium2>=4.30
+
+# Page counts and basic PDF inspection for the QA stage.
+pypdf>=5.1
+
+# Nano Banana 2.1 image generation (model id: gemini-nano-banana-2.1).
+google-genai>=1.0

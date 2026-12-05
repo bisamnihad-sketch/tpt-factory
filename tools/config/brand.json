@@ -1,0 +1,253 @@
+{
+  "_readme": "Canonical machine-readable values for the build code. The rules, roles, and reasoning behind these values live in brand-vault/visual-system.md. If a value appears in both places, this file wins and the markdown is wrong. Never hardcode a color or font in a script; import it from tools/lib/config.py.",
+  "_unconfirmed": [
+    "fonts",
+    "clipart",
+    "page.margin_mm"
+  ],
+  "_unconfirmed_means": "These were chosen as sensible defaults when the workspace was built, not by the owner. Confirm or replace them during setup, then remove them from this list. The colors were sampled from the owner's real published product, so they are confirmed.",
+  "brand": {
+    "name": "Oak & Wonder Studio",
+    "store_url": "https://www.teacherspayteachers.com/store/oak-wonder-studio",
+    "seller_name": null,
+    "copyright_holder": null,
+    "copyright_year": null,
+    "_copyright_year_note": "null means use the current year at build time."
+  },
+  "page": {
+    "primary_size": "letter",
+    "sizes": {
+      "a4": {
+        "css_format": "A4",
+        "width_css": "210mm",
+        "height_css": "297mm",
+        "width_mm": 210,
+        "height_mm": 297,
+        "suffix": "a4",
+        "label": "A4"
+      },
+      "letter": {
+        "css_format": "Letter",
+        "width_css": "8.5in",
+        "height_css": "11in",
+        "width_mm": 215.9,
+        "height_mm": 279.4,
+        "suffix": "letter",
+        "label": "US Letter"
+      }
+    },
+    "_size_notes": "width_css and height_css are what Chromium is given. Keep them in the unit the paper is actually defined in, because Chromium rounds differently per unit: 8.5in exports Letter exactly, while 215.9mm comes out about 0.34 mm wide. width_mm and height_mm are for calculations only (CSS variables, DPI math). To add a custom size, such as a square 8x8in product, add a block here and nothing else needs to change.",
+    "margin_mm": 12,
+    "max_pdf_mb": 20,
+    "_margin_note": "12 mm is roughly 0.47 in. Wide enough that nothing falls off a home printer.",
+    "_hermes_rule": "US Letter only for products (HERMES_PLAYBOOK.md). The a4 entry is kept only so old scripts still load."
+  },
+  "images": {
+    "min_effective_dpi": 300,
+    "_dpi_note": "Applies to raster images at the size they are placed, not to the PDF page. The page is vector and has no DPI."
+  },
+  "colors": {
+    "primary": {
+      "name": "wonder teal",
+      "hex": "#218987",
+      "use": "header bars, titles, brand marks"
+    },
+    "secondary": {
+      "name": "harvest gold",
+      "hex": "#D39132",
+      "use": "accent bands, rules, small pops"
+    },
+    "accent": {
+      "name": "soft wheat",
+      "hex": "#F3D16F",
+      "use": "subtitle bands, highlights"
+    },
+    "neutral_dark": {
+      "name": "warm charcoal",
+      "hex": "#2C2C25",
+      "use": "body text, line art"
+    },
+    "neutral_light": {
+      "name": "warm cream",
+      "hex": "#F2E7CB",
+      "use": "content panels, backgrounds"
+    }
+  },
+  "_colors_source": "Sampled directly from the owner's published product (fall_prek_final_product.pdf) and its thumbnails, not chosen by an agent. Changing these changes every product built from now on.",
+  "colors_rules": {
+    "max_palette_colors_per_page": 3,
+    "body_text_color": "neutral_dark",
+    "_note": "Neutrals do not count toward the three."
+  },
+  "fonts": {
+    "heading": {
+      "family": "Poppins",
+      "fallback": "Montserrat, Helvetica, sans-serif",
+      "license": "OFL-1.1",
+      "min_pt": 24
+    },
+    "body": {
+      "family": "Nunito Sans",
+      "fallback": "Helvetica, Arial, sans-serif",
+      "license": "OFL-1.1",
+      "min_pt": 14
+    },
+    "student": {
+      "family": "Andika",
+      "fallback": "Verdana, sans-serif",
+      "license": "OFL-1.1",
+      "min_pt": 18
+    },
+    "script": {
+      "family": "Caveat",
+      "fallback": "Comic Sans MS, cursive",
+      "license": "OFL-1.1",
+      "min_pt": 28
+    }
+  },
+  "fonts_rules": {
+    "_heading_is_inferred": "The heading face was estimated by eye from a rasterized PDF, which is not a reliable way to identify a typeface. It matches a heavy geometric sans, and Poppins ExtraBold is a close free stand-in. Replace it with the real name from the design file if you know it.",
+    "_script_role": "Used sparingly for a single decorative accent phrase, as in the published What's Included page. Never for anything a student reads, and never for body text.",
+    "_why_andika": "Andika is designed for beginning readers and literacy learners: single-story a, open g, unambiguous letterforms. It is the right choice for K-2 student-facing text regardless of what the headings use.",
+    "_license_note": "All four are SIL Open Font License, which permits commercial embedding. Record the license file in brand-vault/ before shipping. A font without a commercial embedding license never ships."
+  },
+  "clipart": {
+    "line_weight": "medium",
+    "line_color": "neutral_dark",
+    "fill_style": "flat",
+    "shading": "none",
+    "detail": "medium",
+    "always_ship_line_art": true
+  },
+  "image_generation": {
+    "backend": "magnific",
+    "_backend_values": [
+      "auto",
+      "gemini_api",
+      "vertex",
+      "kie",
+      "xai",
+      "magnific"
+    ],
+    "_backend_note": "magnific is PRIMARY since 2026-12-02 (GPT-2.5 Flare = slug gpt-2-mini, 1K illustrations, low quality). vertex (gemini-nano-banana-2.1) stays configured as the fallback lane: art.py retries an asset on the fallback lane when the primary lane returns a credit/billing error (HTTP 402, quota, billing). kie (z-image) remains a third lane, reachable only by pinning it.",
+    "models": {
+      "gemini_api": "gemini-nano-banana-2.1",
+      "vertex": "gemini-nano-banana-2.1",
+      "kie": "z-image",
+      "xai": "grok-imagine-image-2.0",
+      "magnific": "gpt-2-mini"
+    },
+    "magnific": {
+      "variant": "flare",
+      "quality": "low",
+      "timeout_seconds": 300
+    },
+    "_magnific_note": "GPT-2.5 is the slug gpt-2-mini (marketing name GPT 2.5), variants flare/sunburst; GPT 2.6 is gpt-2-6, GPT 2 is gpt-2. Auth is the Hermes-stored Magnific MCP OAuth token in ~/.hermes/mcp-tokens/magnific.json, refreshed by tools/lib/magnific.py under a file lock. One 1K low image costs 15 credits. Quality ladder: low, medium, high, xhigh, max.",
+    "_kie_note": "z-image on Kie.ai is an async jobs API (createTask + recordInfo polling), accepts only 1:1, 4:3, 3:4, 16:9, 9:16, has no resolution parameter (fixed ~1K), and caps the prompt at 1000 characters. Key lives in KIE_API_KEY (~/.hermes/.env).",
+    "_vertex_model_note": "Confirmed reachable on Vertex AI in this project on the day it was configured: publishers/google/models/gemini-nano-banana-2.1. gemini-3.1-flash-image and gemini-3-pro-image are also available if this one is ever retired. Run tools/py tools/scripts/check_api.py to re-list what the project can reach.",
+    "vertex": {
+      "credentials_path": "/root/.hermes/vertex-service-account.json",
+      "project": "project-d5e2415d-2ba8-45d3-82d",
+      "location": "global"
+    },
+    "_vertex_location_note": "Must be 'global', not a region. Verified by test: the newest Gemini image models are only served from the global endpoint. With location us-central1 the models API returns 404 NOT_FOUND for every image model, even though check_api.py lists them.",
+    "_vertex_credentials_note": "credentials_path is the service account JSON. When it is null, GOOGLE_APPLICATION_CREDENTIALS is used instead. The safer, more durable place for the file is outside the workspace, for example ~/.config/oak-and-wonder/service-account.json, because Downloads gets cleaned out. Update this path if you move the file. project is inferred from the JSON when it is null.",
+    "default_image_size": "1K",
+    "marketing_image_size": "2K",
+    "_image_size_note": "Illustrations (object clipart, page art) are 1K. Marketing art (desk scenes composited into the 1600 px cover and thumbnails) stays 2K. Set ART_MARKETING_SIZE=1K to downgrade scenes.",
+    "default_aspect_ratio": "1:1",
+    "_sizes": [
+      "1K",
+      "2K",
+      "4K"
+    ],
+    "_aspect_ratios": [
+      "1:1",
+      "2:3",
+      "3:2",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "9:16",
+      "16:9",
+      "21:9"
+    ],
+    "_cost_usd_per_image": {
+      "1K": 0.0336,
+      "2K": 0.0504,
+      "4K": 0.0756
+    },
+    "_cost_note": "2.1 costs roughly half of Nano Banana 2 per image at shared resolutions. Requires a billed Google Cloud project; there is no free API tier.",
+    "_reference_limit": "Up to 14 reference images: 10 object, 4 character. Reference images are billed as input tokens."
+  },
+  "thumbnails": {
+    "min_px": 750,
+    "max_mb": 4,
+    "default_canvas_px": 1200,
+    "_tpt_fact": "TPT recommends at least 750 x 750 px, under 4 MB, up to 4 thumbnails per product.",
+    "hand": true,
+    "_hand": "Child's hand holding a pencil/crayon is ON by default for every brand; only an admin may switch it off (signature.hand=false + hand_off_by=admin)."
+  },
+  "oak_wonder": {
+    "_readme": "Values used by tools/oakwonder (HERMES_PLAYBOOK.md). Where these conflict with older keys above, these win.",
+    "logo_text": "Oak & Wonder Studio",
+    "copyright_line": "© Oak & Wonder Studio",
+    "page": {
+      "size": "letter",
+      "width_in": 8.5,
+      "height_in": 11,
+      "color": "black-and-white",
+      "font": "Andika",
+      "answer_font": "Caveat",
+      "answer_color": "#D62828"
+    },
+    "marketing": {
+      "font": "Anton",
+      "band": "#14878C",
+      "strip": "#F8D878",
+      "strip_text": "#222222",
+      "ink": "#111111",
+      "bar": "split white 52% / black 48%, 'OAK & WONDER STUDIO' | '<N> PAGES • <GRADE>'",
+      "thumbnail_px": [
+        1200,
+        1200
+      ],
+      "cover_px": [
+        1632,
+        2112
+      ],
+      "mats": {
+        "mint": [
+          190,
+          222,
+          214
+        ],
+        "blue": [
+          184,
+          206,
+          232
+        ],
+        "lavender": [
+          205,
+          196,
+          232
+        ]
+      }
+    },
+    "default_activity_pages": 20,
+    "image_model": "z-image",
+    "text_model": "grok-4.3",
+    "qa_model": "deepseek-v4.1-flash",
+    "_text_model_note": "Illustrations use Kie.ai z-image (1K). Grok is only the optional listing/content draft. Vision QA, style analysis, grade review, and copyright screening use CommandCode DeepSeek V4.1 Flash.",
+    "rules": [
+      "every activity page has its own answer-key page (same page, answers filled in); coloring keys colored",
+      "black and white, US Letter, Andika, © + page number on every page",
+      "all art from the image model, never drawn in code",
+      "never mention AI",
+      "banned: religious, alcohol, adult, weapons, LGBTQ/pride, trademarks/characters, crafts/cut-and-paste, digital-only",
+      "never invent demand numbers",
+      "never publish; stop for Yassine's review"
+    ]
+  }
+}

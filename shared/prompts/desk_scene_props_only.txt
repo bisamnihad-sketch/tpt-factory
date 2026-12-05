@@ -1,0 +1,13 @@
+# Marketing 3-up desk photo: WOOD + CLASSROOM PROPS ONLY, NO PAPER, landscape 4:3.
+# Used by t_interior_3up. The template owns geometry (SLOTS_3UP) and composites the real pages at
+# those exact slots, so the photo must contain NO blank sheets of its own — otherwise its sheets
+# show through at their own positions and the layout can never match the reference.
+# {props} = the classroom-items clause.
+Realistic top-down flat-lay photograph of a warm honey oak wooden desk, soft window light from the
+upper left, gentle natural shadows, bare wood filling the frame edge to edge. NO paper, NO sheets,
+NO documents, NO notebooks — the desk surface is completely empty apart from classroom supplies.
+Classroom props are concentrated along the TOP edge of the frame: {props}, plus a few loose writing
+tools resting on the bare wood at the lower left and the lower right, so the desk reads as a real
+child's workspace. Every prop lies flat with a correct contact shadow. Plain crayons with no labels
+and no stripes. No text, no logos, no printed marks anywhere, no hands, no people, no scissors,
+no glue, no school books.

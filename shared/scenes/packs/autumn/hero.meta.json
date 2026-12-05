@@ -1,0 +1,35 @@
+{
+ "template": "desk_scene_coral_hand_single",
+ "hand": true,
+ "paper": {
+  "share": 0.331,
+  "p10": 230,
+  "p50": 238
+ },
+ "added_at": "2026-11-06T13:45:37",
+ "hand_side": "bottom-right",
+ "pose": "holding a yellow pencil in a natural tripod grip",
+ "sheets": 1,
+ "note": "right hand from bottom-right, sleeve over the bottom-right corner",
+ "corners": [
+  [
+   [
+    580.5,
+    301.9
+   ],
+   [
+    1636.7,
+    155.3
+   ],
+   [
+    1827.6,
+    1530.5
+   ],
+   [
+    771.4,
+    1677.1
+   ]
+  ]
+ ],
+ "corners_note": "lum 160 sat 22, ghost 0.01%, paper 93%"
+}

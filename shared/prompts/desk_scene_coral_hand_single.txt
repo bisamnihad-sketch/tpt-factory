@@ -1,0 +1,12 @@
+# CORAL + HAND (default cover): one blank sheet + a child's hand. Wide 16:9 ("landscape": true).
+# {props} = 2-4 theme props, spread on the wood BESIDE the sheet (both sides), never on the paper.
+#   The cover panel is 1.58:1 and the page fills only ~43% of its width, so props must carry the
+#   side gaps: a "top corners only" line leaves two big empty wood patches (owner, Nov 2026).
+# {hand_side} = right | bottom-right | left | bottom-left.
+# {pose} = e.g. "holding a yellow pencil in a natural tripod grip, tip touching the paper".
+# FRAMING IS LOAD-BEARING. The cover warps this photo so the blank sheet becomes the page at 90%
+# of a 1600x1010 panel; if the sheet sits near the frame edge the warp needs pixels the photo does
+# not have, and the compositor has to invent them (flat patches / duplicated props).
+# Measured: "square to the camera, ~62% of the image height" fits; "tilted a few degrees" does not.
+# Keep the formatted prompt under 1000 chars -- Kie truncates, which drops the no-text tail.
+Realistic top-down flat-lay photo of a warm honey oak wooden desk, soft window light from the upper left. One blank white US-letter sheet in the center, portrait and square to the camera, aligned straight with the frame edges, all four corners visible, the sheet fills about 62% of the image height, generous bare wood visible on all four sides of it, the wood reaching every edge of the frame. Small props spread across that bare wood on BOTH sides of the sheet, well clear of the paper: {props}. A realistic hand of a 5-6 year old child with a cream chunky knit sweater cuff enters from the {hand_side} edge, {pose}. Exactly five fingers, natural skin, anatomically correct; only the hand and wrist are visible, no face. Paper completely blank, no text, no logos, no tape.

@@ -1,0 +1,4 @@
+# CORAL style (default): desk photo with TWO blank sheets, landscape 4:3 ("landscape": true).
+# {props} = 2-3 theme props, e.g. "one small orange pumpkin top left, two maple leaves top right". {mat} is ignored.
+# Props ONLY in the top corners / top edge, never near the bottom (the footer covers the bottom edge).
+Realistic top-down flat-lay photo of a warm honey oak wooden desk, soft window light from the upper left, gentle natural shadows. Two completely blank white US-letter printer sheets lying side by side in the center, portrait orientation, not overlapping, a small gap between them, each rotated 2-4 degrees in opposite directions, all eight corners clearly visible, sheets fill about 70% of the image height, a clear strip of empty bare wood below the sheets along the whole bottom edge. Small props only in the top corners: {props}. Nothing in the bottom part of the image. Paper completely blank, no text, no logos, no tape, no people, no hands.

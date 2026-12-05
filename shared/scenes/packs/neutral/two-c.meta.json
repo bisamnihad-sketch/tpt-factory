@@ -1,0 +1,52 @@
+{
+ "template": "desk_scene_coral_hand_two",
+ "hand": true,
+ "paper": {
+  "share": 0.419,
+  "p10": 216,
+  "p50": 225
+ },
+ "added_at": "2026-11-06T13:51:32",
+ "hand_side": "bottom-left",
+ "sheets": 2,
+ "pose": "crayon on the left sheet",
+ "corners_note": "lum 170 sat 22, ghost 0.20%, paper 89%",
+ "corners": [
+  [
+   [
+    309.0,
+    350.1
+   ],
+   [
+    1150.3,
+    303.1
+   ],
+   [
+    1210.9,
+    1386.0
+   ],
+   [
+    369.6,
+    1433.1
+   ]
+  ],
+  [
+   [
+    1255.0,
+    295.7
+   ],
+   [
+    2112.8,
+    343.7
+   ],
+   [
+    2051.1,
+    1447.3
+   ],
+   [
+    1193.3,
+    1399.4
+   ]
+  ]
+ ]
+}

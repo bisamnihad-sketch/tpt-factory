@@ -1,0 +1,4 @@
+# NOT normally needed: colored keys and colored samples are made by flood-filling the SAME
+# line art in code (oakwonder.lineart.color_in), so lines match the student page exactly.
+# Only use this if Yassine asks for a separate colored illustration.
+Flat colored version of this exact coloring book drawing: keep every black outline exactly as it is, fill each closed area with one flat bright crayon color, no shading, no gradients, no texture, plain white background, no text.

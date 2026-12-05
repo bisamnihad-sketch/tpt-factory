@@ -1,0 +1,310 @@
+{
+  "_readme": "Canonical curriculum map for Oak & Wonder packets, PreK to grade 2. One row per teachable skill: the strand it belongs to, the grades it belongs to, the renderers that can actually teach it, the cognitive levels those renderers reach, and the standard code per grade. `kind` may be math, ela or readiness. A skill with an empty `mechanics` list is a DECLARED GAP: the catalogue cannot teach it yet, so packets cannot claim it and audits report it as missing. Mechanics must be real names in oakwonder.packet.TYPES; tests/test_curriculum.py enforces that. `custom_svg` is a flex renderer and is allowed for any skill, but it never counts as a second strand. Edit this file, never the Python, when the map changes.",
+  "version": 1,
+  "grades": ["prek", "k", "1", "2"],
+  "grade_labels": {"prek": "PreK", "k": "Kindergarten", "1": "First Grade", "2": "Second Grade"},
+  "strands": {
+    "number": {"label": "Counting & Number Sense", "subject": "math", "order": 1},
+    "operations": {"label": "Operations & Algebraic Thinking", "subject": "math", "order": 2},
+    "geometry": {"label": "Geometry, Measurement & Data", "subject": "math", "order": 3},
+    "phonics": {"label": "Phonological Awareness & Phonics", "subject": "ela", "order": 4},
+    "comprehension": {"label": "Vocabulary, Comprehension & Fluency", "subject": "ela", "order": 5},
+    "writing": {"label": "Writing & Handwriting", "subject": "ela", "order": 6},
+    "readiness": {"label": "PreK Foundations: Attention, Sorting & Fine Motor", "subject": "readiness", "order": 7}
+  },
+  "skills": {
+    "number.count_sets": {
+      "label": "Count a set with one-to-one correspondence and say or write how many",
+      "strand": "number", "grades": ["prek", "k"], "levels": ["identify", "apply"],
+      "mechanics": ["count_and_circle", "count_and_write", "ten_frames"],
+      "standards": {"prek": "PK.CC.2", "k": "K.CC.B.4a"}
+    },
+    "number.write_numerals": {
+      "label": "Form and write numerals 0-20",
+      "strand": "number", "grades": ["prek", "k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["trace_numbers", "count_and_write", "color_by_code"],
+      "standards": {"prek": "PK.CC.3", "k": "K.CC.A.3", "1": "1.NBT.A.1"}
+    },
+    "number.number_order": {
+      "label": "Put numerals in order, count forward from any number, fill a missing number",
+      "strand": "number", "grades": ["prek", "k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["dot_to_dot", "missing_numbers", "trace_numbers"],
+      "standards": {"prek": "PK.CC.1", "k": "K.CC.A.2", "1": "1.NBT.A.1"}
+    },
+    "number.compare_sets": {
+      "label": "Compare two groups and say which is more, fewer or the same",
+      "strand": "number", "grades": ["prek", "k"], "levels": ["identify", "apply"],
+      "mechanics": ["compare_quantities", "bigger_smaller"],
+      "standards": {"prek": "PK.CC.6", "k": "K.CC.C.6"}
+    },
+    "number.place_value": {
+      "label": "Read and build two-digit numbers as tens and ones",
+      "strand": "number", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["tens_ones"],
+      "standards": {"1": "1.NBT.B.2", "2": "2.NBT.A.1"}
+    },
+    "number.fluency_facts": {
+      "label": "Recall addition and subtraction facts within 20 with automaticity",
+      "strand": "number", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["addition_pictures", "number_bonds", "number_line_jumps"],
+      "standards": {"1": "1.OA.C.6", "2": "2.OA.B.2"}
+    },
+    "operations.join": {
+      "label": "Show addition by joining two groups",
+      "strand": "operations", "grades": ["k", "1", "2"], "levels": ["identify", "apply"],
+      "mechanics": ["addition_pictures", "number_bonds"],
+      "standards": {"k": "K.OA.A.1", "1": "1.OA.A.1", "2": "2.OA.A.1"}
+    },
+    "operations.take_away": {
+      "label": "Show subtraction by crossing out or removing from a group",
+      "strand": "operations", "grades": ["k", "1", "2"], "levels": ["identify", "apply"],
+      "mechanics": ["subtraction_crossout", "number_bonds"],
+      "standards": {"k": "K.OA.A.2", "1": "1.OA.A.1", "2": "2.OA.A.1"}
+    },
+    "operations.part_whole": {
+      "label": "Decompose numbers: part, part, whole",
+      "strand": "operations", "grades": ["k", "1", "2"], "levels": ["apply"],
+      "mechanics": ["number_bonds", "ten_frames"],
+      "standards": {"k": "K.OA.A.3", "1": "1.OA.B.4", "2": "2.OA.A.1"}
+    },
+    "operations.number_line": {
+      "label": "Add and subtract by jumping on an open number line",
+      "strand": "operations", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["number_line_jumps"],
+      "standards": {"1": "1.OA.C.5", "2": "2.MD.B.6"}
+    },
+    "operations.patterns": {
+      "label": "Continue and extend a repeating pattern",
+      "strand": "operations", "grades": ["prek", "k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["pattern_ab", "color_by_code"],
+      "standards": {"prek": "PK.OA.2", "k": "K.OA.A.4", "1": "1.OA.D.7"}
+    },
+    "operations.repeated_add": {
+      "label": "Build equal groups and describe them as repeated addition",
+      "strand": "operations", "grades": ["2"], "levels": ["apply"],
+      "mechanics": ["arrays"],
+      "standards": {"2": "2.OA.C.4"}
+    },
+    "operations.word_problem": {
+      "label": "Solve a one- or two-step word problem and show the thinking",
+      "strand": "operations", "grades": ["1", "2"], "levels": ["reason"],
+      "mechanics": ["word_problem"],
+      "standards": {"1": "1.OA.A.2", "2": "2.OA.A.1"}
+    },
+    "geometry.shapes": {
+      "label": "Name, find and draw 2D shapes",
+      "strand": "geometry", "grades": ["prek", "k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["trace_shapes", "shape_hunt"],
+      "standards": {"prek": "PK.G.1", "k": "K.G.A.2", "1": "1.G.A.1"}
+    },
+    "geometry.position": {
+      "label": "Describe position and direction: above, below, beside, in front",
+      "strand": "geometry", "grades": ["prek", "k"], "levels": ["identify"],
+      "mechanics": ["position_words"],
+      "standards": {"prek": "PK.G.3", "k": "K.G.A.1"}
+    },
+    "measurement.size": {
+      "label": "Compare and seriate objects by size, length or weight",
+      "strand": "geometry", "grades": ["prek", "k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["bigger_smaller", "order_by_size"],
+      "standards": {"prek": "PK.MD.1", "k": "K.MD.A.2", "1": "1.MD.A.1"}
+    },
+    "measurement.length": {
+      "label": "Measure length with a non-standard or standard unit",
+      "strand": "geometry", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["measure_length"],
+      "standards": {"1": "1.MD.A.2", "2": "2.MD.A.1"}
+    },
+    "measurement.time": {
+      "label": "Tell time to the hour, half hour and nearest five minutes",
+      "strand": "geometry", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["clock_time"],
+      "standards": {"1": "1.MD.B.3", "2": "2.MD.C.7"}
+    },
+    "measurement.money": {
+      "label": "Identify coins and count money",
+      "strand": "geometry", "grades": ["2"], "levels": ["apply"],
+      "mechanics": ["count_money"],
+      "standards": {"2": "2.MD.C.8"}
+    },
+    "data.picture_graph": {
+      "label": "Read and answer questions about a picture graph",
+      "strand": "geometry", "grades": ["k", "1"], "levels": ["identify", "apply"],
+      "mechanics": ["picture_graph"],
+      "standards": {"k": "K.MD.B.3", "1": "1.MD.C.4"}
+    },
+    "data.bar_graph": {
+      "label": "Read and compare values on a bar graph",
+      "strand": "geometry", "grades": ["1", "2"], "levels": ["apply", "reason"],
+      "mechanics": ["read_bar_graph"],
+      "standards": {"1": "1.MD.C.4", "2": "2.MD.D.10"}
+    },
+    "phonics.letter_names": {
+      "label": "Name upper and lower case letters and match them",
+      "strand": "phonics", "grades": ["prek", "k"], "levels": ["identify"],
+      "mechanics": ["letter_sound_write", "color_by_code"],
+      "standards": {"prek": "PK.RF.1", "k": "RF.K.1d"}
+    },
+    "phonics.initial_sound": {
+      "label": "Hear and write the first sound in a word",
+      "strand": "phonics", "grades": ["prek", "k"], "levels": ["identify", "apply"],
+      "mechanics": ["beginning_sound", "letter_sound_write"],
+      "standards": {"prek": "PK.RF.3", "k": "RF.K.3a"}
+    },
+    "phonics.cvc": {
+      "label": "Decode and write CVC words",
+      "strand": "phonics", "grades": ["k", "1"], "levels": ["apply"],
+      "mechanics": ["trace_words", "word_search", "fill_in_the_blank"],
+      "standards": {"k": "RF.K.2d", "1": "RF.1.2c"}
+    },
+    "phonics.digraphs": {
+      "label": "Read and sort words with digraphs (sh, ch, th, wh)",
+      "strand": "phonics", "grades": ["k", "1", "2"], "levels": ["apply"],
+      "mechanics": ["digraph_sort"],
+      "standards": {"k": "RF.K.3a", "1": "RF.1.3a", "2": "RF.2.3"}
+    },
+    "phonics.syllables": {
+      "label": "Count and clap syllables in spoken words",
+      "strand": "phonics", "grades": ["prek", "k", "1"], "levels": ["identify"],
+      "mechanics": ["syllable_clap"],
+      "standards": {"prek": "PK.RF.2", "k": "RF.K.2b", "1": "RF.1.3d"}
+    },
+    "phonics.rhyme": {
+      "label": "Recognise and produce rhyming words",
+      "strand": "phonics", "grades": ["prek", "k"], "levels": ["identify", "apply"],
+      "mechanics": ["rhyme"],
+      "standards": {"prek": "PK.RF.2a", "k": "RF.K.2a"}
+    },
+    "phonics.blends_cvce": {
+      "label": "Blend consonants and read CVCe words",
+      "strand": "phonics", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["blends_cvce"],
+      "standards": {"1": "RF.1.3b", "2": "RF.2.3a"}
+    },
+    "phonics.compound_words": {
+      "label": "Build and split compound words",
+      "strand": "phonics", "grades": ["2"], "levels": ["apply"],
+      "mechanics": ["compound_words"],
+      "standards": {"2": "L.2.4d"}
+    },
+    "phonics.vowel_teams": {
+      "label": "Read words with vowel teams (ai, ea, oa, oo)",
+      "strand": "phonics", "grades": ["2"], "levels": ["apply"],
+      "mechanics": ["vowel_teams"],
+      "standards": {"2": "RF.2.3b"}
+    },
+    "comp.listen_respond": {
+      "label": "Listen to a short text and answer one question",
+      "strand": "comprehension", "grades": ["prek", "k"], "levels": ["identify"],
+      "mechanics": ["read_and_match", "picture_sentence"],
+      "standards": {"prek": "PK.RL.1", "k": "RL.K.1"}
+    },
+    "comp.passage": {
+      "label": "Read a short passage and answer questions about it",
+      "strand": "comprehension", "grades": ["1", "2"], "levels": ["apply", "reason"],
+      "mechanics": ["reading_comprehension"],
+      "standards": {"1": "RL.1.1", "2": "RL.2.1"}
+    },
+    "comp.vocab": {
+      "label": "Use and recognise grade-level vocabulary in context",
+      "strand": "comprehension", "grades": ["k", "1", "2"], "levels": ["identify", "apply"],
+      "mechanics": ["label_picture", "word_search", "fill_in_the_blank"],
+      "standards": {"k": "L.K.4", "1": "L.1.4", "2": "L.2.4"}
+    },
+    "comp.sentence_meaning": {
+      "label": "Read a sentence and match it to a picture or a missing word",
+      "strand": "comprehension", "grades": ["k", "1"], "levels": ["apply"],
+      "mechanics": ["read_and_match", "fill_in_the_blank"],
+      "standards": {"k": "RF.K.3c", "1": "RF.1.4a"}
+    },
+    "comp.sequence_story": {
+      "label": "Put story events in order and retell them",
+      "strand": "comprehension", "grades": ["k", "1", "2"], "levels": ["apply", "reason"],
+      "mechanics": ["sequence_123", "sentence_starter"],
+      "standards": {"k": "RL.K.2", "1": "RL.1.2", "2": "RL.2.5"}
+    },
+    "writing.trace_words": {
+      "label": "Trace and copy letters and words with correct formation",
+      "strand": "writing", "grades": ["prek", "k"], "levels": ["apply"],
+      "mechanics": ["trace_words", "trace_and_copy_words"],
+      "standards": {"prek": "PK.W.1", "k": "L.K.1a"}
+    },
+    "writing.trace_sentences": {
+      "label": "Trace and copy a short sentence with spacing",
+      "strand": "writing", "grades": ["k", "1"], "levels": ["apply"],
+      "mechanics": ["trace_sentences"],
+      "standards": {"k": "L.K.2a", "1": "L.1.2"}
+    },
+    "writing.label": {
+      "label": "Label a picture with the correct word",
+      "strand": "writing", "grades": ["prek", "k", "1"], "levels": ["apply"],
+      "mechanics": ["label_picture"],
+      "standards": {"prek": "PK.W.2", "k": "L.K.2d", "1": "L.1.2d"}
+    },
+    "writing.sentence": {
+      "label": "Write a complete sentence about a picture or prompt",
+      "strand": "writing", "grades": ["k", "1", "2"], "levels": ["apply", "reason"],
+      "mechanics": ["sentence_starter", "picture_sentence", "fill_in_the_blank"],
+      "standards": {"k": "W.K.3", "1": "W.1.3", "2": "W.2.3"}
+    },
+    "writing.list": {
+      "label": "Write a list on a theme",
+      "strand": "writing", "grades": ["k", "1", "2"], "levels": ["apply"],
+      "mechanics": ["list_writing"],
+      "standards": {"k": "W.K.8", "1": "W.1.8", "2": "W.2.8"}
+    },
+    "writing.opinion": {
+      "label": "State an opinion and give one reason",
+      "strand": "writing", "grades": ["1", "2"], "levels": ["reason"],
+      "mechanics": ["opinion_writing"],
+      "standards": {"1": "W.1.1", "2": "W.2.1"}
+    },
+    "writing.procedure": {
+      "label": "Write the steps of a simple procedure",
+      "strand": "writing", "grades": ["1", "2"], "levels": ["reason"],
+      "mechanics": ["how_to_writing"],
+      "standards": {"1": "W.1.7", "2": "W.2.7"}
+    },
+    "writing.letter": {
+      "label": "Write a short friendly letter",
+      "strand": "writing", "grades": ["1", "2"], "levels": ["apply"],
+      "mechanics": ["friendly_letter"],
+      "standards": {"1": "W.1.3", "2": "W.2.3"}
+    },
+    "writing.edit": {
+      "label": "Find and fix a mistake in a sentence",
+      "strand": "writing", "grades": ["1", "2"], "levels": ["reason"],
+      "mechanics": ["fix_sentence"],
+      "standards": {"1": "L.1.2", "2": "L.2.2"}
+    },
+    "readiness.visual_match": {
+      "label": "Match identical or mirrored pictures",
+      "strand": "readiness", "grades": ["prek", "k"], "levels": ["identify"],
+      "mechanics": ["match_same", "find_and_color"],
+      "standards": {"prek": "PK.SE.1", "k": "K.SE.1"}
+    },
+    "readiness.attention": {
+      "label": "Scan a busy field and find the target pictures",
+      "strand": "readiness", "grades": ["prek", "k"], "levels": ["identify"],
+      "mechanics": ["find_and_color", "color_by_code", "maze"],
+      "standards": {"prek": "PK.SE.2", "k": "K.SE.2"}
+    },
+    "readiness.fine_motor": {
+      "label": "Control a pencil: trace lines, shapes and dots in order",
+      "strand": "readiness", "grades": ["prek", "k"], "levels": ["apply"],
+      "mechanics": ["trace_shapes", "dot_to_dot", "trace_numbers"],
+      "standards": {"prek": "PK.FM.1", "k": "K.FM.1"}
+    },
+    "readiness.sorting": {
+      "label": "Sort pictures into two named groups",
+      "strand": "readiness", "grades": ["prek", "k"], "levels": ["apply"],
+      "mechanics": ["category_sort"],
+      "standards": {"prek": "PK.MD.3", "k": "K.MD.B.3"}
+    }
+  },
+  "profiles": {
+    "_readme": "Gate thresholds per page count. `strands` is the number of different strands a packet must touch, `skills` the number of distinct skill codes, `max_share` the largest share of pages one strand may take, `levels` the cognitive levels that must each appear at least once (reason is optional for prek/k).",
+    "default": {"strands": 3, "skills": 6, "max_share": 0.5, "levels": ["apply"], "reason_from": ["1", "2"]},
+    "short": {"pages_below": 10, "strands": 2, "skills": 4, "max_share": 0.6, "levels": [], "reason_from": []}
+  }
+}

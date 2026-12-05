@@ -1,0 +1,12 @@
+{
+ "label": "Old wood desk (small crayons + pencils, top and bottom)",
+ "theme": "wood",
+ "neutral": true,
+ "slots": {
+  "hero": {
+   "note": "wood table, small crayons/pencils along top and bottom edges, middle empty",
+   "hand": false,
+   "has_paper": false
+  }
+ }
+}

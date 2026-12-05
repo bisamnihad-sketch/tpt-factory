@@ -1,0 +1,5 @@
+{"grade_label": "KINDERGARTEN", "pages": 24, "out_dir": "out",
+ "assets": [
+  {"name": "cover", "title": "PUMPKIN|LIFE CYCLE", "sub": "NO PREP KINDERGARTEN PACKET", "scene": "scenes/desk-empty.jpg", "pages": ["hi/p-04.png"], "hand": false},
+  {"name": "thumb-1", "title": "PUMPKIN|LIFE CYCLE", "sub": "NO PREP KINDERGARTEN PACKET", "scene": "scenes/desk-empty.jpg", "pages": ["hi/p-06.png"], "hand": false},
+  {"name": "thumb-3", "title": "ANSWER KEYS", "sub": "A KEY FOR EVERY ACTIVITY", "scene": "scenes/desk-empty.jpg", "pages": ["hi/p-04.png", "hi/p-15.png"], "hand": false}]}

@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Oak &amp; Wonder Studio · Control Center</title>
+<meta name="color-scheme" content="light dark">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="description" content="Oak &amp; Wonder Studio TpT operator console: search term research, build orders, product pipeline and connections.">
+<script src="/static/theme-boot.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/theme.css?v=studio-3">
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="mobile-bar">
+  <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation" aria-expanded="false">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <span class="mobile-brand"><span class="brand-mark brand-mark-sm" aria-hidden="true">OW</span><strong>Oak &amp; Wonder</strong></span>
+  <span class="mobile-badge" id="mobileActiveBadge" hidden></span>
+</header>
+<div class="rail-scrim" id="railScrim" hidden></div>
+
+<div class="app">
+  <!-- ============================================================ rail -->
+  <aside class="rail" id="rail">
+    <div class="rail-brand">
+      <span class="brand-mark" aria-hidden="true">O<span>&amp;</span>W</span>
+      <span class="brand-text">
+        <span class="brand-name">Oak &amp; Wonder</span>
+        <span class="brand-sub" id="sub">Studio Console</span>
+        <span class="brand-use" id="useToday" hidden></span>
+      </span>
+    </div>
+
+    <nav class="rail-nav" role="tablist" aria-label="Sections">
+      <button type="button" class="tab on" data-t="discover" role="tab" aria-selected="true" aria-controls="discover" aria-label="Discover">
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+        <span class="nav-label">Discover</span>
+      </button>
+      <button type="button" class="tab" data-t="orders" role="tab" aria-selected="false" aria-controls="orders" aria-label="Orders">
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg></span>
+        <span class="nav-label">Orders</span>
+        <span class="nav-badge" id="navActiveBuilds" hidden></span>
+      </button>
+      <button type="button" class="tab" data-t="products" role="tab" aria-selected="false" aria-controls="products" aria-label="Products">
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+        <span class="nav-label">Products</span>
+      </button>
+      <button type="button" class="tab" data-t="bundles" role="tab" aria-selected="false" aria-controls="bundles" aria-label="Bundles">
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 17.5 9 4.5 9-4.5"/></svg></span>
+        <span class="nav-label">Bundles</span>
+      </button>
+
+      <div class="rail-sep" id="railAdminSep" hidden></div>
+
+      <button type="button" class="tab" data-t="settings" id="tabsettings" role="tab" aria-selected="false" aria-controls="settings" aria-label="Brand" hidden>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6Z"/></svg></span>
+        <span class="nav-label">Brand</span>
+      </button>
+      <button type="button" class="tab" data-t="admin" id="tabadmin" role="tab" aria-selected="false" aria-controls="admin" aria-label="Users" hidden>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <span class="nav-label">Users</span>
+      </button>
+      <button type="button" class="tab" data-t="catalog" id="tabcatalog" role="tab" aria-selected="false" aria-controls="catalog" aria-label="Catalogue" hidden>
+        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
+        <span class="nav-label">Catalogue</span>
+      </button>
+    </nav>
+
+    <div class="rail-foot">
+      <div class="acct" id="acct" hidden>
+        <span class="acct-mail" id="acctEmail" title=""></span>
+        <div class="acct-row">
+          <button type="button" class="acct-btn" id="acctInfo">Account</button>
+          <button type="button" class="acct-btn" id="acctPw">Password</button>
+          <button type="button" class="acct-btn" id="acctOut">Sign out</button>
+        </div>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch colour theme">
+        <span class="theme-ico" aria-hidden="true">☾</span><span class="theme-lbl">Dark mode</span>
+      </button>
+      <p class="rail-note">Studio server connected</p>
+    </div>
+  </aside>
+
+  <!-- ============================================================ shell -->
+  <div class="shell">
+    <main id="main">
+
+      <!-- ======================================================== discover -->
+      <section id="discover" class="panel on" role="tabpanel" aria-label="Discover">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Live market research</p>
+            <h1>Discover product demand</h1>
+            <p class="lede">TPT's own suggestion order with the market signals already captured for each term. Live mode keeps TPT's ranking exactly; curated mode ranks the same rows by opportunity score. Pick a row, or search any phrase, to start an order.</p>
+          </div>
+          <div class="head-actions">
+            <p class="muted small mono" id="discScan">Loading…</p>
+            <button type="button" class="btn btn-secondary" id="discCheckBatch">Check top unchecked</button>
+            <button type="button" class="btn btn-secondary" id="discRefresh">Refresh live data</button>
+            <button type="button" class="btn btn-primary" id="discBest">Find best opportunity</button>
+          </div>
+        </div>
+        <div class="notice" id="discPickBar" hidden></div>
+        <div class="notice" id="discQueueBar" hidden></div>
+
+        <div class="disc-shell">
+          <div class="disc-command" aria-label="Research controls">
+            <div class="seg" id="discModes" role="group" aria-label="Discover mode">
+              <button type="button" data-m="live" class="on" aria-pressed="true">TPT live</button>
+              <button type="button" data-m="opportunities" aria-pressed="false">Curated opportunities</button>
+            </div>
+            <div class="disc-search">
+              <input id="discTerm" class="field" type="text" placeholder="Exact buyer phrase" aria-label="Search a term" autocomplete="off">
+              <button type="button" class="btn btn-primary" id="discSearch">Search</button>
+              <button type="button" class="btn btn-secondary" id="discTopList">Top list</button>
+            </div>
+            <div class="disc-seedtrail">Source <b id="discSeedLabel">TPT top suggestions</b></div>
+          </div>
+
+          <div class="disc-results">
+            <div class="disc-results-head">
+              <div>
+                <h2 id="discTitle">TPT Live Suggestions</h2>
+                <p id="discCopyLive" class="disc-modecopy">Exact TPT provider rank. Market signals enrich rows but never change their order.</p>
+                <p id="discCopyOpp" class="disc-modecopy" hidden>A calibrated working list: demand, competition, listing depth and evidence quality, ranked by score.</p>
+              </div>
+              <span class="muted small mono" id="discCount"></span>
+            </div>
+
+            <div class="disc-table-card">
+              <div class="thead-disc" id="discThead"></div>
+              <div class="tlist" id="discRows" aria-live="polite">
+                <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              </div>
+            </div>
+            <div class="d-more" id="discMore"></div>
+            <p class="disc-note">Confidence = page-1 sample depth × freshness. Sales (est) needs a sampled Top-10 audit this workspace does not run yet, so it stays blank instead of guessing.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== orders -->
+      <section id="orders" class="panel" role="tabpanel" aria-label="Orders">
+        <div class="page-head">
+          <div class="page-title">
+            <h1>Orders &amp; live builds</h1>
+            <p class="lede">Track active packet builds step by step, review blueprints, or queue new packets for the studio server.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="toggleBatchForm" aria-expanded="false">Batch (up to 5)</button>
+            <button type="button" class="btn btn-primary" id="toggleOrderForm" aria-expanded="false">+ New order</button>
+          </div>
+        </div>
+
+        <div class="card form-card collapsible-form" id="orderFormCard" hidden>
+          <div class="form-head">
+            <h2 class="subhead">New order</h2>
+            <button type="button" class="btn btn-sm btn-ghost" id="closeOrderForm">Close</button>
+          </div>
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <span class="label" id="oterm-l">Term <span class="opt">chosen in Discover</span></span>
+              <div class="picked">
+                <input id="oterm" type="hidden">
+                <span class="picked-term none" id="otermv">No term chosen yet</span>
+                <button type="button" class="btn btn-secondary btn-sm" id="otodisc">Choose in Discover</button>
+              </div>
+              <p class="hint" id="owarn"></p>
+              <p class="hint warn" id="odup" hidden></p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="opages">Activity pages</label>
+              <div class="inline">
+                <input id="opages" class="field field-narrow" type="number" min="1" value="20">
+                <span class="hint">each gets its own answer key page</span>
+              </div>
+              <p class="hint warn" id="ocap" hidden></p>
+            </div>
+            <div class="field-wrap">
+              <span class="label" id="ogr-label">Grades</span>
+              <div class="chips" id="ogr" role="group" aria-labelledby="ogr-label"></div>
+            </div>
+            <div class="field-wrap span2">
+              <label class="label" for="onotes">Notes <span class="opt">optional</span></label>
+              <textarea id="onotes" class="field" rows="2" placeholder="Anything the builder should know about this pack…"></textarea>
+            </div>
+            <div class="field-wrap span2" hidden>
+              <label class="inline" style="cursor:pointer;gap:8px">
+                <input id="oblueprint" type="checkbox">
+                <span><b>Blueprint + 1 Sample Page gate</b> <span class="muted small">— stop after planning &amp; 1 sample page (p4) so you can approve before full art spend</span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="order-preview empty" id="otext">Pick a term, at least one grade and a page count.</div>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="oadd">Add to queue</button>
+            <button type="button" class="btn btn-secondary" id="ocopy">Copy order text</button>
+            <button type="button" class="btn btn-ghost" id="ocancel" hidden>Cancel edit</button>
+          </div>
+        </div>
+
+        <div class="card form-card collapsible-form" id="batchCard" hidden>
+          <div class="form-head">
+            <h2 class="subhead">Queue up to 5</h2>
+            <button type="button" class="btn btn-sm btn-ghost" id="closeBatchForm">Close</button>
+          </div>
+          <p class="hint" style="margin-bottom:12px">Pick up to 5 terms in Discover. Set grade, pages and notes here. Plan A is chosen for you. Starts are 10 minutes apart.</p>
+          <div id="batchRows"></div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" id="batchAdd">Choose in Discover</button>
+            <button type="button" class="btn btn-primary" id="batchGo">Queue builds</button>
+          </div>
+        </div>
+
+        <div id="qActive" class="active-builds" hidden></div>
+
+        <div class="toolbar ord-toolbar" id="ordToolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <div class="seg seg-sm" id="ordFilters" role="group" aria-label="Filter orders">
+              <button type="button" data-of="all" class="on" aria-pressed="true">All</button>
+              <button type="button" data-of="active" aria-pressed="false">Active</button>
+              <button type="button" data-of="attention" aria-pressed="false">Needs action</button>
+              <button type="button" data-of="done" aria-pressed="false">Done</button>
+            </div>
+            <input id="ordSearch" class="field search" type="search" placeholder="Search orders by term, grade, or ID…" aria-label="Search orders">
+            <span class="spacer"></span>
+            <span class="muted small mono" id="qcount"></span>
+          </div>
+        </div>
+        <div class="queue" id="qb" aria-live="polite">
+          <div class="skeleton-list" aria-hidden="true"><span></span><span></span></div>
+        </div>
+      </section>
+
+      <!-- ======================================================== products -->
+      <section id="products" class="panel" role="tabpanel" aria-label="Products">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Catalogue</p>
+            <h1>Watch the build</h1>
+            <p class="lede">Where each product sits in the studio pipeline, and what is still missing before it goes to TpT.</p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <input id="pq" class="field search" type="search" placeholder="Search products…" aria-label="Search products">
+            <select id="pstat" class="field" aria-label="Status filter"><option value="">All statuses</option></select>
+            <label class="inline-field">Sort by <select id="psortsel" class="field" aria-label="Sort products by"></select></label>
+            <span class="spacer"></span>
+            <span class="badge badge-active" id="pUpQueue" hidden></span>
+            <button type="button" class="btn btn-sm" id="pSyncLive" title="Check which local products are already live on your TpT storefront">Sync live TpT</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="pQueueBatch" title="Queue QA-passed un-uploaded products as private inactive TpT drafts">Queue un-uploaded</button>
+            <span class="muted small mono" id="pcnt"></span>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="tlist-head thead-products" id="thead-products">
+            <span class="th-thumb" aria-hidden="true"></span>
+            <button type="button" class="sh" data-ps="title">Product<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="grades">Grades<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-ps="pages">Pages<i aria-hidden="true"></i></button>
+            <button type="button" class="sh num" data-ps="activities" title="Activity pages / answer-key pages in the PDF">Activities / keys<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="built_by">Built by<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="built">Built<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="status">Status<i aria-hidden="true"></i></button>
+            <button type="button" class="sh" data-ps="qa_passed">QA<i aria-hidden="true"></i></button>
+            <span class="th-actions" aria-hidden="true">Actions</span>
+          </div>
+          <div class="tlist" id="pb" aria-live="polite">
+            <div class="skeleton-list" aria-hidden="true"><span></span><span></span><span></span></div>
+          </div>
+        </div>
+
+        <div class="card removed" id="premoved" hidden>
+          <h2 class="subhead">Recently removed</h2>
+          <p class="hint">Nothing is deleted. These folders sit in <code>_archive/removed-products/</code> and can be put back.</p>
+          <div id="prl"></div>
+        </div>
+      </section>
+
+      <!-- ======================================================== bundles -->
+      <section id="bundles" class="panel" role="tabpanel" aria-label="Bundles">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Smart packaging</p>
+            <h1>Bundle organizer</h1>
+            <p class="lede">Automatically groups your finished products by grade, season and subject so you can validate the included packets and launch a Bundle Order in one click.</p>
+          </div>
+          <div class="head-actions">
+            <button type="button" class="btn btn-secondary" id="bndCustomBtn">+ Custom bundle</button>
+            <button type="button" class="btn btn-ghost" id="bndRefresh">Refresh</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="subhead">Suggested bundles</h2>
+          <span class="muted small mono" id="bndCount"></span>
+        </div>
+        <div class="bnd-grid" id="bndSuggested" aria-live="polite">
+          <div class="skeleton-list" aria-hidden="true"><span></span><span></span></div>
+        </div>
+
+        <div class="section-head">
+          <h2 class="subhead">Existing bundles in catalogue</h2>
+          <span class="muted small mono" id="bndExistingCount"></span>
+        </div>
+        <div id="bndExisting" aria-live="polite"></div>
+      </section>
+
+      <!-- ======================================================== admin -->
+      <!-- ======================================================== settings -->
+      <section id="settings" class="panel" role="tabpanel" aria-label="Settings">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Your brand</h1>
+            <p class="lede">Every page footer, cover and thumbnail your builds produce uses these values. The store name is what buyers see.</p>
+          </div>
+        </div>
+
+        <div class="card form-card">
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="brName">Store name</label>
+              <input id="brName" class="field" autocomplete="off" placeholder="Your shop name">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brHeader">Header colour</label>
+              <input id="brHeader" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brStrip">Strip colour</label>
+              <input id="brStrip" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brCoral">Marketing band</label>
+              <input id="brCoral" class="field" type="color">
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="brCream">Marketing background</label>
+              <input id="brCream" class="field" type="color">
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary" id="brSave">Save brand</button>
+            <span class="muted small" id="brState" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <!-- ---------------- brand style: layout, fonts, footer, colours ---------------- -->
+        <div class="page-head" style="margin-top:28px">
+          <div class="page-title">
+            <p class="kicker">Style</p>
+            <h1>Look &amp; layout</h1>
+            <p class="lede">The layout engine your covers and thumbnails render from. Pick a template, the two faces, footer treatment and palette, preview it on a real packet, then save. Saving switches new builds to this look; <b>Reset</b> returns to the coded studio default.</p>
+          </div>
+        </div>
+
+        <div class="card form-card">
+          <div id="bs-warn" class="notice" hidden></div>
+          <div class="form-grid">
+            <div class="field-wrap span2">
+              <label class="label" for="bsTemplate">Layout template</label>
+              <select id="bsTemplate" class="field"></select>
+              <p class="hint" id="bsTemplateHint"></p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleFont">Heading font</label>
+              <select id="bsTitleFont" class="field"></select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBodyFont">Body font</label>
+              <select id="bsBodyFont" class="field"></select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBoldFont">Bold font</label>
+              <select id="bsBoldFont" class="field"></select>
+              <p class="hint">Used wherever body text is bold — footers, strips, badges. Leave on "Same as body" to use one face.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleScale">Title size <span class="muted mono" id="bsTitleScaleVal">100%</span></label>
+              <input id="bsTitleScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Scales the fitted title. Long titles still shrink to fit the band.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBodyScale">Body size <span class="muted mono" id="bsBodyScaleVal">100%</span></label>
+              <input id="bsBodyScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Badges, subtitle strips and running text.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterScale">Footer size <span class="muted mono" id="bsFooterScaleVal">100%</span></label>
+              <input id="bsFooterScale" class="field" type="range" min="70" max="160" step="5" value="100">
+              <p class="hint">Store name and page count in the footer bar.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsHeaderH">Header height <span class="muted mono" id="bsHeaderHVal">100%</span></label>
+              <input id="bsHeaderH" class="field" type="range" min="60" max="220" step="5" value="100">
+              <p class="hint">Depth of the title band. Scales each template's own band, so it stays right on every layout and canvas size.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterH">Footer height <span class="muted mono" id="bsFooterHVal">100%</span></label>
+              <input id="bsFooterH" class="field" type="range" min="60" max="220" step="5" value="100">
+              <p class="hint">Depth of the footer bar, independent of its text size.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleCase">Title case</label>
+              <select id="bsTitleCase" class="field">
+                <option value="upper">UPPERCASE</option>
+                <option value="title">Title Case</option>
+                <option value="as-is">As typed</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsTitleWeight">Heading weight</label>
+              <select id="bsTitleWeight" class="field">
+                <option>400</option><option>500</option><option>600</option>
+                <option>700</option><option>800</option><option>900</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooter">Footer style</label>
+              <select id="bsFooter" class="field">
+                <option value="split">Split (white | black)</option>
+                <option value="solid">Solid band</option>
+                <option value="minimal">Minimal</option>
+                <option value="corner-tag">Corner tag</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsFooterPos">Footer position</label>
+              <select id="bsFooterPos" class="field">
+                <option value="bottom">Bottom</option>
+                <option value="top">Top</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsBadge">Badge</label>
+              <select id="bsBadge" class="field">
+                <option value="pill">Pill</option>
+                <option value="box">Box</option>
+                <option value="ribbon">Ribbon</option>
+                <option value="starburst">Starburst</option>
+                <option value="none">None</option>
+              </select>
+            </div>
+            <div class="field-wrap">
+              <label class="label">Treatments</label>
+              <label class="inline" style="cursor:pointer;gap:8px;display:flex;margin-top:8px">
+                <input type="checkbox" id="bsFrame"> <span class="small">Thin frame</span>
+              </label>
+              <label class="inline" style="cursor:pointer;gap:8px;display:flex;margin-top:6px">
+                <input type="checkbox" id="bsHand"> <span class="small">Child's hand in photos</span>
+              </label>
+            </div>
+          </div>
+
+          <h2 class="h2" style="margin:18px 0 8px">Page on the desk</h2>
+          <p class="hint" id="bsPageHint" style="margin:0 0 10px">
+            How the interior page sits on the photographed desk. Customise it, preview, then
+            <b>Make this the default</b> to keep it.
+          </p>
+          <div class="form-grid">
+            <div class="field-wrap">
+              <label class="label" for="bsPageMode">Placement</label>
+              <select id="bsPageMode" class="field">
+                <option value="print">Print on paper (default)</option>
+                <option value="overlay">Overlay on photographed sheets</option>
+              </select>
+              <p class="hint">Print multiplies the ink into a real paper texture at an exact letter rect.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageW">Page size <span class="muted mono" id="bsPageWVal">38%</span></label>
+              <input id="bsPageW" class="field" type="range" min="20" max="55" step="1" value="38">
+              <p class="hint">Width as a share of the photo panel. 36–40% reads like a real sheet.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageY">Vertical position <span class="muted mono" id="bsPageYVal">0%</span></label>
+              <input id="bsPageY" class="field" type="range" min="-15" max="15" step="1" value="0">
+              <p class="hint">Nudge the page up or down from dead centre.</p>
+            </div>
+            <div class="field-wrap">
+              <label class="label" for="bsPageShadow">Edge shadow <span class="muted mono" id="bsPageShadowVal">55%</span></label>
+              <input id="bsPageShadow" class="field" type="range" min="0" max="100" step="5" value="55">
+              <p class="hint">Contact and cast shadow under the paper.</p>
+            </div>
+          </div>
+          <div class="form-actions" style="margin-top:10px">
+            <button type="button" class="btn" id="bsPageDefault">Make this the default</button>
+            <button type="button" class="btn btn-ghost" id="bsPageReset">Reset placement</button>
+            <span class="muted small" id="bsPageState"></span>
+          </div>
+
+          <h2 class="h2" style="margin:18px 0 8px">Palette</h2>
+          <div class="form-grid" id="bsColors"></div>
+
+          <div class="form-actions" style="margin-top:16px">
+            <button type="button" class="btn" id="bsPreview">Preview</button>
+            <button type="button" class="btn btn-primary" id="bsSaveStyle">Save look</button>
+            <button type="button" class="btn btn-ghost" id="bsReset">Reset to studio default</button>
+            <span class="muted small" id="bsState" aria-live="polite"></span>
+          </div>
+          <div id="bsPrev" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-top:14px"></div>
+        </div>
+      </section>
+
+      <section id="admin" class="panel" role="tabpanel" aria-label="Admin">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Users</h1>
+            <p class="lede">Every seller account starts here — nobody can sign up on their own. Set the daily product limit, reset a password, disable access, or remove a user. Removing a user keeps their files for 30 days.</p>
+          </div>
+          <div class="head-actions">
+            <span class="muted small mono" id="admReset"></span>
+            <button type="button" class="btn btn-primary" id="admNew">New user</button>
+          </div>
+        </div>
+
+        <div class="cat-kpis" id="admHealth">
+          <div class="cat-kpi"><span class="cat-kpi-n" id="ahQueue">—</span><span class="cat-kpi-l">Queue (active / waiting)</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="ahUsers">—</span><span class="cat-kpi-l">Active accounts</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="ahDisk">—</span><span class="cat-kpi-l">Disk free</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="ahRam">—</span><span class="cat-kpi-l">RAM available</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="ahBackup">—</span><span class="cat-kpi-l">Latest DB backup</span></div>
+        </div>
+        <div id="admSubsystems" class="inline" style="gap:8px;flex-wrap:wrap;margin:0 0 12px"></div>
+        <div id="admAlerts" class="inline-alert warn" hidden style="margin:0 0 12px"></div>
+
+        <div class="card table-card" id="admBuildsCard" style="margin-bottom:16px">
+          <div class="toolbar" style="padding:12px 14px;border-bottom:1px solid var(--line);margin:0">
+            <div class="toolbar-row toolbar-wrap">
+              <strong>Live build queue</strong>
+              <span class="muted small mono" id="admBuildSummary"></span>
+              <div class="seg seg-sm" id="admBuildFilter" role="group" aria-label="Filter builds">
+                <button type="button" data-bf="active" class="on" aria-pressed="true">Active &amp; Queued</button>
+                <button type="button" data-bf="owner" aria-pressed="false">Oak &amp; Wonder</button>
+                <button type="button" data-bf="saas" aria-pressed="false">SaaS users</button>
+                <button type="button" data-bf="all" aria-pressed="false">All recent</button>
+              </div>
+              <span class="spacer"></span>
+              <button type="button" class="btn btn-sm" id="admBuildsReload">Refresh</button>
+            </div>
+          </div>
+          <div class="tscroll">
+            <table class="adm reflow" id="admBuildsTable">
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col">Order / Term</th>
+                  <th scope="col">Status &amp; Stage</th>
+                  <th scope="col">Elapsed</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admBuildRows"><tr><td colspan="5" class="muted">Loading builds…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row">
+            <input id="admQ" class="field search" type="search" placeholder="Search email or store…" aria-label="Search users">
+            <span class="muted small mono" id="admCount"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn" id="admSettingsBtn">Queue settings</button>
+            <button type="button" class="btn" id="admAuditBtn">Audit log</button>
+            <button type="button" class="btn" id="admReload">Refresh</button>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="tscroll">
+            <table class="adm reflow" id="admTable">
+              <thead>
+                <tr>
+                  <th scope="col">Email</th>
+                  <th scope="col">Store</th>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="r">Daily</th>
+                  <th scope="col" class="r">Monthly</th>
+                  <th scope="col">Builds / Cost</th>
+                  <th scope="col">Last login</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="admRows"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== catalogue -->
+      <section id="catalog" class="panel" role="tabpanel" aria-label="Catalogue">
+        <div class="page-head">
+          <div class="page-title">
+            <p class="kicker">Owner only</p>
+            <h1>Catalogue</h1>
+            <p class="lede">How many products each account has made, and exactly which ones. Counted from each seller's own workspace — the same folders their Products tab shows.</p>
+          </div>
+          <div class="head-actions">
+            <span class="muted small mono" id="catStamp"></span>
+            <button type="button" class="btn" id="catReload">Refresh</button>
+          </div>
+        </div>
+
+        <div class="cat-kpis" id="catKpis">
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kAccounts">—</span><span class="cat-kpi-l">Accounts</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kSellers">—</span><span class="cat-kpi-l">Sellers</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kProducts">—</span><span class="cat-kpi-l">Products on disk</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kPdf">—</span><span class="cat-kpi-l">With a PDF</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kDelivered">—</span><span class="cat-kpi-l">Delivered to Drive</span></div>
+          <div class="cat-kpi"><span class="cat-kpi-n" id="kBilled">—</span><span class="cat-kpi-l">Billed (all time)</span></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="toolbar-row toolbar-wrap">
+            <input id="catQ" class="field search" type="search" placeholder="Search seller, product, grade…" aria-label="Search catalogue">
+            <select id="catSeller" class="field" aria-label="Filter by seller"><option value="">All sellers</option></select>
+            <label class="inline-field">Sort by
+              <select id="catSort" class="field" aria-label="Sort by">
+                <option value="built">Newest build</option>
+                <option value="seller">Seller</option>
+                <option value="pages">Pages</option>
+                <option value="title">Title</option>
+              </select>
+            </label>
+            <span class="spacer"></span>
+            <span class="muted small mono" id="catCount"></span>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="tscroll">
+            <table class="adm cat reflow" id="catTable">
+              <thead>
+                <tr>
+                  <th scope="col" class="r">#</th>
+                  <th scope="col">Seller</th>
+                  <th scope="col" class="r">Products</th>
+                  <th scope="col" class="r">PDF</th>
+                  <th scope="col" class="r">Billed</th>
+                  <th scope="col" class="r">Failed</th>
+                  <th scope="col">Last build</th>
+                  <th scope="col">Limit</th>
+                  <th scope="col" class="r">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="catRows"><tr><td colspan="9" class="muted">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="catOverlap" hidden>
+          <h2 class="subhead">Same product, two sellers</h2>
+          <p class="hint">These accounts built the same search term in the same grade. They are competing for the same buyer — and so are you if the studio has one too.</p>
+          <div id="catOverlapBody"></div>
+        </div>
+      </section>
+
+      <footer class="foot">Oak &amp; Wonder Studio · Control Center</footer>
+    </main>
+  </div>
+</div>
+
+<!-- ============================================================ overlays -->
+
+<div class="toast-stack" id="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+
+
+<div class="detail-wrap" id="pdet" hidden>
+  <div class="scrim" data-close="pdet"></div>
+  <aside class="detail-pane" role="dialog" aria-modal="true" aria-label="Product details">
+    <button type="button" class="btn btn-sm btn-ghost icon-btn pdet-x" id="pdetx" data-close="pdet" aria-label="Close details">✕</button>
+    <div id="pdetb"></div>
+  </aside>
+</div>
+
+<div class="lightbox" id="plb" hidden role="dialog" aria-modal="true" aria-label="Image viewer" tabindex="-1">
+  <button type="button" class="lb-nav prev" data-lb="prev" aria-label="Previous image">‹</button>
+  <figure>
+    <img id="plbimg" alt="">
+    <figcaption id="plbcap"></figcaption>
+  </figure>
+  <button type="button" class="lb-nav next" data-lb="next" aria-label="Next image">›</button>
+  <button type="button" class="lb-close" data-lb="close" aria-label="Close image viewer">✕</button>
+</div>
+
+<dialog class="modal" id="modal" aria-labelledby="modaltitle">
+  <div class="modal-inner">
+    <header class="modal-head">
+      <h2 id="modaltitle"></h2>
+      <button type="button" class="btn btn-sm btn-ghost icon-btn" data-modal-close aria-label="Close dialog">✕</button>
+    </header>
+    <div class="modal-body" id="modalbody"></div>
+    <footer class="modal-foot" id="modalfoot"></footer>
+  </div>
+</dialog>
+
+<noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
+
+<script defer src="/static/theme-toggle.js?v=2"></script>
+<script defer src="/static/app.js?v=5"></script>
+<script defer src="/static/discover.js?v=4"></script>
+<script defer src="/static/admin.js?v=5"></script>
+<script defer src="/static/catalog.js?v=5"></script>
+<script defer src="/static/blueprints.js?v=4"></script>
+<script defer src="/static/orders.js?v=8"></script>
+<script defer src="/static/products.js?v=4"></script>
+<script defer src="/static/bundles.js?v=4"></script>
+<script defer src="/static/settings.js?v=3"></script>
+<script defer src="/static/brandstyle.js?v=2"></script>
+</body>
+</html>

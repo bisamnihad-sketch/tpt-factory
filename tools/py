@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#
+# Run the workspace Python without activating the virtual environment.
+#
+#   tools/py tools/scripts/build_product.py --slug my-product --html build/my-product/pages.html
+#
+# Equivalent to activating .venv first and then typing python3.
+# Exists so that a new terminal does not need to remember activation.
+
+set -euo pipefail
+
+WORKSPACE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+PYTHON="$WORKSPACE/.venv/bin/python"
+[ -x "$PYTHON" ] || PYTHON="$WORKSPACE/.venv/Scripts/python.exe"
+
+if [ ! -x "$PYTHON" ]; then
+  echo "No virtual environment found at $WORKSPACE/.venv" >&2
+  echo "Run this first:  bash tools/setup.sh" >&2
+  exit 1
+fi
+
+exec "$PYTHON" "$@"

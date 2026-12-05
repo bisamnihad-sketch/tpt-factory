@@ -1,0 +1,22 @@
+{
+ "label": "Autumn desk (approved AraCraft set)",
+ "theme": "autumn",
+ "neutral": false,
+ "slots": {
+  "hero": {
+   "source": "shared/scenes/packs/autumn/hero.jpg"
+  },
+  "two-a": {
+   "source": "shared/scenes/packs/autumn/two-a.jpg"
+  },
+  "two-b": {
+   "source": "shared/scenes/packs/autumn/two-b.jpg"
+  },
+  "two-c": {
+   "source": "shared/scenes/packs/autumn/two-c.jpg"
+  },
+  "two-d": {
+   "source": "shared/scenes/packs/autumn/two-d.jpg"
+  }
+ }
+}

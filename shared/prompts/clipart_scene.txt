@@ -1,0 +1,3 @@
+# Small scene for coloring / I-spy pages. {subject} = e.g. "a pumpkin patch with three pumpkins and a fence"
+# Used by: tools/ow art  (scene art is thickened 2 px after cleanup)
+Bold coloring book page of {subject}, for preschool and kindergarten children. Thick bold black outlines, simple shapes, every area fully closed so it can be colored, solid white fill inside all lines, no shading, no gray, no hatching, no gradients, no color. Few large objects, little detail, cute friendly style. Plain pure white background. No text, no letters, no numbers, no words, no watermark, no border, no frame.

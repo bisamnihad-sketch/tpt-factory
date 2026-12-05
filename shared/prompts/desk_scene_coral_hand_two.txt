@@ -1,0 +1,13 @@
+# CORAL + HAND (default thumbnails): two blank sheets + a child's hand. Wide 16:9 ("landscape": true).
+# {props}: props spread on the wood BESIDE the two sheets (left and right), never on the paper.
+# {hand_side} = right | bottom-right | left | bottom-left. {pose}: see pose variants below.
+# Pose variants (use a different one per asset so the set never repeats):
+#   thumb-1 : left, "pointing with the index finger at the lower-left area of the left sheet, other fingers gently curled"
+#   thumb-2 : bottom-right, "holding a yellow pencil as if writing near the lower-right of the right sheet"
+#   thumb-3 : bottom-left, "holding an orange wax crayon in a tripod grip, tip on the lower-left of the LEFT sheet" (never on the key page)
+#   thumb-4 : right, "resting loosely, a yellow pencil held lightly, pausing between words on the right sheet"
+# FRAMING IS LOAD-BEARING (same rule as the single-sheet template): the cover/thumbs warp the photo so
+# the blank sheets become the real pages across a 1600x1010 panel. Keep the sheets straight to the camera,
+# roughly 55-65% of the image height, with wide bare wood above, below and beside them, or the warp samples
+# outside the photo and the compositor has to invent pixels.
+Realistic top-down flat-lay photo of a warm honey oak wooden desk, soft window light from the upper left. Two blank white US-letter sheets side by side in the center, portrait and square to the camera, aligned straight with the frame edges, not overlapping, with a small gap between them, all eight corners visible, the two sheets together filling about 60% of the image height, generous bare wood visible above, below and to the left and right of them, the wood reaching every edge of the frame. Small props spread across that bare wood on BOTH sides of the sheets, well clear of the paper: {props}. A realistic hand of a 5-6 year old child with a cream chunky knit sweater cuff enters from the {hand_side} edge, {pose}. Exactly five fingers, natural skin, anatomically correct; only the hand and wrist are visible, no face. Paper completely blank, no text, no logos, no tape.

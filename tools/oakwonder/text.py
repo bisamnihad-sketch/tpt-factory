@@ -113,6 +113,13 @@ def build_prompt(kind: str, brief: dict, brief_path: Path | None = None) -> str:
             block = variety_block(Path(brief_path))
         except Exception as e:                      # never fail a build on the prompt aid
             block = f"ACTIVITY VARIETY: use varied types; the concrete peer list is unavailable ({e})."
+        try:
+            from . import curriculum as CU
+            cblock = CU.prompt_block(brief)
+            if cblock:
+                block = (block + "\n\n" + cblock) if block else cblock
+        except Exception as e:                      # same: the gate is authoritative, not the prompt
+            block = (block + f"\n\nCURRICULUM: use the curriculum map ({e}).").strip()
     return out.replace("{VARIETY_RULES}", block)
 
 def ask(prompt: str) -> str:

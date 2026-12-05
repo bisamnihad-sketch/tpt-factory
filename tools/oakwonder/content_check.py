@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import art as ART, grade as GR, mqa, packet as PK
 from . import variety as VY
+from . import curriculum as CU
 from . import corpus as CO
 
 # The list param each renderer needs, by its contract name. packet._params also accepts the
@@ -461,6 +462,17 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         soft.extend(variety_res.get("errors") or [])
         warnings.extend(variety_res.get("warnings") or [])
 
+    # Curriculum coverage (see curriculum.py): variety proves the pages are different from each
+    # other; this proves they teach something in particular, at the right grade, with the right
+    # renderer. A packet with no curriculum stream is math-and-literacy in name only.
+    curriculum_res = {}
+    try:
+        curriculum_res = CU.audit_path(p.parent, C)
+    except Exception as e:
+        warnings.append(f"curriculum check skipped: {e}")
+    soft.extend(curriculum_res.get("errors") or [])
+    warnings.extend(curriculum_res.get("warnings") or [])
+
     # Catalogue repeats (see corpus.py): variety.py compares against ONE workspace; this compares the
     # packet with every product the studio and its sellers have made for an overlapping grade.
     corpus_res = {}
@@ -511,6 +523,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         "cached_clipart_matches": cache_hits,
         "available_shared_clipart_count": len(ART.available_clipart()),
         "variety": variety_res,
+        "curriculum": curriculum_res,
         "catalogue_repeats": corpus_res.get("repeats") or [],
     }
 

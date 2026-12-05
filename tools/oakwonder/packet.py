@@ -1317,6 +1317,163 @@ def act_word_search(art, p):
         return b, o
     return fn
 
+def act_word_problem(art, p):
+    """A story problem the child must read, work and answer.
+
+    params: items [{story, answer, art?, unit?}] up to 3. The picture identifies the
+    problem, it is not a counting aid: the numbers live in the text, and the answer key
+    writes the answer on the line. A story that will not fit three lines is refused
+    instead of clipped - a truncated problem is unsolvable, not ugly.
+    """
+    items = (p.get("items") or [])[:3]
+
+    def fn(k):
+        b = o = ""
+        slots = fill_rows(len(items), 252, top=190)
+        for i, it in enumerate(items):
+            y, h = slots[i]
+            b += box(60, y, 696, h)
+            has_art = bool(it.get("art"))
+            if has_art:
+                b += art.img(76, y + 22, 108, 108, it["art"])
+            tx = 206 if has_art else 84
+            chars = max(20, int((736 - tx) / (22 * 0.55)))
+            lines = wrap_free_text(it.get("story") or "", chars)
+            if len(lines) > 3:
+                raise ValueError("story needs %d lines at 22px; shorten it to three" % len(lines))
+            for j, line in enumerate(lines):
+                b += T(tx, y + 40 + j * 30, line, 22, "start")
+            wy = y + 40 + len(lines) * 30 + 10
+            wh = max(52, y + h - 62 - wy)
+            b += box(tx, wy, 260, wh, 10, 2, dash=True)
+            b += T(tx + 10, wy + 20, "Show your work", 13, "start", fill="#8A8A8A")
+            ay = y + h - 22
+            b += T(tx, ay, "Answer:", 22, "start", True)
+            b += ln(tx + 112, ay + 4, 110, 2)
+            ans = str(it.get("answer", ""))
+            o += A(tx + 167, ay - 2, ans, fit_size(ans, 104, 40))
+        return b, o
+
+    return fn
+
+
+def act_rhyme(art, p):
+    """Hear a word, circle the picture that rhymes with it.
+
+    params: rows [{word, art, choices: [{word, art, rhyme: true|false}], answer?}] up to 3.
+    The teacher reads the target word; the page never asks a PreK child to read it alone.
+    The key circles the rhyming picture, which is the whole answer.
+    """
+    rows = (p.get("rows") or [])[:3]
+
+    def fn(k):
+        b = o = ""
+        slots = fill_rows(len(rows), 240, top=190)
+        for i, row in enumerate(rows):
+            y, h = slots[i]
+            b += box(60, y, 696, h)
+            if row.get("art"):
+                b += art.img(82, y + 18, 120, 120, row["art"])
+            b += T(142, y + h - 26, str(row.get("word") or ""), 28, bold=True)
+            b += f"<line x1='232' y1='{y + 16}' x2='232' y2='{y + h - 16}' stroke='#000' stroke-width='1.5'/>"
+            choices = (row.get("choices") or [])[:3]
+            ans = row.get("answer")
+            for ci, ch in enumerate(choices):
+                cx = 250 + 162 * ci + 81
+                if ch.get("art"):
+                    b += art.img(cx - 66, y + 18, 132, 118, ch["art"])
+                b += T(cx, y + h - 26, str(ch.get("word") or ""), 24, bold=True)
+                if ans is None:
+                    hit = bool(ch.get("rhyme"))
+                else:
+                    hit = (str(ch.get("word") or "") == str(ans)) or (isinstance(ans, int) and ci == ans)
+                if hit:
+                    o += AO(cx, y + 77, 74, 66)
+        return b, o
+
+    return fn
+
+
+def act_blends_cvce(art, p):
+    """Finish a word by writing its blend (or its silent e).
+
+    params: bank [bl, fl, gr, st], items [{word, answer, art}], mode "blend" (default) or "cvce".
+    The blank is the only thing the child writes, so the key can put the answer exactly on it.
+    """
+    items = (p.get("items") or [])[:4]
+    mode = str(p.get("mode") or "blend").strip().lower()
+    bank = [str(x) for x in (p.get("bank") or [])]
+
+    def fn(k):
+        b = o = ""
+        top = 200
+        if bank and mode == "blend":
+            b += box(60, 182, 696, 64)
+            b += T(84, 222, "Blends", 20, "start", True)
+            txt = "   \u2022   ".join(bank)
+            b += T(206, 222, txt, fit_size(txt, 500, 26), "start", bold=True)
+            top = 266
+        slots = fill_rows(len(items), 168, top=top)
+        for i, it in enumerate(items):
+            y, h = slots[i]
+            b += box(60, y, 696, h)
+            if it.get("art"):
+                b += art.img(76, y + 16, 104, 104, it["art"])
+            word = str(it.get("word") or "")
+            ans = str(it.get("answer") or (word[:2] if mode == "blend" else word[-1:]))
+            base = y + h / 2 + 16
+            if mode == "blend":
+                # the blank is sized to the answer, so a 2-letter blend does not leave a
+                # 4-letter hole that invites the child to write something longer
+                bw = max(64, len(ans) * 34)
+                b += ln(238, base + 4, bw, 3)
+                b += T(238 + bw + 10, base, word[len(ans):], 40, "start", bold=True)
+                o += A(238 + bw / 2, base - 4, ans, fit_size(ans, bw - 8, 42))
+            else:
+                stem = word[:-(len(ans) or 1)]
+                b += T(238, base, stem, 40, "start", bold=True)
+                b += ln(238 + _tw(stem, 40) + 10, base + 4, 64, 3)
+                ox = 238 + _tw(stem, 40) + 42
+                o += A(ox, base - 4, ans, 40)
+        return b, o
+
+    return fn
+
+
+def act_vowel_teams(art, p):
+    """Pick the correct spelling of a vowel-team word, then write it.
+
+    params: items [{word, misspell, art?}] up to 4. Two spellings per row, one correct;
+    the key circles it and writes the word on the line - no reading of a passage required,
+    so the page tests the team, not comprehension.
+    """
+    items = (p.get("items") or [])[:4]
+
+    def fn(k):
+        b = o = ""
+        slots = fill_rows(len(items), 168, top=190)
+        for i, it in enumerate(items):
+            y, h = slots[i]
+            b += box(60, y, 696, h)
+            if it.get("art"):
+                b += art.img(76, y + 16, 104, 104, it["art"])
+            word = str(it.get("word") or "")
+            miss = str(it.get("misspell") or "")
+            opts = [word, miss] if i % 2 == 0 else [miss, word]
+            for ci, opt in enumerate(opts[:2]):
+                bx = 224 + ci * 186
+                b += box(bx, y + 36, 168, 68, 10, 2)
+                b += T(bx + 84, y + 82, opt, fit_size(opt, 154, 30), bold=True)
+                if opt.lower() == word.lower():
+                    o += AO(bx + 84, y + 70, 80, 32)
+            b += T(614, y + 66, "Write it:", 16, "start")
+            b += ln(614, y + 106, 112, 2)
+            o += A(670, y + 102, word, fit_size(word, 108, 34))
+        return b, o
+
+    return fn
+
+
 def act_custom_svg(art, p):
     """For anything else: base_svg is the page, answer_svg is the red marks drawn ON TOP of it.
 
@@ -1335,8 +1492,12 @@ TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_c
          "trace_words": act_trace_words, "trace_and_copy_words": act_trace_and_copy_words, "trace_sentences": act_trace_sentences,
          "label_picture": act_label_picture, "sentence_starter": act_sentence_starter, "list_writing": act_list_writing,
          "reading_comprehension": act_reading_comprehension, "read_and_match": act_read_and_match,
-         "fill_in_the_blank": act_fill_in_the_blank, "letter_sound_write": act_letter_sound_write,
-         "syllable_clap": act_syllable_clap, "custom_svg": act_custom_svg}
+         "read_and_match": act_read_and_match, "fill_in_the_blank": act_fill_in_the_blank, "letter_sound_write": act_letter_sound_write,
+         "syllable_clap": act_syllable_clap, "custom_svg": act_custom_svg,
+         # Dec 2026: the four declared gaps. Each renders the task the skill names,
+         # instead of stretching an existing page until it almost fits.
+         "word_problem": act_word_problem, "rhyme": act_rhyme,
+         "blends_cvce": act_blends_cvce, "vowel_teams": act_vowel_teams}
 # Seventeen grade-specific types added Nov 2026 (PreK shapes and sizes, K graphs and sounds, 1st time
 # and place value, 2nd money and arrays). They use the helpers above, so the import sits here.
 from . import activities_extra as _AX     # noqa: E402
@@ -1447,6 +1608,68 @@ def preflight(C: dict) -> list[str]:
                     if _tw(str(ch), 14) > CHOICE_W:
                         out.append('%s: choice "%s" is too long for a %d px box even at 14px — '
                                    "shorten it." % (where, ch, CHOICE_W))
+        elif kind == "word_problem":
+            items = p.get("items") or []
+            if not items:
+                out.append("%s: word_problem needs params.items (story, answer)." % where)
+            if len(items) > 3:
+                out.append("%s: %d problems, the page holds 3 — cut the extras." % (where, len(items)))
+            for j, it in enumerate(items[:3], 1):
+                if not str((it or {}).get("story") or "").strip():
+                    out.append("%s: item %d has no story text." % (where, j))
+                if str((it or {}).get("answer") or "").strip() == "":
+                    out.append("%s: item %d has no answer, so the key cannot mark it." % (where, j))
+        elif kind == "rhyme":
+            rows = p.get("rows") or []
+            if not rows:
+                out.append("%s: rhyme needs params.rows (word, choices)." % where)
+            if len(rows) > 3:
+                out.append("%s: %d rows, the page holds 3 — cut the extras." % (where, len(rows)))
+            for j, row in enumerate(rows[:3], 1):
+                choices = row.get("choices") or []
+                if not (2 <= len(choices) <= 3):
+                    out.append("%s: row %d has %d choices; give 2 or 3." % (where, j, len(choices)))
+                ans = row.get("answer")
+                if ans is None:
+                    hits = [c for c in choices if c.get("rhyme")]
+                else:
+                    hits = [c for c in choices if str(c.get("word") or "") == str(ans)]
+                if len(hits) != 1:
+                    out.append("%s: row %d must have exactly one rhyming choice (found %d)." % (where, j, len(hits)))
+                if any(str(c.get("word") or "").lower() == str(row.get("word") or "").lower() for c in choices):
+                    out.append("%s: row %d offers the target word itself as a choice; that is not a rhyme." % (where, j))
+        elif kind == "blends_cvce":
+            mode = str(p.get("mode") or "blend").lower()
+            items = p.get("items") or []
+            if not items:
+                out.append("%s: blends_cvce needs params.items (word, answer)." % where)
+            if len(items) > 4:
+                out.append("%s: %d items, the page holds 4 — cut the extras." % (where, len(items)))
+            for j, it in enumerate(items[:4], 1):
+                word = str((it or {}).get("word") or "").lower()
+                ans = str((it or {}).get("answer") or "").lower()
+                if not word or not ans:
+                    out.append("%s: item %d needs a word and its answer." % (where, j))
+                elif mode == "blend" and not word.startswith(ans):
+                    out.append('%s: item %d answer "%s" does not start "%s" — the blank is at the front.'
+                               % (where, j, ans, word))
+                elif mode == "cvce" and (len(ans) != 1 or word[-1:] != ans):
+                    out.append('%s: item %d cvce answer must be the final letter of "%s"; got "%s".'
+                               % (where, j, word, ans))
+        elif kind == "vowel_teams":
+            items = p.get("items") or []
+            if not items:
+                out.append("%s: vowel_teams needs params.items (word, misspell)." % where)
+            if len(items) > 4:
+                out.append("%s: %d items, the page holds 4 — cut the extras." % (where, len(items)))
+            for j, it in enumerate(items[:4], 1):
+                word = str((it or {}).get("word") or "").strip()
+                miss = str((it or {}).get("misspell") or "").strip()
+                if not word or not miss:
+                    out.append("%s: item %d needs word and misspell." % (where, j))
+                elif word.lower() == miss.lower():
+                    out.append("%s: item %d offers the same spelling twice; the page has no answer."
+                               % (where, j))
     return out
 
 

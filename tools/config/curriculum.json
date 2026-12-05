@@ -88,9 +88,8 @@
     "operations.word_problem": {
       "label": "Solve a one- or two-step word problem and show the thinking",
       "strand": "operations", "grades": ["1", "2"], "levels": ["reason"],
-      "mechanics": [],
-      "standards": {"1": "1.OA.A.2", "2": "2.OA.A.1"},
-      "note": "DECLARED GAP: no renderer asks for a solved story problem; addition_pictures only shows a naked equation."
+      "mechanics": ["word_problem"],
+      "standards": {"1": "1.OA.A.2", "2": "2.OA.A.1"}
     },
     "geometry.shapes": {
       "label": "Name, find and draw 2D shapes",
@@ -173,16 +172,14 @@
     "phonics.rhyme": {
       "label": "Recognise and produce rhyming words",
       "strand": "phonics", "grades": ["prek", "k"], "levels": ["identify", "apply"],
-      "mechanics": [],
-      "standards": {"prek": "PK.RF.2a", "k": "RF.K.2a"},
-      "note": "DECLARED GAP: no renderer makes a rhyme judgment; syllable_clap counts beats, it does not hear a rhyme."
+      "mechanics": ["rhyme"],
+      "standards": {"prek": "PK.RF.2a", "k": "RF.K.2a"}
     },
     "phonics.blends_cvce": {
       "label": "Blend consonants and read CVCe words",
       "strand": "phonics", "grades": ["1", "2"], "levels": ["apply"],
-      "mechanics": [],
-      "standards": {"1": "RF.1.3b", "2": "RF.2.3a"},
-      "note": "DECLARED GAP: digraph_sort sorts digraphs only; there is no blend or silent-e page."
+      "mechanics": ["blends_cvce"],
+      "standards": {"1": "RF.1.3b", "2": "RF.2.3a"}
     },
     "phonics.compound_words": {
       "label": "Build and split compound words",
@@ -193,9 +190,8 @@
     "phonics.vowel_teams": {
       "label": "Read words with vowel teams (ai, ea, oa, oo)",
       "strand": "phonics", "grades": ["2"], "levels": ["apply"],
-      "mechanics": [],
-      "standards": {"2": "RF.2.3b"},
-      "note": "DECLARED GAP: no renderer isolates vowel teams."
+      "mechanics": ["vowel_teams"],
+      "standards": {"2": "RF.2.3b"}
     },
     "comp.listen_respond": {
       "label": "Listen to a short text and answer one question",

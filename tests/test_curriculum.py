@@ -55,11 +55,17 @@ class MapIntegrity(unittest.TestCase):
             for g in row["grades"]:
                 self.assertIn(g, CU.load()["grades"], f"{code} names grade {g}")
 
-    def test_declared_gaps_have_no_mechanics(self):
-        gaps = [c for c, r in CU.skills().items() if not r.get("mechanics")]
-        self.assertTrue(gaps, "the map should declare its holes, not hide them")
-        for code in gaps:
-            self.assertTrue((CU.skill(code) or {}).get("note"), f"{code} is a gap with no explanation")
+    def test_declared_gaps_have_no_mechanics_and_a_note(self):
+        # gaps may legitimately be zero now that the four core holes were built; what
+        # must never happen is a gap that hides why it is empty
+        for code, row in CU.skills().items():
+            if not row.get("mechanics"):
+                self.assertTrue(row.get("note"), f"{code} is a gap with no explanation")
+
+    def test_the_four_built_skills_are_no_longer_gaps(self):
+        for code in ("operations.word_problem", "phonics.rhyme",
+                     "phonics.blends_cvce", "phonics.vowel_teams"):
+            self.assertTrue(CU.mechanics_for(code), f"{code} still has no renderer")
 
     def test_standards_are_canonical(self):
         for code, row in CU.skills().items():

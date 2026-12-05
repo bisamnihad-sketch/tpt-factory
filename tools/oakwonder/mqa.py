@@ -168,11 +168,13 @@ WRITING_TYPES = ("trace_words", "trace_and_copy_words", "trace_sentences", "labe
                  "list_writing", "letter_sound_write", "picture_sentence", "how_to_writing", "opinion_writing",
                  "fix_sentence", "friendly_letter")
 READING_TYPES = ("reading_comprehension", "read_and_match", "fill_in_the_blank")
-SYLLABLE_TYPES = ("syllable_clap", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words")
+SYLLABLE_TYPES = ("syllable_clap", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words",
+                  "rhyme", "blends_cvce", "vowel_teams")
 MATH_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "addition_pictures",
               "subtraction_crossout", "number_line_jumps", "number_bonds", "compare_quantities",
               "missing_numbers", "pattern_ab", "bigger_smaller", "order_by_size", "picture_graph", "shape_hunt",
-              "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph", "trace_shapes", "maze")
+              "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph", "trace_shapes", "maze",
+              "word_problem")
 
 MATH_WORDS_RX = r"\b(number|numeral|count(ing)?|math|sum|add(ition|ing|s)?|subtract(ion|ing)?|ten[ -]?frame|more or fewer|bigger|smaller|equal|tally|graph|coin|money|clock|time|even or odd|bonds?|doubles?)\b"
 ELA_WORDS_RX = r"\b(literacy|ela|phonics|reading|comprehension|writ(e|ing)|sight[ -]?words?|cvc|vowel|consonant|blend|digraph|rhym(e|ing)|syllables?|sentences?|letters?|alphabet|abc|words?|story|passage|grammar|noun|verb)\b"

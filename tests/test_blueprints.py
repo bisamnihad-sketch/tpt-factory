@@ -215,7 +215,9 @@ class Repair(unittest.TestCase):
         from oakwonder import mqa as MQA
 
         prek_ela = BPL.allowed_types("prek", "december writing activities preschool")
-        self.assertEqual(len(prek_ela), 8)
+        # 9 since rhyme (Dec 2026) joined the PreK ELA pool; grow this number when a
+        # renderer is added to a band, never to make a failing list pass
+        self.assertEqual(len(prek_ela), 9)
         self.assertFalse(any(t in MQA.MATH_TYPES for t in prek_ela))
         self.assertNotIn("dot_to_dot", prek_ela)
         self.assertNotIn("color_by_code", prek_ela)
@@ -290,7 +292,8 @@ class Repair(unittest.TestCase):
         c2 = BPL.capacity_for("december writing activities 2nd grade", ["2nd"], 18)
         self.assertTrue(c2["ok"], c2)
         self.assertEqual(c2["writing_types"], 8)
-        self.assertEqual(c2["max_pages"], 28)
+        # word_problem, blends_cvce and vowel_teams raised 2nd-grade capacity 28 -> 32
+        self.assertEqual(c2["max_pages"], 32)
 
         cpk = BPL.capacity_for("december writing activities preschool", ["PreK"], 20)
         self.assertFalse(cpk["ok"])

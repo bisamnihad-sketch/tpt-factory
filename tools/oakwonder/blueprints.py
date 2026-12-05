@@ -40,26 +40,27 @@ BAND_TYPES = {
              # no independent writing). grade.PREK_NOT_ON_GRADE must agree with this list.
              "trace_and_copy_words", "trace_sentences", "label_picture",
              # a counting maze: the corridor prints the sequence, so it carries a real standard
-             "maze"],
+             "maze", "rhyme"],
     "k": ["count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
           "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
           "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",
           "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap", "label_picture",
           "picture_sentence",
           "read_and_match", "word_search", "picture_graph", "shape_hunt", "beginning_sound",
-          "position_words", "dot_to_dot", "order_by_size", "bigger_smaller", "maze"],
+          "position_words", "dot_to_dot", "order_by_size", "bigger_smaller", "maze", "rhyme"],
     "1": ["count_and_write", "ten_frames", "addition_pictures", "subtraction_crossout", "number_line_jumps",
           "number_bonds", "missing_numbers", "compare_quantities", "color_by_code", "category_sort",
           "sequence_123", "trace_sentences", "trace_and_copy_words", "letter_sound_write", "syllable_clap",
           "label_picture", "sentence_starter", "list_writing", "picture_sentence", "how_to_writing",
           "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension", "read_and_match",
           "fill_in_the_blank", "word_search", "picture_graph", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "shape_hunt", "maze"],
+          "digraph_sort", "shape_hunt", "maze", "word_problem", "blends_cvce"],
     "2": ["addition_pictures", "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers",
           "compare_quantities", "sequence_123", "sentence_starter", "list_writing", "picture_sentence",
           "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension",
           "fill_in_the_blank", "word_search", "label_picture", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words", "maze"],
+          "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words", "maze",
+          "word_problem", "blends_cvce", "vowel_teams"],
 }
 
 PROMPT = """You plan printable no-prep packets for Teachers Pay Teachers. Plan THREE different packets

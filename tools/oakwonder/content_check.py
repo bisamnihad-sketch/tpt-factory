@@ -470,7 +470,8 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
         curriculum_res = CU.audit_path(p.parent, C)
     except Exception as e:
         warnings.append(f"curriculum check skipped: {e}")
-    soft.extend(curriculum_res.get("errors") or [])
+    errors.extend(curriculum_res.get("errors") or [])
+    soft.extend(curriculum_res.get("advice") or [])
     warnings.extend(curriculum_res.get("warnings") or [])
 
     # Catalogue repeats (see corpus.py): variety.py compares against ONE workspace; this compares the

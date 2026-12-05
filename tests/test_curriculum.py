@@ -136,11 +136,16 @@ class Gate(unittest.TestCase):
         self.assertTrue(res["ok"], res["errors"])
         self.assertEqual(len(res["inferred"]), 10)
 
-    def test_reason_required_in_grade_one(self):
-        acts = [{"type": t, "title": f"P{i}"} for i, (t, c) in enumerate(K_SET, 1)]
-        res = CU.audit(_packet(acts, grade="1"))
-        self.assertFalse(res["ok"])
-        self.assertTrue(any("reasoning" in e for e in res["errors"]), res["errors"])
+    def test_reason_is_advice_in_grade_one(self):
+        pairs = [("tens_ones", "number.place_value"), ("trace_numbers", "number.write_numerals"),
+                 ("missing_numbers", "number.number_order"), ("addition_pictures", "number.fluency_facts"),
+                 ("subtraction_crossout", "operations.take_away"), ("number_bonds", "operations.part_whole"),
+                 ("number_line_jumps", "operations.number_line"), ("shape_hunt", "geometry.shapes"),
+                 ("trace_words", "phonics.cvc"), ("digraph_sort", "phonics.digraphs")]
+        acts = [_act(t, c, title=f"P{i}") for i, (t, c) in enumerate(pairs, 1)]
+        res = CU.audit(_packet(acts, grade="1", title="Winter Math and Literacy Packet"))
+        self.assertTrue(res["ok"], res["errors"])
+        self.assertTrue(any("reasoning" in e for e in res["advice"]), res["advice"])
 
 
 class Cutover(unittest.TestCase):

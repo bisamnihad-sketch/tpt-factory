@@ -245,12 +245,22 @@ def _declared_subject(content: dict) -> str | None:
 
 
 def audit(content: dict, build_dir: Path | None = None) -> dict:
-    """Coverage verdict for one packet. Errors block a new packet; warnings do not."""
+    """Audit one packet.
+
+    `errors` are objective contradictions: a code that does not exist, a renderer
+    that cannot teach the claimed skill, a skill from the wrong grade, a declared
+    gap claimed anyway, a title that promises a subject the packet does not teach.
+    `advice` is editorial: not enough strands or skills, one strand dominating, no
+    reasoning page. Errors block; advice is recorded, like every other opinion in
+    content_check.
+    """
     errors: list[str] = []
+    advice: list[str] = []
     warnings: list[str] = []
     data = load()
     if data.get("_error"):
-        return {"ok": True, "errors": [], "warnings": [data["_error"]], "coverage": {}, "inferred": []}
+        return {"ok": True, "errors": [], "advice": [], "warnings": [data["_error"]],
+                "coverage": {}, "inferred": []}
 
     acts = [a for a in (content.get("activities") or []) if isinstance(a, dict)]
     grade = normalise_grade(content.get("grade") or content.get("grades"))
@@ -270,9 +280,10 @@ def audit(content: dict, build_dir: Path | None = None) -> dict:
         if is_inferred:
             inferred.append(f"p{i}: {t} -> {code}")
         mech = row.get("mechanics") or []
-        if t and t != FLEX and t not in mech:
-            errors.append(f"p{i}: {t} cannot teach {code} "
-                          f"(allowed: {', '.join(mech) if mech else 'none - declared gap'})")
+        if not mech:
+            errors.append(f"p{i}: {code} is a declared gap - no renderer can teach it")
+        elif t and t != FLEX and t not in mech:
+            errors.append(f"p{i}: {t} cannot teach {code} (allowed: {', '.join(mech)})")
         if grade and grade not in (row.get("grades") or []):
             errors.append(f"p{i}: {code} is not a {grade} skill "
                           f"(grades: {', '.join(row.get('grades') or ['none'])})")
@@ -281,43 +292,40 @@ def audit(content: dict, build_dir: Path | None = None) -> dict:
     pages = len(acts)
     prof = _profile(pages)
     if cov["untyped"]:
-        warnings.append(f"{cov['untyped']} of {pages} activities teach no mapped skill")
+        advice.append(f"{cov['untyped']} of {pages} activities teach no mapped skill")
     if pages:
         if len(cov["strands"]) < int(prof.get("strands") or 0):
-            errors.append(f"only {len(cov['strands'])} strand(s) covered "
+            advice.append(f"only {len(cov['strands'])} strand(s) covered "
                           f"({', '.join(sorted(cov['strands'])) or 'none'}); need {prof.get('strands')}")
         if len(cov["skills"]) < int(prof.get("skills") or 0):
-            errors.append(f"only {len(cov['skills'])} distinct skill(s); need {prof.get('skills')}")
+            advice.append(f"only {len(cov['skills'])} distinct skill(s); need {prof.get('skills')}")
         subject = _declared_subject(content)
-        share_cap = float(prof.get("max_share") or 1)
         if subject in ("math", "ela"):
-            in_subject = {s: n for s, n in cov["strands"].items() if subjects().get(s) == subject}
+            in_subject = {sn: n for sn, n in cov["strands"].items() if subjects().get(sn) == subject}
             if len(in_subject) < 2:
-                errors.append(f"{subject} packet covers {len(in_subject)} {subject} strand(s); need 2")
+                advice.append(f"{subject} packet covers {len(in_subject)} {subject} strand(s); aim for 2")
         elif subject == "mixed":
-            got = {subjects().get(s) for s in cov["strands"]}
+            got = {subjects().get(sn) for sn in cov["strands"]}
             for need in ("math", "ela"):
                 if need not in got:
-                    errors.append(f"packet is titled math + literacy but has no {need} strand")
+                    errors.append(f"packet is titled math + literacy but teaches no {need} strand")
         else:
-            for st, s in cov["share"].items():
-                if s > share_cap:
-                    warnings.append(f"strand {st} is {s:.0%} of the packet (cap {share_cap:.0%})")
+            cap = float(prof.get("max_share") or 1)
+            for sn, share in cov["share"].items():
+                if share > cap:
+                    advice.append(f"strand {sn} is {share:.0%} of the packet (cap {cap:.0%})")
         for lvl in prof.get("levels") or []:
             if lvl not in cov["levels"]:
-                # a level the whole map cannot reach is a map defect, not a packet defect
-                reachable = any(lvl in (r.get("levels") or []) and (not grade or grade in (r.get("grades") or []))
-                                for r in skills().values())
-                (errors if reachable else warnings).append(f"no page reaches cognitive level {lvl}")
+                advice.append(f"no page reaches cognitive level {lvl}")
         if grade in (prof.get("reason_from") or []):
             reachable = any("reason" in (r.get("levels") or []) and grade in (r.get("grades") or [])
                             for r in skills().values())
             if reachable and "reason" not in cov["levels"]:
-                errors.append(f"{grade} packet needs at least one reasoning page (declared as level reason)")
+                advice.append(f"{grade} packet has no reasoning page (level reason)")
 
-    return {"ok": not errors, "errors": errors, "warnings": warnings,
-            "coverage": cov, "inferred": inferred,
-            "grade": grade, "profile": prof, "subject": _declared_subject(content)}
+    return {"ok": not errors, "errors": errors, "advice": advice, "warnings": warnings,
+            "coverage": cov, "inferred": inferred, "grade": grade,
+            "profile": prof, "subject": _declared_subject(content)}
 
 
 # -------------------------------------------------------------------------- IO
@@ -345,7 +353,9 @@ def audit_path(build_dir: Path, content: dict | None = None) -> dict:
     skip, why = exempt(build_dir)
     if skip:
         res["informational_errors"] = res.get("errors") or []
+        res["informational_advice"] = res.get("advice") or []
         res["errors"] = []
+        res["advice"] = []
         res["ok"] = True
         res["exempt"] = why
     return res

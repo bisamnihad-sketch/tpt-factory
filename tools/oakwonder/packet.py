@@ -1439,7 +1439,7 @@ def act_blends_cvce(art, p):
                 b += T(238, base, stem, 40, "start", bold=True)
                 b += ln(238 + _tw(stem, 40) + 10, base + 4, 64, 3)
                 ox = 238 + _tw(stem, 40) + 42
-                o += A(ox, base - 4, ans, 40)
+                o += A(ox, base - 4, ans, fit_size(ans, 56, 40))
         return b, o
 
     return fn

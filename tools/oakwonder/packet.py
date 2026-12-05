@@ -1372,23 +1372,28 @@ def act_rhyme(art, p):
         for i, row in enumerate(rows):
             y, h = slots[i]
             b += box(60, y, 696, h)
+            # Two rows on a page get a tall box. Centre the picture+word block in it and
+            # scale the art with the row, or the page reads as a strip of content and a
+            # field of empty white underneath.
+            ah = int(min(168, max(96, h * 0.52)))
+            top = y + (h - (ah + 36)) / 2
             if row.get("art"):
-                b += art.img(82, y + 18, 120, 120, row["art"])
-            b += T(142, y + h - 26, str(row.get("word") or ""), 28, bold=True)
+                b += art.img(142 - ah / 2, top, ah, ah, row["art"])
+            b += T(142, top + ah + 26, str(row.get("word") or ""), 28, bold=True)
             b += f"<line x1='232' y1='{y + 16}' x2='232' y2='{y + h - 16}' stroke='#000' stroke-width='1.5'/>"
             choices = (row.get("choices") or [])[:3]
             ans = row.get("answer")
             for ci, ch in enumerate(choices):
                 cx = 250 + 162 * ci + 81
                 if ch.get("art"):
-                    b += art.img(cx - 66, y + 18, 132, 118, ch["art"])
-                b += T(cx, y + h - 26, str(ch.get("word") or ""), 24, bold=True)
+                    b += art.img(cx - ah / 2, top, ah, ah, ch["art"])
+                b += T(cx, top + ah + 26, str(ch.get("word") or ""), 24, bold=True)
                 if ans is None:
                     hit = bool(ch.get("rhyme"))
                 else:
                     hit = (str(ch.get("word") or "") == str(ans)) or (isinstance(ans, int) and ci == ans)
                 if hit:
-                    o += AO(cx, y + 77, 74, 66)
+                    o += AO(cx, top + ah / 2, ah / 2 + 8, ah / 2 + 6)
         return b, o
 
     return fn
@@ -1455,20 +1460,22 @@ def act_vowel_teams(art, p):
         for i, it in enumerate(items):
             y, h = slots[i]
             b += box(60, y, 696, h)
+            # centre a fixed-height block so 2 rows do not hang at the top of a tall box
+            cy = y + h / 2
             if it.get("art"):
-                b += art.img(76, y + 16, 104, 104, it["art"])
+                b += art.img(76, cy - 52, 104, 104, it["art"])
             word = str(it.get("word") or "")
             miss = str(it.get("misspell") or "")
             opts = [word, miss] if i % 2 == 0 else [miss, word]
             for ci, opt in enumerate(opts[:2]):
                 bx = 224 + ci * 186
-                b += box(bx, y + 36, 168, 68, 10, 2)
-                b += T(bx + 84, y + 82, opt, fit_size(opt, 154, 30), bold=True)
+                b += box(bx, cy - 34, 168, 68, 10, 2)
+                b += T(bx + 84, cy + 12, opt, fit_size(opt, 154, 30), bold=True)
                 if opt.lower() == word.lower():
-                    o += AO(bx + 84, y + 70, 80, 32)
-            b += T(614, y + 66, "Write it:", 16, "start")
-            b += ln(614, y + 106, 112, 2)
-            o += A(670, y + 102, word, fit_size(word, 108, 34))
+                    o += AO(bx + 84, cy, 80, 32)
+            b += T(614, cy - 4, "Write it:", 16, "start")
+            b += ln(614, cy + 36, 112, 2)
+            o += A(670, cy + 32, word, fit_size(word, 108, 34))
         return b, o
 
     return fn

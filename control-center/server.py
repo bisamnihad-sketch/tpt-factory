@@ -551,6 +551,7 @@ def terms(explore=None):
     mine = rj(MINE_P, []) or []; mine_set_ = {x["term"] for x in mine}
     def add(seed, t, i, origin, src_label, src_list=None, captured=None):
         if t in s: return
+        if rule(t) == "Craft/cut-and-paste": return
         s.add(t); v = seen.get(t, {})
         v = v if isinstance(v, dict) else {}
         g = grade_of(seed, t, gs); sg = sigs.get(t)

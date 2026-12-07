@@ -17,11 +17,10 @@ Everything on the cover comes from content.json + meta.json + the packet's own p
 are the packet's most striking worksheet pages (ink-balance score, distinct activity types, never answer keys,
 the best one goes big). Text auto-fits; the renderer raises FitError rather than overflow.
 Wood: shared/scenes/textures/oak-light.jpg (the studio's own generated bare-desk photo, crops of it per panel).
-A few realistic classroom props sit in the wood margins (may tuck under a page edge, never over titles or content); 3-5 items, seeded by the product slug. Photo cutouts from the studio desk-prop photographs, the rest drawn in code. No seasonal colours, no kawaii stickers, no page colouring.
 Font: Fredoka (OFL), tools/oakwonder/fonts. Deterministic: same build -> same pixels.
 """
 from __future__ import annotations
-import argparse, json, os, re, sys, zlib
+import argparse, json, os, re, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops, ImageEnhance
@@ -231,18 +230,9 @@ def render_image(spec):
     lw = int((W - GUTTER) * 0.6); rw = W - lw - GUTTER
     rh1 = (bot - y0 - GUTTER) // 2; rh2 = bot - y0 - GUTTER - rh1
     big, p2, p3 = spec["show_pages"][0], spec["show_pages"][1 % len(spec["show_pages"])], spec["show_pages"][2 % len(spec["show_pages"])]
-    from . import cover_classroom as _CC
-    rng = np.random.default_rng(zlib.crc32((spec.get("slug") or "").encode()) & 0xffffffff)
-    props = _CC.pick(spec.get("slug") or "")
-    spec["props"] = {k: [i[0] for i in v] for k, v in props.items()}
-    def _panel(name, w, h, page, frac):
-        panel = wood_panel(name, w, h)
-        box = _CC.page_box(w, h, page, frac)
-        _CC.place(panel, box, props.get(name) or [], rng)
-        return place_flat(panel, page, frac)
-    left = _panel("left", lw, bot - y0, big, 0.88)
-    tp = _panel("top", rw, rh1, p2, 0.70)
-    bp = _panel("bottom", rw, rh2, p3, 0.70)
+    left = place_flat(wood_panel("left", lw, bot - y0), big, 0.88)
+    tp = place_flat(wood_panel("top", rw, rh1), p2, 0.70)
+    bp = place_flat(wood_panel("bottom", rw, rh2), p3, 0.70)
     c.paste(left, (0, y0)); c.paste(tp, (lw + GUTTER, y0)); c.paste(bp, (lw + GUTTER, y0 + rh1 + GUTTER))
     d = ImageDraw.Draw(c)
     d.rectangle([0, bot, W / 2, H], fill=WHITE); d.rectangle([W / 2, bot, W, H], fill=CHAR); d.rectangle([0, bot - 3, W / 2, bot + 2], fill=CHAR)

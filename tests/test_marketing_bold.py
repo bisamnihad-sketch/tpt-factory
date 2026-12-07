@@ -1,4 +1,4 @@
-"""marketing_bold: the data-derived facts and the text-fit guarantees hold without a real build."""
+"""marketing_bold (3-up cover): derived facts, page choice and text-fit guarantees hold without a real build."""
 import json
 import sys
 import tempfile
@@ -13,65 +13,47 @@ sys.path.insert(0, str(ROOT / "tools"))
 from oakwonder import marketing_bold as MB      # noqa: E402
 
 
-def _build(tmp, acts=None, np_=12, keys=True, title="December Addition Practice No Prep Math Packet for 1st Grade"):
+def _build(tmp, acts=None, np_=12, term="december morning work kindergarten", grade="K"):
     b = Path(tmp) / "slug"; (b / "hi").mkdir(parents=True)
     acts = acts or [{"type": "color_by_code", "kind": "math"}, {"type": "ten_frames", "kind": "math"},
-                    {"type": "number_bonds", "kind": "math"}, {"type": "ten_frames", "kind": "math"},
-                    {"type": "missing_numbers", "kind": "math"}]
-    n = len(acts)
+                    {"type": "reading_comprehension", "kind": "reading"}, {"type": "dot_to_dot", "kind": "math"}]
     for p in range(1, np_ + 1):
-        im = Image.new("RGB", (510, 660), "white"); ImageDraw.Draw(im).text((20, 20), "page %d" % p, fill="black"); im.save(b / "hi" / ("p-%02d.png" % p))
-    (b / "content.json").write_text(json.dumps({"title": title, "grade": "1st", "slug": "slug", "activities": acts}))
-    toc = [[4 + i, "t", "s", "math"] for i in range(n)]
-    km = {str(4 + i): 4 + n + i for i in range(n)} if keys else {}
-    (b / "meta.json").write_text(json.dumps({"NP": np_, "activities": n, "TOC": toc, "KEYMAP": km}))
+        im = Image.new("RGB", (510, 660), "white"); d = ImageDraw.Draw(im)
+        for i in range(p % 4 + 1): d.ellipse([60 + i * 90, 200, 140 + i * 90, 300], fill="black")
+        im.save(b / "hi" / ("p-%02d.png" % p))
+    (b / "content.json").write_text(json.dumps({"title": "x", "term": term, "grade": grade, "slug": "slug", "activities": acts}))
+    (b / "meta.json").write_text(json.dumps({"NP": np_, "activities": len(acts), "TOC": [[4 + i, "t", "s", "math"] for i in range(len(acts))], "KEYMAP": {}}))
     return b
 
 
 class BoldCover(unittest.TestCase):
-    def test_title_drops_grade_and_filler(self):
-        self.assertEqual(MB.clean_title({"title": "December Addition Practice No Prep Math Packet for 1st Grade"}),
-                         "DECEMBER ADDITION PRACTICE MATH")
-        self.assertEqual(MB.clean_title({"title": "Winter Counting, Words and Tracing Packet"}), "WINTER COUNTING, WORDS & TRACING")
-
-    def test_facts_come_from_the_packet(self):
+    def test_text_matches_the_coral_cover(self):
         with tempfile.TemporaryDirectory() as t:
             s = MB.derive(_build(t))
-        self.assertEqual((s["pages"], s["activities"], s["answer_keys"]), (12, 5, 5))
-        self.assertIn("12 PAGES", s["strip"]["mosaic"]); self.assertIn("ANSWER KEYS", s["strip"]["mosaic"])
-        texts = [x[0] for x in s["pills"]]
-        self.assertIn("12 PRINTABLE PAGES", texts); self.assertIn("COLOR BY CODE FUN", texts)
-        self.assertTrue(all("REVIEW" not in x and "ALIGNED" not in x for x in texts))
-        self.assertEqual(len(set(texts)), len(texts)); self.assertLessEqual(len(texts), 6)
+        self.assertEqual(s["title"], "DECEMBER MORNING WORK|ACTIVITIES")
+        self.assertEqual(s["sub"], "NO PREP K PACKET")
+        self.assertEqual(s["footer_right"], "K \u2022 12 PAGES")
 
-    def test_no_keys_means_no_key_claim(self):
+    def test_long_theme_is_split_not_suffixed(self):
+        t = MB.cover_title({"term": "thanksgiving reading comprehension 2nd grade"})
+        self.assertEqual(t, "THANKSGIVING READING|COMPREHENSION")
+
+    def test_three_distinct_real_pages(self):
         with tempfile.TemporaryDirectory() as t:
-            s = MB.derive(_build(t, keys=False))
-        self.assertNotIn("ANSWER KEYS", s["strip"]["mosaic"])
-        self.assertFalse(any("ANSWER" in x[0] for x in s["pills"]))
-
-    def test_no_orphan_number_line(self):
-        lines, *_ = MB.wrap_best("32 PRINTABLE PAGES", 520, 150, 62, 30, max_lines=2)
-        self.assertFalse(any(l.isdigit() for l in lines))
+            s = MB.derive(_build(t))
+        self.assertEqual(len(set(s["show_page_numbers"])), 3)
+        self.assertTrue(all(4 <= p < 8 for p in s["show_page_numbers"]))      # worksheet pages only
 
     def test_fit_raises_instead_of_overflowing(self):
         with self.assertRaises(MB.FitError):
-            MB.wrap_best("SUPERCALIFRAGILISTICEXPIALIDOCIOUS " * 3, 300, 60, 62, 40, max_lines=2)
+            MB.fit_title(["SUPERCALIFRAGILISTICEXPIALIDOCIOUS" * 3, "X"], 400, 100, floor=200)
 
-    def test_subject_mixed(self):
-        acts = [{"kind": "math"}] * 6 + [{"kind": "literacy"}] * 5 + [{"kind": "readiness"}]
-        self.assertEqual(MB.subject_label(acts), "MATH & LITERACY")
-        self.assertEqual(MB.subject_label([{"kind": "math"}] * 4), "MATH")
-
-    def test_render_both_layouts_deterministic(self):
+    def test_render_deterministic_and_square(self):
         with tempfile.TemporaryDirectory() as t:
             b = _build(t)
-            a = MB.render(b, "both", Path(t) / "o1", size=800)
-            c = MB.render(b, "both", Path(t) / "o2", size=800)
-            self.assertEqual([p.name for p in a], ["cover-bold-pills.png", "cover-bold-mosaic.png"])
-            for x, y in zip(a, c):
-                self.assertEqual(Image.open(x).tobytes(), Image.open(y).tobytes())
-                self.assertEqual(Image.open(x).size, (800, 800))
+            a = MB.render(b, Path(t) / "o1", size=800)[0]; c = MB.render(b, Path(t) / "o2", size=800)[0]
+            with Image.open(a) as x, Image.open(c) as y:
+                self.assertEqual(x.size, (800, 800)); self.assertEqual(x.tobytes(), y.tobytes())
 
 
 if __name__ == "__main__":

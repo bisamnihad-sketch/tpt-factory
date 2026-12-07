@@ -226,13 +226,12 @@ def main():
     ap.add_argument("--spec", help="write the spec here instead of build/<slug>/marketing-coral.json")
     ap.add_argument("--out", help="render into this folder (default: build/<slug>/marketing)")
     ap.add_argument("--style", choices=("coral", "bold"), default="coral",
-                    help="coral (default, desk photos) or bold (teal title band, procedural wood desk; writes build/<slug>/marketing-bold/, never touches marketing/)")
-    ap.add_argument("--layout", choices=("both", "pills", "mosaic"), default="both", help="bold style only")
+                    help="coral (default, desk photos) or bold (coral band, lime pill, 3 flat pages on oak; writes build/<slug>/marketing-bold/, never touches marketing/)")
     a = ap.parse_args()
     b = Path(a.build)
     if a.style == "bold":
         from . import marketing_bold as MB
-        for p in MB.render(b, a.layout, a.out): print("wrote", p)
+        for p in MB.render(b, a.out): print("wrote", p)
         return 0
     pack = a.pack or json.loads((b / "content.json").read_text(encoding="utf-8")).get("scene_pack") \
         or ("neutral" if SB.get("neutral", "hero") else None)

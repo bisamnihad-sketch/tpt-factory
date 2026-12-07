@@ -18,6 +18,3 @@ pypdf>=5.1
 
 # Nano Banana 2.1 image generation (model id: gemini-nano-banana-2.1).
 google-genai>=1.0
-
-# Crayon-coloured cover pages + props (tools/oakwonder/cover_color.py, cover_props.py).
-scipy>=1.11

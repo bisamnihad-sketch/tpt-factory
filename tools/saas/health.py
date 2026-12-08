@@ -689,7 +689,10 @@ def dispatch_alerts(
     state = _read_json(state_path, {"active": {}}) or {"active": {}}
     active: dict = dict(state.get("active") or {})
 
-    current_by_id = {a["id"]: a for a in (report.get("alerts") or [])}
+    # Telegram only: leave all probes and dashboard health data intact.
+    allowed = {"builds_stuck", "tpt_browser_down", "upload_stalled"}
+    current_by_id = {a["id"]: a for a in (report.get("alerts") or []) if a["id"] in allowed}
+    active = {aid: entry for aid, entry in active.items() if aid in allowed}
     to_notify: list[dict] = []
     recovered: list[str] = []
 

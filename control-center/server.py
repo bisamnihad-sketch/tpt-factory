@@ -15,6 +15,7 @@ from PIL import Image
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "..", "tools"))
 import catalog as CAT                                    # noqa: E402  (needs ../tools on the path)
+import itpt_upload as ITPT                             # noqa: E402
 import authweb as AW                                    # noqa: E402
 SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS, BU, DV = AW.LIM, AW.SDB, AW.WS, AW.BU, AW.DV  # noqa: E402
@@ -3281,6 +3282,22 @@ class H(BaseHTTPRequestHandler):
             return self.send(500, {"error": "could not read the catalog"})
         return self.send(200, data)
 
+    def admin_itpt_upload(self):
+        """Owner-only iTPT Upload inventory across all studio product sources."""
+        me = self.admin_guard()
+        if not me: return
+        qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        niche = (qs.get("niche") or [""])[0]
+        grade = (qs.get("grade") or [""])[0]
+        theme = (qs.get("theme") or [""])[0]
+        q = (qs.get("q") or [""])[0]
+        try:
+            data = ITPT.build(me, niche=niche, grade=grade, q=q, theme=theme)
+        except Exception as e:
+            print("itpt_upload failed:", repr(e), flush=True)
+            return self.send(500, {"error": "could not read studio products"})
+        return self.send(200, data)
+
     def admin_catalog_thumb(self, uid, slug, name):
         """A seller's cover/thumb, owner-only, read from that one product folder."""
         if not self.admin_guard(): return
@@ -3477,6 +3494,7 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/api/admin/builds/(\w+)/log$", p)
         if m: return self.admin_build_log(m.group(1))
         if p == "/api/admin/catalog": return self.admin_catalog()
+        if p == "/api/admin/itpt-upload": return self.admin_itpt_upload()
         m = re.match(r"^/api/admin/catalog/([0-9a-f]{32})/([\w.-]+)/([\w.-]+)$", p)
         if m: return self.admin_catalog_thumb(m.group(1), urllib.parse.unquote(m.group(2)),
                                               urllib.parse.unquote(m.group(3)))

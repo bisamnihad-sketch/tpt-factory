@@ -220,11 +220,16 @@
       if (!TABS.includes("settings")) TABS.push("settings");
       if (!TABS.includes("admin")) TABS.push("admin");
       if (!TABS.includes("catalog")) TABS.push("catalog");
+      if (!TABS.includes("itpt-upload")) TABS.push("itpt-upload");
     }
     const tab = $("#tabadmin");
     if (tab) tab.hidden = me.role !== "owner";
     const ctab = $("#tabcatalog");
     if (ctab) ctab.hidden = me.role !== "owner";
+    const itab = $("#tabitpt");
+    if (itab) itab.hidden = me.role !== "owner";
+    const ipanel = $("#itpt-upload");
+    if (ipanel) ipanel.hidden = me.role !== "owner";
     const stab = $("#tabsettings");
     if (stab) stab.hidden = me.role !== "owner";
     const rsep = $("#railAdminSep");
@@ -481,6 +486,7 @@
     ["products", OW.products],
     ["bundles", OW.bundles],
     ["catalog", OW.catalog],
+    ["itpt-upload", OW.itptUpload],
   ];
   const started = new Set();
   function initPanel(name) {

@@ -600,6 +600,10 @@ def tpt_upload_start(ctx, slug, submit=True, user_id=None):
     cur = tpt_upload_status(ctx, slug, user_id=user_id)
     if cur.get("running") or cur.get("queued"):
         return 409, dict(cur, error="an upload is already running or queued for this product")
+    if cur.get("storefront_live"):
+        return 409, dict(cur, error="this product is already live on TpT")
+    if cur.get("state") in ("draft_verified_inactive", "draft_saved_inactive"):
+        return 409, dict(cur, error="this product is already saved on TpT as a private inactive draft")
     if not os.path.isfile(os.path.join(d, "listing.json")):
         return 400, {"error": "listing.json is missing — nothing to fill the form from"}
     if not os.path.isfile(UPLOADER):

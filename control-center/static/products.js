@@ -213,7 +213,41 @@
     if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) { /* noop */ } }
   }
 
+  let overlayWired = false;
+  function wireOverlayOnce() {
+    if (overlayWired) return;
+    overlayWired = true;
+    const scrim = $("#pdet .scrim");
+    if (scrim) scrim.addEventListener("click", closeDetail);
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        if ($("#plb") && !$("#plb").hidden) { lbClose(); return; }
+        if ($("#pdet") && !$("#pdet").hidden && (!($("#modal") && $("#modal").open))) { closeDetail(); return; }
+        closeMenus();
+      }
+    });
+    const lb = $("#plb");
+    if (lb) {
+      lb.addEventListener("click", e => {
+        const nav = e.target.closest("[data-lb]");
+        if (nav) {
+          if (nav.dataset.lb === "prev") lbStep(-1);
+          else if (nav.dataset.lb === "next") lbStep(1);
+          else lbClose();
+          return;
+        }
+        if (!e.target.closest("figure")) lbClose();
+      });
+      lb.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight") { e.preventDefault(); lbStep(1); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); lbStep(-1); }
+        if (e.key === "Escape") lbClose();
+      });
+    }
+  }
+
   async function openDetail(id) {
+    wireOverlayOnce();
     const pane = $("#pdet"), body = $("#pdetb");
     lastFocus = document.activeElement;
     body.innerHTML = `<div class="detail-loading"><div class="skeleton-list"><span></span><span></span><span></span></div></div>`;
@@ -408,11 +442,22 @@
   /* Upload to TpT: the browser on this box is signed in; the script fills the Digital
      Download form with the files in the product folder and saves a PRIVATE INACTIVE draft. */
   const TPT_POLL_MS = 4000;
-  async function tptUpload(p) {
+  async function tptUpload(p, opts) {
     if (!p) return;
+    const onUpdate = opts && typeof opts.onUpdate === "function" ? opts.onUpdate : null;
     const url = "/api/products/" + encodeURIComponent(p.id) + "/tpt-upload";
     let st = {};
     try { st = await api(url); } catch (x) { toast(x.message, "error"); return; }
+    if (st.storefront_live) {
+      toast("Already live on TpT", "info");
+      if (onUpdate) onUpdate();
+      return;
+    }
+    if (st.state === "draft_verified_inactive" || st.state === "draft_saved_inactive") {
+      toast("Already saved on TpT as a private inactive draft", "info");
+      if (onUpdate) onUpdate();
+      return;
+    }
     const busy = st.running
       ? `<p class="note">Already running (pid ${esc(String(st.pid || "?"))}). I'll watch it and report when it ends.</p>`
       : st.queued
@@ -434,6 +479,7 @@
       try {
         const res = await api(url, "POST", { submit: true });
         toast(res.position && res.position > 1 ? `Queued for TpT upload (#${res.position})` : "Queued for TpT draft upload — 4 to 8 minutes", "ok");
+        if (onUpdate) onUpdate();
       } catch (x) { toast(x.message, "error"); return; }
     }
     const t0 = Date.now();
@@ -448,6 +494,7 @@
       else if (s.state) toast("Upload finished: " + s.state, "error");
       else toast("Upload stopped — see tpt-upload.log", "error");
       try { await loadProducts(true); } catch (x) { /* noop */ }
+      if (onUpdate) { try { await onUpdate(); } catch (x) { /* noop */ } }
     };
     setTimeout(tick, 5000);
   }
@@ -736,32 +783,7 @@
       } catch (x) { toast(x.message, "error"); }
     });
 
-    const scrim = $("#pdet .scrim");
-    if (scrim) scrim.addEventListener("click", closeDetail);
-
-    document.addEventListener("keydown", e => {
-      if (e.key === "Escape") {
-        if (!$("#plb").hidden) { lbClose(); return; }
-        if (!$("#pdet").hidden && !$("#modal").open) { closeDetail(); return; }
-        closeMenus();
-      }
-    });
-
-    $("#plb").addEventListener("click", e => {
-      const nav = e.target.closest("[data-lb]");
-      if (nav) {
-        if (nav.dataset.lb === "prev") lbStep(-1);
-        else if (nav.dataset.lb === "next") lbStep(1);
-        else lbClose();
-        return;
-      }
-      if (!e.target.closest("figure")) lbClose();
-    });
-    $("#plb").addEventListener("keydown", e => {
-      if (e.key === "ArrowRight") { e.preventDefault(); lbStep(1); }
-      if (e.key === "ArrowLeft") { e.preventDefault(); lbStep(-1); }
-      if (e.key === "Escape") lbClose();
-    });
+    wireOverlayOnce();
 
     document.addEventListener("ow:panel", e => {
       if (e.detail === "products") loadProducts().catch(() => {});
@@ -789,5 +811,5 @@
   window.addEventListener("scroll", closeMenus, true);
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
 
-  OW.products = { init, load: () => loadProducts(true) };
+  OW.products = { init, load: () => loadProducts(true), openDetail, tptUpload };
 })();

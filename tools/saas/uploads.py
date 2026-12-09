@@ -8,6 +8,7 @@ listings without publishing anything live.
 """
 from __future__ import annotations
 
+import fcntl
 import html as _html
 import json
 import os
@@ -261,6 +262,23 @@ def _is_transient_failure(st: dict, err: str) -> bool:
     return any(h in txt for h in _TRANSIENT_HINTS)
 
 
+# Cross-instance lock for the ONE shared TpT upload browser (CDP 9666). Every Control Center on
+# this host (itpt and the admin copy) takes this flock before starting an uploader; the uploader
+# process inherits the fd, so the kernel releases the lock when that uploader exits.
+UPLOADER_LOCK = os.environ.get("TPT_UPLOADER_LOCK", "/run/lock/tpt-uploader.lock")
+
+
+def acquire_uploader_lock() -> int | None:
+    """fd holding the exclusive lock, or None when another uploader holds it (non-blocking)."""
+    fd = os.open(os.environ.get("TPT_UPLOADER_LOCK", UPLOADER_LOCK), os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o666)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
 def tick(
     uploader_path: str,
     cdp_port: int = 9666,
@@ -372,15 +390,28 @@ def tick(
         env = dict(os.environ)
         env["PYTHONUNBUFFERED"] = "1"
         env["TPT_CDP_PORT"] = str(int(cdp_port))
-        pr = subprocess.Popen(
-            args,
-            cwd=os.path.dirname(uploader_path) or None,
-            stdin=subprocess.DEVNULL,
-            stdout=lf,
-            stderr=subprocess.STDOUT,
-            env=env,
-            start_new_session=True,
-        )
+        lock_fd = acquire_uploader_lock()
+        if lock_fd is None:
+            SDB.execute(
+                "UPDATE upload_queue SET error = ? WHERE id = ?",
+                ("waiting: the shared TpT upload browser is busy with another upload", nxt["id"]),
+            )
+            lf.close()
+            return {"action": "waiting_lock"}
+
+        try:
+            pr = subprocess.Popen(
+                args,
+                cwd=os.path.dirname(uploader_path) or None,
+                stdin=subprocess.DEVNULL,
+                stdout=lf,
+                stderr=subprocess.STDOUT,
+                env=env,
+                start_new_session=True,
+                pass_fds=(lock_fd,),
+            )
+        finally:
+            os.close(lock_fd)   # the uploader child keeps the lock until it exits
         lf.close()
         _wj(os.path.join(d, "tpt-upload.job.json"), {"pid": pr.pid, "started": now, "submit": bool(nxt.get("submit")), "job_id": nxt["id"]})
         SDB.execute(

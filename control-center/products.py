@@ -617,17 +617,25 @@ def tpt_upload_start(ctx, slug, submit=True, user_id=None):
     if user_id:
         from saas import uploads as UP
         return UP.enqueue(user_id, slug, d, submit=submit)
-    args = [sys.executable, UPLOADER, "--slug", slug, "--product-dir", d]
-    if submit:
-        args.append("--submit")
-    log = os.path.join(d, "tpt-upload.log")
-    lf = open(log, "a", encoding="utf-8")
-    lf.write("\n=== %s upload start: %s\n" % (_now(), " ".join(args)))
-    lf.flush()
-    env = dict(os.environ)
-    env["PYTHONUNBUFFERED"] = "1"
-    pr = subprocess.Popen(args, cwd=os.path.dirname(UPLOADER), stdin=subprocess.DEVNULL,
-                          stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True)
-    lf.close()
+    from saas import uploads as UP
+    lock_fd = UP.acquire_uploader_lock()
+    if lock_fd is None:
+        return 409, {"error": "the shared TpT upload browser is busy with another upload; try again in a few minutes"}
+    try:
+        args = [sys.executable, UPLOADER, "--slug", slug, "--product-dir", d]
+        if submit:
+            args.append("--submit")
+        log = os.path.join(d, "tpt-upload.log")
+        lf = open(log, "a", encoding="utf-8")
+        lf.write("\n=== %s upload start: %s\n" % (_now(), " ".join(args)))
+        lf.flush()
+        env = dict(os.environ)
+        env["PYTHONUNBUFFERED"] = "1"
+        pr = subprocess.Popen(args, cwd=os.path.dirname(UPLOADER), stdin=subprocess.DEVNULL,
+                              stdout=lf, stderr=subprocess.STDOUT, env=env, start_new_session=True,
+                              pass_fds=(lock_fd,))
+        lf.close()
+    finally:
+        os.close(lock_fd)   # the uploader child keeps the lock until it exits
     _wj(_job_path(d), {"pid": pr.pid, "started": _now(), "submit": bool(submit)})
     return 200, {"ok": True, "pid": pr.pid, "submit": bool(submit)}

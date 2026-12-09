@@ -171,8 +171,14 @@ def finish(c, title_lines, sub, right, top_t, pitch, pill_t, sticker=False):
         ft = fit(CHEWY, ln, W - 2 * 75, TITLE_PX, 90)
         draw_text(d, ln, ft, WHITE, 75, top_t + i * pitch, W - 150, "center", 0, faux=ft.size * 0.012)
     if sticker:
-        st = sticker_img(sub)
-        c.paste(st, (round((W - st.width) / 2), round(BAND_T - 14 - st.height)), st)
+        st, wrect = sticker_img(sub)
+        # horizontal: centre the true visual bbox (incl. lime shadow) on the canvas
+        px = round(W / 2 - st.width / 2)
+        # fixed reference title ink bottom (design units) so every thumbnail gets the identical sticker top,
+        # centred in the space between the title and the band bottom
+        gap = (BAND_T - STK_TITLE_REF - st.height) / 2
+        py = round(STK_TITLE_REF + gap)
+        c.paste(st, (px, py), st)
     else:
         draw_text(d, sub, fp, (0, 0, 0), px, pill_t + 5, pw, "center", 0, faux=0)
     ff = fit(BARLOW, right, W / 2 - 150, FOOT_PX, 30, 0.02)
@@ -181,22 +187,35 @@ def finish(c, title_lines, sub, right, top_t, pitch, pill_t, sticker=False):
     return c
 
 
-def sticker_img(text, angle=-2.0, size=100):
-    """Thumbnail subtitle: a slightly tilted white sticker, charcoal outline, lime offset shadow (Chewy, black text)."""
+STK_SIZE = 100          # Chewy size of the thumbnail subtitle
+STK_H = 140             # white label height (design units) - same on all thumbnails
+STK_BORDER = 9
+STK_SX, STK_SY = 14, 16  # lime offset shadow (right, down)
+STK_PADX = 80           # horizontal padding inside the white label
+STK_TITLE_REF = 201     # reference bottom of the white title ink (design units)
+
+def sticker_img(text, size=STK_SIZE):
+    """Thumbnail subtitle: a horizontal white label, charcoal outline, lime offset shadow (bottom-right), Chewy black text
+    optically centred in the white label. Returns (RGBA image cropped to its true visual bbox incl. shadow, white-label rect
+    (x0, y0, x1, y1) in that image)."""
     f = font(CHEWY, size)
     while text_w(text, f) > 1450 and size > 56:
         size -= 2; f = font(CHEWY, size)
-    padx = int(size * 0.8)
-    w = int(text_w(text, f) + 2 * padx); h = int(size * 1.36)
-    pad = 48
-    lay = Image.new("RGBA", (w + 2 * pad + 30, h + 2 * pad + 30), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
-    ox = oy = pad
-    d.rounded_rectangle([ox + 14, oy + 16, ox + w + 14, oy + h + 16], radius=h // 2, fill=LIME + (255,))
-    d.rounded_rectangle([ox, oy, ox + w, oy + h], radius=h // 2, fill=WHITE + (255,), outline=CHAR + (255,), width=9)
-    bb = d.textbbox((0, 0), text, font=f)
-    d.text((ox + w / 2 - (bb[2] + bb[0]) / 2, oy + h / 2 - (bb[3] + bb[1]) / 2), text, font=f, fill=(20, 20, 20))
-    lay = lay.rotate(angle, resample=Image.BICUBIC, expand=True)
-    return lay.crop(lay.getbbox())
+    tw = text_w(text, f)
+    w = int(round(tw + 2 * STK_PADX)); h = STK_H
+    m = 40
+    lay = Image.new("RGBA", (w + STK_SX + 2 * m, h + STK_SY + 2 * m), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    ox = oy = m
+    d.rounded_rectangle([ox + STK_SX, oy + STK_SY, ox + w + STK_SX, oy + h + STK_SY], radius=h // 2, fill=LIME + (255,))
+    d.rounded_rectangle([ox, oy, ox + w, oy + h], radius=h // 2, fill=WHITE + (255,), outline=CHAR + (255,), width=STK_BORDER)
+    # optical centring: use the ink bbox of the text (anchor 'lt' = left / ascender-top of the em box)
+    bb = d.textbbox((0, 0), text, font=f, anchor="lt")
+    tx = ox + w / 2 - (bb[0] + bb[2]) / 2
+    ty = oy + h / 2 - (bb[1] + bb[3]) / 2
+    d.text((tx, ty), text, font=f, fill=(20, 20, 20), anchor="lt")
+    vb = lay.getbbox()
+    lay = lay.crop(vb)
+    return lay, (ox - vb[0], oy - vb[1], ox - vb[0] + w, oy - vb[1] + h)
 
 
 # ------------------------------------------------------------------ the five assets

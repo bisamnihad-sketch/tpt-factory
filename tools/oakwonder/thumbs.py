@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -31,6 +32,11 @@ ASSETS = ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")
 SLOT_FOR = {"cover": "hero", "thumb-1": "two-d", "thumb-2": "two-b", "thumb-3": "two-c", "thumb-4": "two-a"}
 BUSY_CHECKS = ("pages sit inside their sheets", "page reads as white paper (not shadowed)",
                "child's hand present (brand hand on)", "pages fully in frame (not cut by edge or band)")
+
+
+def MV_use_v10() -> bool:
+    from . import marketing_v10 as MV
+    return MV.use_v10()
 
 
 def _page(pages: dict, n) -> str:
@@ -225,10 +231,28 @@ def main():
     ap.add_argument("--render", action="store_true"); ap.add_argument("--retries", type=int, default=1)
     ap.add_argument("--spec", help="write the spec here instead of build/<slug>/marketing-coral.json")
     ap.add_argument("--out", help="render into this folder (default: build/<slug>/marketing)")
-    ap.add_argument("--style", choices=("coral", "bold"), default="coral",
-                    help="coral (default, desk photos) or bold (coral band, lime pill, 3 flat pages on oak; writes build/<slug>/marketing-bold/, never touches marketing/)")
+    ap.add_argument("--style", choices=("v10", "coral", "bold"), default=os.environ.get("OAK_COVER_STYLE", "v10"),
+                    help="v10 (DEFAULT: the studio's locked Canva v10 set - cover + 4 thumbnails on honey wood, hand photo, Chewy/#FF4316), "
+                         "coral (the old scene-bank set; also what other stores' brands render), or bold (coral band, lime pill, 3 flat pages on oak; writes build/<slug>/marketing-bold/, never touches marketing/)")
     a = ap.parse_args()
     b = Path(a.build)
+    if a.style == "v10" and not MV_use_v10():
+        a.style = "coral"            # another store's brand keeps its own look; v10 is Oak & Wonder Studio's
+    if a.style == "v10":
+        from . import marketing_v10 as MV, mqa
+        pack = a.pack or json.loads((b / "content.json").read_text(encoding="utf-8")).get("scene_pack") or "neutral"
+        spec = derive(b, pack)
+        spec_path = Path(a.spec) if a.spec else b / "marketing-coral.json"
+        spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+        if a.check:
+            print(json.dumps(spec, indent=1, ensure_ascii=False)); return 0
+        MV.render(spec_path, a.out)
+        if a.render: return 0
+        rep = mqa.run(b)
+        print(mqa.summary(rep))
+        failing = [x for x in rep["assets"] if not x["auto_ok"]]
+        if failing: print("left for review: %s" % ", ".join(x["asset"] for x in failing)); return 3
+        return 0
     if a.style == "bold":
         from . import marketing_bold as MB
         for p in MB.render(b, a.out): print("wrote", p)

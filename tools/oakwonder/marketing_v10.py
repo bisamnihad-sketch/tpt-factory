@@ -9,18 +9,22 @@ the VPS without Canva, so this module reproduces it pixel-for-pixel from the sam
   100px black Chewy text, big honey-wood hand panel (1194x1311) + 10px white dividers + two honey desk panels with a
   flat page each (3 stepped #140a04 shadows), 97px footer (white left "OAK & WONDER STUDIO", charcoal right
   "<GRADE> * <N> PAGES", 60px Barlow Condensed Bold), 14px #282828 frame.
-The four thumbnails use the same chrome and panels, one per purpose:
-  thumb-1 WHAT'S INCLUDED  two pages side by side on honey desks
-  thumb-2 LOOK INSIDE      the hand panel colouring one page + a second page on the desk
-  thumb-3 ANSWER KEYS      an activity page and its key (or two practice pages) on honey desks
-  thumb-4 SKILLS INSIDE    a page on the desk + the (mirrored) hand panel colouring the sample page
+The four thumbnails share the cover's band, footer and frame, but each shows THREE worksheet cards and a
+punchy subtitle on a tilted white sticker (charcoal outline, lime offset shadow) instead of the lime pill:
+  thumb-1 WHAT'S INCLUDED  one large page + two smaller pages stacked beside it, on one honey desk
+  thumb-2 LOOK INSIDE      the hand panel colouring one page + two pages stacked on the desk beside it
+  thumb-3 ANSWER KEYS      two smaller pages stacked + one large key page (mirrored), on one honey desk
+  thumb-4 SKILLS INSIDE    two pages stacked on the desk + the (mirrored) hand panel colouring the sample page
+Subtitles are generated from the product data (punchy_subtitles): "Print & Go - Zero Prep!", "Peek at Every Page!",
+"11 Answer Keys Inside!" / "A Key for Every Activity!", "Build Number Sense!" ... The third card of each thumbnail is a
+page no other asset shows (plan_thumb_pages). The cover itself is unchanged.
 cover-page.png (PDF page 1, 1632x2112) is the same look in portrait.
 Output files / JSON match marketing_coral, so mqa, swap_page1 and autobuild need no changes.
 Assets: shared/scenes/cover-v10/ (hand photo + two honey desks), tools/oakwonder/fonts (Chewy, Barlow Condensed).
 Deterministic: same build -> same pixels. Only numpy + Pillow.
 """
 from __future__ import annotations
-import argparse, json, os, sys, tempfile
+import argparse, json, os, re, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -147,27 +151,50 @@ def chrome(W, H, title_lines, sub, right, band_h, line_y, top_t, pitch, pill_t, 
     d.rectangle([0, line_y, W, line_y + LINE - 1], fill=WHITE)
     return c
 
-def finish(c, title_lines, sub, right, top_t, pitch, pill_t):
+def finish(c, title_lines, sub, right, top_t, pitch, pill_t, sticker=False):
     W, H = c.size; d = ImageDraw.Draw(c)
     fy = H - FOOT
     d.rectangle([0, fy, W // 2 - 1, H], fill=WHITE); d.rectangle([W // 2, fy, W, H], fill=CHAR)
     d.rectangle([0, fy - 3, W // 2 - 1, fy + 4], fill=CHAR)
-    # pill (grows only when the line is long: 1000 wide at 100px for "NO PREP K PACKET")
-    maxw = W - 2 * 75 - 160
-    fp = fit(CHEWY, sub, maxw, PILL_PX * 0.96, 52)
-    tw = text_w(sub, fp)
-    pw = max(1000, min(W - 2 * 75, tw + 2 * 100)); px = (W - pw) / 2
-    d.rounded_rectangle([px, pill_t, px + pw - 1, pill_t + 130 - 1], radius=65, fill=LIME)
+    if not sticker:
+        # pill (grows only when the line is long: 1000 wide at 100px for "NO PREP K PACKET")
+        maxw = W - 2 * 75 - 160
+        fp = fit(CHEWY, sub, maxw, PILL_PX * 0.96, 52)
+        tw = text_w(sub, fp)
+        pw = max(1000, min(W - 2 * 75, tw + 2 * 100)); px = (W - pw) / 2
+        d.rounded_rectangle([px, pill_t, px + pw - 1, pill_t + 130 - 1], radius=65, fill=LIME)
     d.rectangle([0, 0, W - 1, H - 1], outline=CHAR, width=FRAME)
     # title (white, faux-bold like Canva's "bold" on Chewy)
     for i, ln in enumerate(title_lines):          # each line is fitted on its own, like the template (line 1 shrinks, line 2 stays 180)
         ft = fit(CHEWY, ln, W - 2 * 75, TITLE_PX, 90)
         draw_text(d, ln, ft, WHITE, 75, top_t + i * pitch, W - 150, "center", 0, faux=ft.size * 0.012)
-    draw_text(d, sub, fp, (0, 0, 0), px, pill_t + 5, pw, "center", 0, faux=0)
+    if sticker:
+        st = sticker_img(sub)
+        c.paste(st, (round((W - st.width) / 2), round(BAND_T - 14 - st.height)), st)
+    else:
+        draw_text(d, sub, fp, (0, 0, 0), px, pill_t + 5, pw, "center", 0, faux=0)
     ff = fit(BARLOW, right, W / 2 - 150, FOOT_PX, 30, 0.02)
     draw_text(d, STUDIO, ff, CHAR, 75, fy + 5.5, W / 2 - 150, "start", 0.02, faux=0.8)
     draw_text(d, right, ff, WHITE, W / 2 + 75, fy + 5.5, W / 2 - 150, "end", 0.02, faux=0.8)
     return c
+
+
+def sticker_img(text, angle=-2.0, size=100):
+    """Thumbnail subtitle: a slightly tilted white sticker, charcoal outline, lime offset shadow (Chewy, black text)."""
+    f = font(CHEWY, size)
+    while text_w(text, f) > 1450 and size > 56:
+        size -= 2; f = font(CHEWY, size)
+    padx = int(size * 0.8)
+    w = int(text_w(text, f) + 2 * padx); h = int(size * 1.36)
+    pad = 48
+    lay = Image.new("RGBA", (w + 2 * pad + 30, h + 2 * pad + 30), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+    ox = oy = pad
+    d.rounded_rectangle([ox + 14, oy + 16, ox + w + 14, oy + h + 16], radius=h // 2, fill=LIME + (255,))
+    d.rounded_rectangle([ox, oy, ox + w, oy + h], radius=h // 2, fill=WHITE + (255,), outline=CHAR + (255,), width=9)
+    bb = d.textbbox((0, 0), text, font=f)
+    d.text((ox + w / 2 - (bb[2] + bb[0]) / 2, oy + h / 2 - (bb[3] + bb[1]) / 2), text, font=f, fill=(20, 20, 20))
+    lay = lay.rotate(angle, resample=Image.BICUBIC, expand=True)
+    return lay.crop(lay.getbbox())
 
 
 # ------------------------------------------------------------------ the five assets
@@ -202,30 +229,78 @@ def _desk_page_panel(which, w, h, pg, ph_frac=0.71, flip=False, x0=130, dyc=0, w
     r = add_page(p, pg, (w - pw_) // 2 + dyc, (h - ph_) // 2, pw_, ph_)
     return p, r
 
-def thumb_two_up(a, base, spec, swap=False, flip=False):
-    pg = [str(base / p) for p in a["pages"]]; pg = pg + pg[:1] if len(pg) < 2 else pg
-    c = _thumb_base(a, spec); h = D - FOOT - AREA_T; w = 995
-    ds = ("bottom", "top") if swap else ("top", "bottom")
-    lp, lr = _desk_page_panel(ds[0], w, h, pg[0], flip=flip); rp, rr = _desk_page_panel(ds[1], w, h, pg[1], flip=not flip)
-    c.paste(lp, (0, AREA_T)); c.paste(rp, (w + 10, AREA_T))
-    ImageDraw.Draw(c).rectangle([w, AREA_T, w + 9, D - FOOT - 1], fill=WHITE)
-    c = finish(c, [a["title"]], a["sub"], spec["_right"], 40, 0, 270)
-    return c, [{"scene": "v10/desk-" + ds[0], "pages": [a["pages"][0]], "printed": [lr], "panel": [w, h]},
-               {"scene": "v10/desk-" + ds[1], "pages": [a["pages"][1 % len(a["pages"])]], "printed": [rr], "panel": [w, h]}], False
+def desk_bg(which, w, h, flip=False):
+    """A w x h piece of a honey desk photo, scaled to COVER the panel (centred crop)."""
+    src = desk(which); sw, sh = src.size
+    s_ = max(w / sw, h / sh)
+    im = src.resize((round(sw * s_), round(sh * s_)), Image.LANCZOS)
+    x = (im.width - w) // 2; y = (im.height - h) // 2
+    im = im.crop((x, y, x + w, y + h))
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if flip else im
 
-def thumb_hand_plus(a, base, spec, hand_left=True):
-    pg = [str(base / p) for p in a["pages"]]; pg = pg + pg[:1] if len(pg) < 2 else pg
+def _ar(path):
+    with Image.open(path) as im: return im.width / im.height
+
+PAGE_AR = 1275 / 1651
+
+def _three(a, base):
+    """The asset's pages topped up to 3 (spec pages first)."""
+    pgs = list(a["pages"])
+    for extra in a.get("_extra_pages", []):
+        if len(pgs) >= 3: break
+        if extra not in pgs: pgs.append(extra)
+    while len(pgs) < 3: pgs.append(pgs[-1])
+    return pgs[:3]
+
+def thumb_three_desk(a, base, spec, mirror=False, which="bottom", flip=False):
+    """3 cards on one honey desk: one large page + two smaller pages stacked beside it."""
+    rel = _three(a, base); pg = [str(base / p) for p in rel]
+    c = _thumb_base(a, spec); h = D - FOOT - AREA_T
+    c.paste(desk_bg(which, D, h, flip), (0, AREA_T))
+    m = 26; gap = 34
+    bh = h - 2 * m; bw = bh * _ar(pg[0])
+    sh = (bh - gap) / 2
+    sw = sh * max(_ar(pg[1]), _ar(pg[2]))
+    total = bw + gap + sw
+    x0 = (D - total) / 2
+    if mirror: xs = x0; xb = x0 + sw + gap
+    else: xb = x0; xs = x0 + bw + gap
+    panel = c.crop((0, AREA_T, D, AREA_T + h))
+    rb = add_page(panel, pg[0], xb, m, bw, bh)
+    r1 = add_page(panel, pg[1], xs + (sw - sh * _ar(pg[1])) / 2, m, sh * _ar(pg[1]), sh)
+    r2 = add_page(panel, pg[2], xs + (sw - sh * _ar(pg[2])) / 2, m + sh + gap, sh * _ar(pg[2]), sh)
+    c.paste(panel, (0, AREA_T))
+    c = finish(c, [a["title"]], a["sub"], spec["_right"], 14, 0, 270, sticker=True)
+    order = [(rel[0], rb), (rel[1], r1), (rel[2], r2)]
+    return c, [{"scene": "v10/desk-" + which, "pages": [r for r, _ in order], "printed": [b for _, b in order], "panel": [D, h]}], False
+
+def thumb_hand_three(a, base, spec, hand_left=True):
+    """3 cards: the hand panel colouring one page + two pages stacked on the honey desk beside it."""
+    rel = _three(a, base); pg = [str(base / p) for p in rel]
     c = _thumb_base(a, spec); h = D - FOOT - AREA_T; hw = round(h * 1194 / 1311); rw = D - hw - 10
     hp, bb = hand_panel_img(pg[0], hw, h, flip=not hand_left)
-    dp, dr = _desk_page_panel("bottom" if hand_left else "top", rw, h, pg[1], ph_frac=0.78, x0=700 if hand_left else 900, flip=not hand_left, w_frac=0.86)
+    dp = desk_bg("bottom" if hand_left else "top", rw, h, flip=not hand_left)
+    m = 22; gap = 26
+    ph = (h - 2 * m - gap) / 2
+    boxes = []
+    for i in (1, 2):
+        pw = ph * _ar(pg[i])
+        if pw > rw - 2 * 40: pw = rw - 80; 
+        boxes.append(pw)
+    y = [m, m + ph + gap]
+    rects = []
+    for i in (1, 2):
+        pw = boxes[i - 1]; p_h = pw / _ar(pg[i])
+        yy = y[i - 1] + (ph - p_h) / 2
+        rects.append(add_page(dp, pg[i], (rw - pw) / 2, yy, pw, p_h))
     if hand_left:
         c.paste(hp, (0, AREA_T)); c.paste(dp, (hw + 10, AREA_T)); gx = hw
     else:
         c.paste(dp, (0, AREA_T)); c.paste(hp, (rw + 10, AREA_T)); gx = rw
     ImageDraw.Draw(c).rectangle([gx, AREA_T, gx + 9, D - FOOT - 1], fill=WHITE)
-    c = finish(c, [a["title"]], a["sub"], spec["_right"], 40, 0, 270)
-    pan = [{"scene": "v10/hand", "pages": [a["pages"][0]], "printed": [bb], "panel": [hw, h]},
-           {"scene": "v10/desk", "pages": [a["pages"][1 % len(a["pages"])]], "printed": [dr], "panel": [rw, h]}]
+    c = finish(c, [a["title"]], a["sub"], spec["_right"], 14, 0, 270, sticker=True)
+    pan = [{"scene": "v10/hand", "pages": [rel[0]], "printed": [bb], "panel": [hw, h]},
+           {"scene": "v10/desk", "pages": [rel[1], rel[2]], "printed": rects, "panel": [rw, h]}]
     return c, (pan if hand_left else pan[::-1]), True
 
 def cover_page_img(a, base, spec):
@@ -269,6 +344,95 @@ def cover_pages(base, spec):
     return [cov["pages"][0]] + ["hi/p-%02d.png" % p for p in out[:2]]
 
 
+# ------------------------------------------------------------------ 3 cards per thumbnail + punchy subtitles
+def _load(base, name):
+    p = base / name
+    try: return json.loads(p.read_text(encoding="utf-8")) if name.endswith(".json") else p.read_text(encoding="utf-8")
+    except Exception: return {} if name.endswith(".json") else ""
+
+def _pnum(rel):
+    m = re.search(r"p-(\d+)\.png", rel); return int(m.group(1)) if m else -1
+
+def plan_thumb_pages(base, spec):
+    """Give every thumbnail 3 distinct worksheet cards. Spec pages stay first; extras are pages no other asset
+    shows (activity pages before answer keys), so the set does not repeat a page."""
+    M = _load(base, "meta.json"); C = _load(base, "content.json")
+    toc = [int(r[0]) for r in M.get("TOC", [])]
+    keymap = {int(k): int(v) for k, v in (M.get("KEYMAP") or {}).items()}
+    keys = set(keymap.values())
+    by = {a["name"]: a for a in spec["assets"]}
+    used = {_pnum(p) for a in spec["assets"] for p in a["pages"]}
+    used |= {_pnum(p) for p in by["cover"].get("pages", [])}
+    acts = [p for p in toc if p not in keys]
+    for name in ("thumb-1", "thumb-2", "thumb-3", "thumb-4"):
+        a = by.get(name)
+        if a is None: continue
+        own = [_pnum(p) for p in a["pages"]]
+        extras = []
+        if name == "thumb-3" and keys:          # answer-key thumbnail: pair with more keys
+            pool = [k for k in sorted(keys)] + acts
+        else:
+            pool = acts + [k for k in sorted(keys)]
+        for p in pool:
+            if len(own) + len(extras) >= 3: break
+            if p in own or p in extras or p in used: continue
+            if not (base / ("hi/p-%02d.png" % p)).is_file(): continue
+            extras.append(p)
+        for p in pool:                           # tiny packets: allow a page another asset shows, never twice in this asset
+            if len(own) + len(extras) >= 3: break
+            if p in own or p in extras: continue
+            if (base / ("hi/p-%02d.png" % p)).is_file(): extras.append(p)
+        used |= set(extras)
+        a["_extra_pages"] = ["hi/p-%02d.png" % p for p in extras]
+        if name == "thumb-3" and keys:           # the big card of the answer-key thumbnail should BE a key
+            allp = list(a["pages"]) + a["_extra_pages"]
+            k = next((p for p in allp if _pnum(p) in keys), None)
+            if k and allp[0] != k:
+                allp.remove(k); allp.insert(0, k)
+                a["pages"] = allp[:len(a["pages"])] if len(a["pages"]) >= 1 else allp
+                a["_extra_pages"] = allp[len(a["pages"]):]
+
+def _no_prep(base):
+    t = json.dumps(_load(base, "content.json")).lower() + _load(base, "listing.md").lower()
+    return bool(re.search(r"no[ -]prep", t))
+
+def _skill_words(base):
+    from . import mqa
+    acts = _load(base, "content.json").get("activities") or []
+    n = max(1, len(acts))
+    def backed(f): return sum(1 for a in acts if f(a)) / n >= 0.5
+    out = []
+    if backed(mqa._is_math): out.append("math")
+    if backed(mqa._is_ela): out.append("ela")
+    if backed(mqa._is_reading_comp): out.append("reading")
+    if backed(mqa._is_writing): out.append("writing")
+    return out
+
+def punchy_subtitles(base, spec):
+    """Short, teacher-facing, benefit-driven subtitle per thumbnail, from the product's own data."""
+    M = _load(base, "meta.json"); C = _load(base, "content.json")
+    acts = C.get("activities") or []
+    n_act = int(M.get("activities") or len(acts) or 0)
+    n_keys = len(M.get("KEYMAP") or {})
+    by = {a["name"]: a for a in spec["assets"]}
+    subs = {}
+    if _no_prep(base): subs["thumb-1"] = "Print & Go – Zero Prep!"
+    elif n_act: subs["thumb-1"] = "Print & Go – %d Activities!" % n_act
+    else: subs["thumb-1"] = "Print & Go!"
+    subs["thumb-2"] = "Peek at Every Page!"
+    t3 = by.get("thumb-3", {}).get("title", "")
+    if n_keys == 0 or t3.upper().startswith("PRACTICE"): subs["thumb-3"] = "Practice Made Easy!"
+    elif n_keys >= n_act: subs["thumb-3"] = "A Key for Every Activity!"
+    else: subs["thumb-3"] = "%d Answer Keys Inside!" % n_keys
+    sk = _skill_words(base)
+    if "math" in sk and "ela" in sk: subs["thumb-4"] = "Math & Literacy Practice!"
+    elif "math" in sk: subs["thumb-4"] = "Build Number Sense!"
+    elif "reading" in sk: subs["thumb-4"] = "Build Reading Skills!"
+    elif "writing" in sk: subs["thumb-4"] = "Build Writing Skills!"
+    elif "ela" in sk: subs["thumb-4"] = "Build Letter Skills!"
+    else: subs["thumb-4"] = "Skill Practice Made Fun!"
+    return subs
+
 # ------------------------------------------------------------------ switch + cache key
 def use_v10():
     """v10 is Oak & Wonder Studio's cover set. Other stores' brands keep their own look; OAK_COVER_STYLE=coral turns it off."""
@@ -302,10 +466,14 @@ def render(spec_path, out=None, size=OUT_SIZE):
     S["_right"] = "%s \u2022 %d PAGES" % (grade, int(S["pages"]))
     by = {a["name"]: a for a in S["assets"]}
     by["cover"]["pages"] = cover_pages(base, S)
-    plan = {"cover": (cover_img, {}), "thumb-1": (thumb_two_up, {}),
-            "thumb-2": (thumb_hand_plus, {"hand_left": True}),
-            "thumb-3": (thumb_two_up, {"swap": True, "flip": True}),
-            "thumb-4": (thumb_hand_plus, {"hand_left": False})}
+    plan_thumb_pages(base, S)
+    subs = punchy_subtitles(base, S)
+    for k_, v_ in subs.items():
+        if k_ in by: by[k_]["sub"] = v_
+    plan = {"cover": (cover_img, {}), "thumb-1": (thumb_three_desk, {"which": "bottom"}),
+            "thumb-2": (thumb_hand_three, {"hand_left": True}),
+            "thumb-3": (thumb_three_desk, {"mirror": True, "which": "top", "flip": True}),
+            "thumb-4": (thumb_hand_three, {"hand_left": False})}
     rec, qa = [], {}
     brand = {"store": "Oak & Wonder Studio", "copyright": "Oak & Wonder Studio", "style": "studio", "header": "#FF4316",
              "pill": "#E6FF2E", "cream": "#FFFFFF", "ink": "#282828"}

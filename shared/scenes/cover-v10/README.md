@@ -33,8 +33,8 @@ Fonts: Chewy (titles, pill; Google Fonts, OFL) and Barlow Condensed Bold (footer
 Provenance: the v9 lighter-wood tone curve, then the scribble inpainted (harmonic fill, crayon pixels protected).
 
 ## The five images
-cover = hand panel + 2 flat pages; thumb-1 WHAT'S INCLUDED = two pages on honey desks; thumb-2 LOOK INSIDE = hand panel + page;
-thumb-3 ANSWER KEYS = activity + key page; thumb-4 SKILLS INSIDE = page + mirrored hand panel. All share the cover's band, pill, footer, frame.
+cover = hand panel + 2 flat pages; thumb-1 WHAT'S INCLUDED = one large page + two smaller stacked pages on honey desk; thumb-2 LOOK INSIDE = hand panel + two stacked pages;
+thumb-3 ANSWER KEYS = two stacked pages + one large key; thumb-4 SKILLS INSIDE = two stacked pages + mirrored hand panel. Thumbnails show 3 cards each and use a tilted white sticker subtitle (generated per product) instead of the lime pill; the cover is unchanged.
 Output: build/<slug>/marketing/{cover,thumb-1..4}.png (1600x1600) + -820 previews + cover-page.png (PDF page 1, 1632x2112) + _coral.json/_qa.json (same shape as marketing_coral, so mqa/swap_page1 are unchanged).
 
 ## Where it is wired

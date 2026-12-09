@@ -45,9 +45,21 @@ def test_render_set(tmp_path, monkeypatch):
     assert qa["brand"]["header"] == "#FF4316" and qa["cover"]["hand_expected"] is True
     assert set(qa["cover-page"]["pages"]) <= set(qa["cover-page"]["cover_pages"])
     boxes = [b for p in qa["thumb-1"]["panels"] for b in p["printed"]]
-    assert len(boxes) == 2 and all(b[2] > 0 for b in boxes)
+    assert len(boxes) == 3 and all(b[2] > 0 for b in boxes)
 
 
 def test_switch(monkeypatch):
     monkeypatch.setenv("OAK_COVER_STYLE", "coral"); assert MV.use_v10() is False
     monkeypatch.setenv("OAK_COVER_STYLE", "v10"); assert isinstance(MV.assets_fingerprint(), str)
+
+
+def test_thumbnails_have_three_cards_and_punchy_stickers(tmp_path, monkeypatch):
+    monkeypatch.setenv("OAK_V10_COVER_PAGES", "5,6")
+    out = tmp_path / "out"; MV.render(_spec(tmp_path), out, 800)
+    qa = json.loads((out / "_qa.json").read_text())
+    for n in ("thumb-1", "thumb-2", "thumb-3", "thumb-4"):
+        boxes = [b for p in qa[n]["panels"] for b in p["printed"]]
+        assert len(boxes) == 3, n
+        assert qa[n]["strip"].endswith("!")
+    assert qa["thumb-2"]["strip"] == "Peek at Every Page!"
+    assert qa["cover"]["strip"] == "NO PREP K PACKET"          # the cover keeps the approved template pill

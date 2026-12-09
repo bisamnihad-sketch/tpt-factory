@@ -9,12 +9,14 @@ the VPS without Canva, so this module reproduces it pixel-for-pixel from the sam
   100px black Chewy text, big honey-wood hand panel (1194x1311) + 10px white dividers + two honey desk panels with a
   flat page each (3 stepped #140a04 shadows), 97px footer (white left "OAK & WONDER STUDIO", charcoal right
   "<GRADE> * <N> PAGES", 60px Barlow Condensed Bold), 14px #282828 frame.
-The four thumbnails share the cover's band, footer and frame, but each shows THREE worksheet cards and a
+The four thumbnails use the SAME panel structure as the cover: one big panel + two stacked panels, separated by the
+same white dividers (10px vertical, 11px horizontal), one page per panel on its own honey-wood desk section (the hand
+photo in the big panel on thumb-2 / thumb-4). thumb-4 mirrors it (big hand panel on the right). Each thumbnail has a
 punchy subtitle on a tilted white sticker (charcoal outline, lime offset shadow) instead of the lime pill:
-  thumb-1 WHAT'S INCLUDED  one large page + two smaller pages stacked beside it, on one honey desk
-  thumb-2 LOOK INSIDE      the hand panel colouring one page + two pages stacked on the desk beside it
-  thumb-3 ANSWER KEYS      two smaller pages stacked + one large key page (mirrored), on one honey desk
-  thumb-4 SKILLS INSIDE    two pages stacked on the desk + the (mirrored) hand panel colouring the sample page
+  thumb-1 WHAT'S INCLUDED  big desk page (left) + two stacked desk pages (right)
+  thumb-2 LOOK INSIDE      big hand panel (left) + two stacked desk pages (right)
+  thumb-3 ANSWER KEYS      big key page on the desk (left) + two stacked desk pages (right)
+  thumb-4 SKILLS INSIDE    two stacked desk pages (left) + big hand panel (right)
 Subtitles are generated from the product data (punchy_subtitles): "Print & Go - Zero Prep!", "Peek at Every Page!",
 "11 Answer Keys Inside!" / "A Key for Every Activity!", "Build Number Sense!" ... The third card of each thumbnail is a
 page no other asset shows (plan_thumb_pages). The cover itself is unchanged.
@@ -252,56 +254,93 @@ def _three(a, base):
     while len(pgs) < 3: pgs.append(pgs[-1])
     return pgs[:3]
 
-def thumb_three_desk(a, base, spec, mirror=False, which="bottom", flip=False):
-    """3 cards on one honey desk: one large page + two smaller pages stacked beside it."""
-    rel = _three(a, base); pg = [str(base / p) for p in rel]
-    c = _thumb_base(a, spec); h = D - FOOT - AREA_T
-    c.paste(desk_bg(which, D, h, flip), (0, AREA_T))
-    m = 26; gap = 34
-    bh = h - 2 * m; bw = bh * _ar(pg[0])
-    sh = (bh - gap) / 2
-    sw = sh * max(_ar(pg[1]), _ar(pg[2]))
-    total = bw + gap + sw
-    x0 = (D - total) / 2
-    if mirror: xs = x0; xb = x0 + sw + gap
-    else: xb = x0; xs = x0 + bw + gap
-    panel = c.crop((0, AREA_T, D, AREA_T + h))
-    rb = add_page(panel, pg[0], xb, m, bw, bh)
-    r1 = add_page(panel, pg[1], xs + (sw - sh * _ar(pg[1])) / 2, m, sh * _ar(pg[1]), sh)
-    r2 = add_page(panel, pg[2], xs + (sw - sh * _ar(pg[2])) / 2, m + sh + gap, sh * _ar(pg[2]), sh)
-    c.paste(panel, (0, AREA_T))
-    c = finish(c, [a["title"]], a["sub"], spec["_right"], 14, 0, 270, sticker=True)
-    order = [(rel[0], rb), (rel[1], r1), (rel[2], r2)]
-    return c, [{"scene": "v10/desk-" + which, "pages": [r for r, _ in order], "printed": [b for _, b in order], "panel": [D, h]}], False
+# Cover panel geometry (design units): big left panel 1194 wide, 10px white vertical divider, right column 796 wide;
+# right column = top panel 650 + 11px white horizontal divider + bottom panel 650 (photo area 1311 tall).
+CV_LW = 1194; CV_VDIV = 10; CV_HDIV = 11; CV_PHOTO_H = 1311
 
-def thumb_hand_three(a, base, spec, hand_left=True):
-    """3 cards: the hand panel colouring one page + two pages stacked on the honey desk beside it."""
-    rel = _three(a, base); pg = [str(base / p) for p in rel]
-    c = _thumb_base(a, spec); h = D - FOOT - AREA_T; hw = round(h * 1194 / 1311); rw = D - hw - 10
-    hp, bb = hand_panel_img(pg[0], hw, h, flip=not hand_left)
-    dp = desk_bg("bottom" if hand_left else "top", rw, h, flip=not hand_left)
-    m = 22; gap = 26
-    ph = (h - 2 * m - gap) / 2
-    boxes = []
-    for i in (1, 2):
-        pw = ph * _ar(pg[i])
-        if pw > rw - 2 * 40: pw = rw - 80; 
-        boxes.append(pw)
-    y = [m, m + ph + gap]
-    rects = []
-    for i in (1, 2):
-        pw = boxes[i - 1]; p_h = pw / _ar(pg[i])
-        yy = y[i - 1] + (ph - p_h) / 2
-        rects.append(add_page(dp, pg[i], (rw - pw) / 2, yy, pw, p_h))
-    if hand_left:
-        c.paste(hp, (0, AREA_T)); c.paste(dp, (hw + 10, AREA_T)); gx = hw
+def _panel_geometry(big_left=True):
+    """Panel rects for the thumbnail photo area, same structure/proportions as the cover.
+    Returns dict big, top, bot = (x, y, w, h), plus divider rects."""
+    top = AREA_T; bot = D - FOOT                      # exclusive bottom
+    H = bot - top
+    if big_left:
+        bx = 0; vx = CV_LW; rx = CV_LW + CV_VDIV
     else:
-        c.paste(dp, (0, AREA_T)); c.paste(hp, (rw + 10, AREA_T)); gx = rw
-    ImageDraw.Draw(c).rectangle([gx, AREA_T, gx + 9, D - FOOT - 1], fill=WHITE)
+        rx = 0; vx = D - CV_LW - CV_VDIV; bx = vx + CV_VDIV
+    avail = H - CV_HDIV
+    cover_panel_h = (CV_PHOTO_H - CV_HDIV) / 2          # 650
+    th = round(cover_panel_h * avail / (CV_PHOTO_H - CV_HDIV)); bh = avail - th
+    hy = top + th
+    return {"big": (bx, top, CV_LW, H), "top": (rx, top, D - CV_LW - CV_VDIV, th), "bot": (rx, hy + CV_HDIV, D - CV_LW - CV_VDIV, bh),
+            "vdiv": [vx, top, vx + CV_VDIV - 1, bot - 1],
+            "hdiv": [rx, hy, rx + (D - CV_LW - CV_VDIV) - 1, hy + CV_HDIV - 1]}
+
+def _desk_cover(which, w, h, flip=False):
+    src = desk(which); sw, sh = src.size
+    s_ = max(w / sw, h / sh)
+    im = src.resize((round(sw * s_), round(sh * s_)), Image.LANCZOS)
+    x = (im.width - w) // 2; y = (im.height - h) // 2
+    im = im.crop((x, y, x + w, y + h))
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if flip else im
+
+def _fit_page(panel, pg, height_frac, max_w_frac=0.86):
+    """One flat page centred in its panel; height_frac of the panel height, capped by width."""
+    w, h = panel.size
+    ph = h * height_frac; pw = ph * _ar(pg)
+    if pw > w * max_w_frac: pw = w * max_w_frac; ph = pw / _ar(pg)
+    return add_page(panel, pg, (w - pw) / 2, (h - ph) / 2, pw, ph)
+
+def _hand_cover(page_path, w, h, flip=False):
+    """Hand photo panel scaled to COVER w x h (no stretch); crops the side away from the hand."""
+    tmp = tempfile.mkdtemp(prefix="hp_")
+    photo = hand_photo()
+    if flip:
+        fp = os.path.join(tmp, "flip.png"); Image.open(photo).convert("RGB").transpose(Image.FLIP_LEFT_RIGHT).save(fp); photo = fp
+    outp = os.path.join(tmp, "panel.png")
+    info = HP.build(str(page_path), outp, photo, None, 20)
+    im = Image.open(outp).convert("RGB")
+    s_ = max(w / im.width, h / im.height)
+    r = im.resize((round(im.width * s_), round(im.height * s_)), Image.LANCZOS)
+    # the hand sits on the right of the photo (left when mirrored): keep that side
+    x = (r.width - w) if not flip else 0
+    y = (r.height - h) // 2
+    r = r.crop((x, y, x + w, y + h))
+    cs = np.array(info["corners"])
+    cs = cs * s_
+    bx = cs[:, 0].min() - 20 * s_ - x; by = cs[:, 1].min() * s_ - y
+    bw = cs[:, 0].max() - cs[:, 0].min(); bh = cs[:, 1].max() - cs[:, 1].min()
+    bx = max(0, round(bx)); by = max(0, round(by))
+    bb = [bx, by, min(round(bw), w - bx), min(round(bh), h - by)]
+    return r, bb
+
+def thumb_panels(a, base, spec, big_left=True, hand=False):
+    """3 panels like the cover: one big panel + two stacked panels, white dividers. One page per panel.
+    Page order (_three): [big, top-stacked, bottom-stacked]."""
+    rel = _three(a, base); pg = [str(base / p) for p in rel]
+    c = _thumb_base(a, spec)
+    g = _panel_geometry(big_left)
+    flip = not big_left
+    panels = []
+    bx, by_, bw, bh = g["big"]
+    if hand:
+        img, bb = _hand_cover(pg[0], bw, bh, flip=flip)
+        c.paste(img, (bx, by_))
+        panels.append({"scene": "v10/hand", "pages": [rel[0]], "printed": [bb], "panel": [bw, bh]})
+    else:
+        img = _desk_cover("bottom", bw, bh, flip)
+        r = _fit_page(img, pg[0], 0.84, 0.80)
+        c.paste(img, (bx, by_))
+        panels.append({"scene": "v10/desk-big", "pages": [rel[0]], "printed": [r], "panel": [bw, bh]})
+    for key, which, i in (("top", "top", 1), ("bot", "bottom", 2)):
+        x, y, w, h = g[key]
+        img = _desk_cover(which, w, h, False)      # never mirror the desk photos: their props would land against the divider
+        r = _fit_page(img, pg[i], 0.80, 0.72)
+        c.paste(img, (x, y))
+        panels.append({"scene": "v10/desk-" + which, "pages": [rel[i]], "printed": [r], "panel": [w, h]})
+    d = ImageDraw.Draw(c)
+    d.rectangle(g["vdiv"], fill=WHITE); d.rectangle(g["hdiv"], fill=WHITE)
     c = finish(c, [a["title"]], a["sub"], spec["_right"], 14, 0, 270, sticker=True)
-    pan = [{"scene": "v10/hand", "pages": [rel[0]], "printed": [bb], "panel": [hw, h]},
-           {"scene": "v10/desk", "pages": [rel[1], rel[2]], "printed": rects, "panel": [rw, h]}]
-    return c, (pan if hand_left else pan[::-1]), True
+    return c, panels, bool(hand)
 
 def cover_page_img(a, base, spec):
     """PDF page 1, portrait: band + hand panel + footer."""
@@ -470,10 +509,10 @@ def render(spec_path, out=None, size=OUT_SIZE):
     subs = punchy_subtitles(base, S)
     for k_, v_ in subs.items():
         if k_ in by: by[k_]["sub"] = v_
-    plan = {"cover": (cover_img, {}), "thumb-1": (thumb_three_desk, {"which": "bottom"}),
-            "thumb-2": (thumb_hand_three, {"hand_left": True}),
-            "thumb-3": (thumb_three_desk, {"mirror": True, "which": "top", "flip": True}),
-            "thumb-4": (thumb_hand_three, {"hand_left": False})}
+    plan = {"cover": (cover_img, {}), "thumb-1": (thumb_panels, {"big_left": True, "hand": False}),
+            "thumb-2": (thumb_panels, {"big_left": True, "hand": True}),
+            "thumb-3": (thumb_panels, {"big_left": True, "hand": False}),
+            "thumb-4": (thumb_panels, {"big_left": False, "hand": True})}
     rec, qa = [], {}
     brand = {"store": "Oak & Wonder Studio", "copyright": "Oak & Wonder Studio", "style": "studio", "header": "#FF4316",
              "pill": "#E6FF2E", "cream": "#FFFFFF", "ink": "#282828"}

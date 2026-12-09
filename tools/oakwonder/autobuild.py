@@ -34,6 +34,7 @@ from . import (
     grade as GR,
     listing as LST,
     marketing_coral as MC,
+    marketing_v10 as MV,
     mqa as MQA,
     packet as PK,
     pagecheck as PC,
@@ -362,7 +363,7 @@ def vision_review_marketing(b: Path, mrep: dict, oid: str | None = None) -> list
 
 
 # Code whose change can change a marketing pixel. Editing any of these forces a fresh render.
-_RENDER_CODE = ("marketing_coral.py", "layouts.py", "pageprint.py", "brand_profile.py", "common.py",
+_RENDER_CODE = ("marketing_v10.py", "hand_panel.py", "marketing_coral.py", "layouts.py", "pageprint.py", "brand_profile.py", "common.py",
                 "scenebank.py", "recipe.py", "typeface.py")
 
 
@@ -388,6 +389,8 @@ def _marketing_inputs(b: Path, spec: dict) -> str:
     tex = Path(PP.TEXTURE)
     if tex.is_file():
         h.update(str(tex).encode()); h.update(tex.read_bytes())
+    if MV.use_v10():                  # the v10 look reads its own photo + desks + fonts
+        h.update(MV.assets_fingerprint().encode())
     files = set()
     for a in spec.get("assets") or []:
         for pg in a.get("pages") or []:
@@ -733,7 +736,7 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         print("marketing: inputs unchanged since the last render, keeping the images and their verdicts")
     else:
         (b / "marketing" / "_render_inputs.json").unlink(missing_ok=True)
-        MC.render(spec_path, None)
+        (MV.render if MV.use_v10() else MC.render)(spec_path, None)   # v10 = the studio's locked cover set (docs: shared/scenes/cover-v10/README.md)
         (b / "marketing" / "_render_inputs.json").write_text(json.dumps({"sha": fp}), encoding="utf-8")
     mrep = MQA.run(b)
     if any(not x["auto_ok"] for x in mrep.get("assets", [])):

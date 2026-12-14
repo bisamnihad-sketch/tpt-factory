@@ -1228,6 +1228,10 @@ def bp_choose(user, o, key):
     bp = next((b for b in d.get("blueprints") or [] if b.get("key") == key), None)
     if not bp:
         return 404, {"error": "no such blueprint"}
+    grade = ((o.get("grades") or [d.get("grade") or "Kindergarten"])[0])
+    problems = BPL.validate(bp, o.get("term") or d.get("term") or "", grade, int(o.get("pages") or d.get("pages") or 12))
+    if problems:
+        return 409, {"error": "Blueprint blocked: " + "; ".join(problems), "problems": problems}
     d["chosen"] = key
     wj(bp_path(user, o["id"]), d)
     bp_cancel(user, o["id"])

@@ -184,7 +184,11 @@ def _act_text(a: dict) -> str:
 
 def _is_math(a: dict) -> bool:
     if a.get("kind") == "math" or a.get("type") in MATH_TYPES: return True
-    t = _act_text(a)
+
+    t = " ".join(( _act_text(a), str(a.get("instr") or ""), str(a.get("instruction") or ""))).lower()
+    oral = bool(re.search(r"\b(syllables?|claps?)\b", t))
+    if not oral and re.search(r"\bhow many\b|\bcount (?:the |each |all |every )?(?:pictures|objects|items|sets|groups)\b", t):
+        return True
     return bool(re.search(MATH_WORDS_RX, t)) and not bool(re.search(r"\b(syllables?|claps?|words?|letters?|sentences?)\b", t))
 
 def _is_writing(a: dict) -> bool:

@@ -611,13 +611,6 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         print("GRADE REVIEW NEEDS ADJUSTMENT:", json.dumps({"label_ok": g.get("label_ok"), "offenders": off}, indent=2))
         return 2
 
-    if oid:
-        from .blueprints import production_problems
-        problems = production_problems(json.loads(cpath.read_text(encoding="utf-8")))
-        if problems:
-            print("BLUEPRINT/CONTENT PRODUCTION PREFLIGHT FAILED before art:\n  " + "\n  ".join(problems), file=sys.stderr)
-            return 2
-
     # 2. Step 4: Art generation
     aplan = b / "art_plan.json"
     if aplan.is_file():

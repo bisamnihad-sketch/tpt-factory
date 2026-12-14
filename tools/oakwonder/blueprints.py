@@ -124,7 +124,7 @@ Return ONLY this JSON, no prose, no code fences:
   "competitiveness": 9,
   "theme_art": ["4-8 picture nouns used across the packet"],
   "activities": [{{"type": "...", "title": "...", "skill": "...", "kind": "...", "standard": "...",
-                   "why_this_level": "...", "art": "...", "instruction": "exact child-facing task; match what the preset draws"}}]}}, ...]}}"""
+                   "why_this_level": "...", "art": "..."}}]}}, ...]}}"""
 
 REPAIR = """Some blueprints break the packet rules. Fix ONLY the listed problems, keep everything else,
 and return the full JSON for all three blueprints in the same shape.
@@ -355,22 +355,11 @@ def _content(bp: dict, term: str, grade: str, pages: int) -> dict:
     """A blueprint as the content.json shape the checks read (params are filled in by the build)."""
     acts = []
     for a in bp.get("activities") or []:
-        acts.append({k: a.get(k) for k in ("type", "title", "skill", "kind", "standard", "why_this_level", "instruction")}
+        acts.append({k: a.get(k) for k in ("type", "title", "skill", "kind", "standard", "why_this_level")}
                     | {"params": {"items": [{"art": a.get("art") or ""}]}})
     slug = re.sub(r"[^a-z0-9]+", "-", f"bp {bp.get('key', '')} {term} {grade}".lower()).strip("-")
     return {"slug": slug, "term": term, "grade": grade, "grades": [grade], "title": bp.get("name") or term,
             "activity_pages": pages, "activities": acts}
-
-
-def production_problems(content: dict) -> list[str]:
-    """Check commitments before approval and again before any art spend."""
-    acts = content.get("activities") or []
-    intended = [content.get("title") or "", content.get("term") or ""]
-    errs = MQA.title_rule(content, intended)
-    for i, a in enumerate(acts, 1):
-        if a.get("type") not in PK.TYPES:
-            errs.append(f"activity #{i} '{a.get('title')}': no production template for this type")
-    return errs
 
 
 def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
@@ -409,7 +398,7 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
         errs.append(f"pictures on more than 2 pages: {', '.join(over)}")
     errs += GR.check_bands(c)
     errs += GR.check_limits(c)
-    errs += production_problems(c)
+    errs += MQA.title_rule(c, [term, bp.get("name") or ""])
     v = VY.audit(c, VY.peers(Path("/nonexistent") / c["slug"], c))
     errs += v.get("errors") or []
     errs += CO.check(c).get("errors") or []

@@ -218,10 +218,9 @@ class Repair(unittest.TestCase):
         from oakwonder import mqa as MQA
 
         prek_ela = BPL.allowed_types("prek", "december writing activities preschool")
-        # The admin planner's opt-in renderer adds three age-appropriate picture puzzles.
+        # iTPT does not offer puzzle types that only the admin renderer can print.
         self.assertEqual(set(prek_ela), {"match_same", "category_sort", "trace_words", "find_and_color",
-                         "sequence_123", "trace_and_copy_words", "trace_sentences", "label_picture", "rhyme",
-                         "sudoku", "hidden_picture", "spot_the_difference"})
+                         "sequence_123", "trace_and_copy_words", "trace_sentences", "label_picture", "rhyme"})
         self.assertFalse(any(t in MQA.MATH_TYPES for t in prek_ela))
         self.assertNotIn("dot_to_dot", prek_ela)
         self.assertNotIn("color_by_code", prek_ela)

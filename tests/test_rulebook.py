@@ -54,7 +54,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(e["puzzle_key"], "sudoku")
         self.assertIn("picture_sudoku", e["aliases"])
         self.assertEqual(e["max_per_packet"], 2)
-        self.assertIn("prek", e["allowed_bands"])
+        self.assertEqual(e["allowed_bands"], [])  # known to the catalogue, not buildable on iTPT
         e = RB.entry("match_same", sections=False)        # phase 2a: the grade gate wins, K no longer lists it
         self.assertNotIn("k", e["listed_bands"]); self.assertNotIn("k", e["allowed_bands"]); self.assertIn("k", e["banned"])
         e = RB.entry("trace_words", sections=False)

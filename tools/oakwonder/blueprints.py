@@ -899,7 +899,6 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
         b["key"] = "ABC"[i]
         b["ok"] = not b["problems"]
         b["types"] = sorted({a.get("type") for a in b.get("activities") or []})
-        attach_page_plans(b, term, grade)
     g = {"term": term, "grade": grade, "pages": pages, "notes": notes, "planner": planner,
             **({"creative_error": creative_error} if creative_error else {}),
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -916,7 +915,7 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
                 (g.get('render') or {}).get('state')=='error'):
             bp.pop('competitiveness', None)
             bp['ok'] = False
-    return g
+    return classic_view(g)
 
 
 def test_render(g: dict, store=None) -> None:
@@ -934,23 +933,18 @@ def test_render(g: dict, store=None) -> None:
         TR.log("error", term=g.get("term"), grade=g.get("grade"), error=str(e)[:300])
 
 
-def attach_page_plans(bp: dict, term: str, grade: str) -> None:
-    """Multi-section page plan per activity: the 5-6 sections (blocks) the page will practice its ONE skill with.
-    Stored on the activity as "sections" (block names) so the seller sees the page before the build; a type with
-    no section family says "classic page". Planning is deterministic and cannot fail a blueprint."""
-    try:
-        if PK.page_style({}) != "multisection":
-            return
-        from . import msplan as MSP
-    except Exception:  # noqa: BLE001
-        return
-    ctx = {"grade": grade, "title": f"{bp.get('name', '')} {term}", "term": term, "slug": str(bp.get("name", ""))}
-    for i, a in enumerate(bp.get("activities") or []):
-        try:
-            spec = MSP.plan(a, ctx, i)
-            a["sections"] = [s["type"] for r in spec["rows"] for s in r["sections"] if "num" in s] if spec else ["classic page"]
-        except Exception as e:  # noqa: BLE001
-            a["sections"] = [f"classic page ({str(e)[:80]})"]
+def classic_view(g: dict) -> dict:
+    """Keep planner validation data, not previews of a layout iTPT won't print."""
+    out = dict(g)
+    for key in ('blueprints', 'dropped'):
+        if key in g:
+            out[key] = [dict(b, activities=[{k: v for k, v in a.items() if k not in ('sections', 'thumb')}
+                                           for a in b.get('activities') or []]) for b in g[key]]
+            for b in out[key]:
+                if any(a.get('type') in PK.MS_ONLY_TYPES for a in b['activities']):
+                    b['ok'] = False
+                    b['problems'] = [*(b.get('problems') or []), 'Replan: this cached plan includes an activity without a classic layout.']
+    return out
 
 
 def as_brief(bp: dict, gen: dict) -> str:
@@ -961,8 +955,6 @@ def as_brief(bp: dict, gen: dict) -> str:
     for i, a in enumerate(bp.get("activities") or [], 1):
         lines.append(f"{i}. {a.get('type')} | \"{a.get('title')}\" | {a.get('skill')} | {a.get('kind')} | "
                      f"{a.get('standard')} | art: {a.get('art')} | {a.get('why_this_level')}")
-        if a.get("sections"):
-            lines.append(f"   sections: {', '.join(a['sections'])}")
     s = ((gen.get("market") or {}).get("summary") or {})
     if s:
         lines.append(f"Market: median ${s.get('median_price')}, ~{s.get('median_pages')} pages; crowded: "

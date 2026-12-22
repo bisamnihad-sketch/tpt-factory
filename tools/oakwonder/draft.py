@@ -75,7 +75,7 @@ def _blueprint(order_id: str, order: dict) -> str:
                 si = tail.find(stop)
                 if si > 0:
                     tail = tail[:si]
-            return tail.strip()
+            return re.sub(r"(?m)^\s*sections:[^\n]*\n?", "", tail).strip()
         return txt
     notes = (order.get("notes") or "").strip()
     return f"No approved blueprint supplied. Use the order fields.\nNotes: {notes}"
@@ -266,10 +266,7 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
     # The order owns these numbers; a model that returns a list or a string here must not
     # be able to shift the page count the graders compare against.
     content["activity_pages"] = int(order.get("activity_pages") or len(content.get("activities") or []))
-    if order.get("bp_page_style") == "multisection":
-        content["page_style"] = "multisection"
-    else:
-        content.pop("page_style", None)
+    content["page_style"] = "legacy"
 
     names = [a.get("name") for a in art if a.get("name")]
     seen, items = set(), []

@@ -33,16 +33,12 @@
   function renderHtml(b) {
     const r = b.render;
     if (!r) return "";
-    const acts = b.activities || [];
-    const thumbs = acts.some(a => a.thumb)
-      ? `<div class="bp-thumbs">${acts.map((a, i) => a.thumb
-          ? `<figure><img loading="lazy" src="${esc(a.thumb)}" alt="page ${i + 1}" title="${esc((i + 1) + ". " + (a.title || "") + " (" + (a.type || "") + ")")}"><figcaption>${i + 1}</figcaption></figure>` : "").join("")}</div>` : "";
     const sw = (r.swaps || []).filter(s => s.ok);
     const swaps = sw.length
       ? `<details><summary class="small">${esc(sw.length)} page(s) swapped by the test render</summary><ul class="small">${sw.map(s =>
           `<li>page ${esc(s.page)}: ${esc(s.from)} → ${esc(s.to)} <span class="muted">(${esc(String(s.why || "").slice(0, 140))})</span></li>`).join("")}</ul></details>` : "";
     if (r.state === "passed") {
-      return `<p class="hint ok">Test render: all ${esc(r.pages)} pages and answer keys drawn and checked (layout, content, grade).</p>${thumbs}${swaps}`;
+      return `<p class="hint ok">Planner checks passed. The build renders and checks the original iTPT worksheet layout.</p>${swaps}`;
     }
     return `<p class="hint warn">Test render failed: ${esc((r.problems || []).slice(0, 2).join(" · "))}</p>${swaps}`;
   }

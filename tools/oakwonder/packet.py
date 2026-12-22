@@ -1536,7 +1536,7 @@ if hasattr(_AX, "TYPES"): TYPES.update(_AX.TYPES)   # else activities_extra regi
 def _ms_only_puzzle(name: str):
     def make(art, p=None, *a, **k):
         raise ContentError([f"'{name}' is drawn by the multi-section page renderer only; it has no classic page. "
-                            "Use page_style multisection for this packet."])
+                            "Choose a classic-renderer activity for this iTPT packet."])
     make.__doc__ = f"{name.replace('_', ' ')}: one big puzzle on the multi-section page template"
     make.__name__ = f"act_{name}_ms_only"
     return make
@@ -1716,23 +1716,10 @@ def preflight(C: dict) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------- page style: multi-section pages (default)
+# ---------------------------------------------------------------- iTPT production page style
 def page_style(C: dict | None = None) -> str:
-    """'multisection' (one skill practiced in 5-6 boxed sections, tools/oakwonder/multisection.py) or 'legacy'
-    (the classic one-activity page). OAK_PAGE_STYLE=legacy|multisection wins, then content.json "page_style", then
-    control-center/config.json "page_style"; otherwise Oak & Wonder Studio builds use multisection."""
-    v = (os.environ.get("OAK_PAGE_STYLE") or (C or {}).get("page_style") or "").strip().lower()
-    if not v:
-        try:
-            from .common import ROOT as _R
-            v = str(json.loads((_R / "control-center" / "config.json").read_text(encoding="utf-8")).get("page_style") or "").strip().lower()
-        except (OSError, ValueError):
-            v = ""
-    if v in ("legacy", "classic", "old", "off"):
-        return "legacy"
-    if v in ("multisection", "multi", "ms", "on"):
-        return "multisection"
-    return "legacy"  # existing iTPT builds retain their renderer unless the selected plan opts in
+    """iTPT production is classic-only, even for old orders or stored content overrides."""
+    return "legacy"
 
 
 def _page_note(out: Path, text: str) -> None:

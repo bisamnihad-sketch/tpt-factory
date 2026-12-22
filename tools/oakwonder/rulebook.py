@@ -242,7 +242,7 @@ def _subject_mode(term: str) -> str:
 
 
 def allowed_types(band: str, term: str = "") -> list[str]:
-    have = set(PK.TYPES) - {"custom_svg"}
+    have = set(PK.TYPES) - {"custom_svg", *PK.MS_ONLY_TYPES}
     # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
     # build dies at the gate with a plan the owner already approved (7f05d1b8).
     base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]

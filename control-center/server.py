@@ -1080,7 +1080,7 @@ def bp_view(user, oid):
             SMART.evaluate(d)
         except Exception:
             d['smart_error'] = 'Smart evaluation unavailable; review manually.'
-    return dict(d, **flags)
+    return dict(BPL.classic_view(d), **flags)
 
 
 def bp_pref(o):
@@ -1100,9 +1100,11 @@ def bp_cancel(user, oid):
 
 
 def _auto_plan(plans, pref, term=''):
-    from oakwonder import mqa
+    from oakwonder import mqa, packet
     for bp in sorted(plans, key=lambda x: x.get('key') != pref):
-        if bp.get('ok') is not True or bp.get('problems') or (bp.get('render') or {}).get('state') in ('failed', 'error'):
+        if bp.get('ok') is not True or bp.get('problems') or (bp.get('render') or {}).get('state') in ('failed','error'):
+            continue
+        if any(a.get('type') in packet.MS_ONLY_TYPES for a in bp.get('activities') or []):
             continue
         if bp.get('activities') and mqa.title_rule(bp, [term or '', bp.get('name') or bp.get('title') or '']):
             continue
@@ -1324,8 +1326,7 @@ def _bp_choose(user, o, key):
     wj(bp_path(user, o["id"]), d)
     bp_cancel(user, o["id"])
     _set_order(user, o["id"], chosen_blueprint=key, chosen_blueprint_name=bp.get("name") or "",
-               blueprint_only=False, bp_auto=False,
-               bp_page_style="multisection" if (bp.get("render") or {}).get("state") == "passed" else "")
+               blueprint_only=False, bp_auto=False, bp_page_style="")
     return 200, {"ok": True, "chosen": key}
 
 
@@ -2113,7 +2114,7 @@ def hermes_start(o, user=None):
     wj(os.path.join(od, oid + ".json"), {"order_id": oid, "term": clean_term, "grades": o["grades"], "activity_pages": o["pages"],
        "answer_key_pages": o["pages"], "notes": clean_notes, "created_at": o.get("created", now),
        "blueprint_only": bool(o.get("blueprint_only")),
-       **({"chosen_blueprint": o["chosen_blueprint"], "bp_page_style": o.get("bp_page_style", "")} if o.get("chosen_blueprint") else {}),
+       **({"chosen_blueprint": o["chosen_blueprint"]} if o.get("chosen_blueprint") else {}),
        **({"bundle": o["bundle"]} if o.get("bundle") else {}),
        **({"output_slug": o["output_slug"], "rebuild_of": o.get("rebuild_of"),
            "rebuild_mode": o.get("rebuild_mode", "targeted"),

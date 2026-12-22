@@ -15,7 +15,6 @@ from PIL import Image
 BASE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(BASE, "..", "tools"))
 import catalog as CAT                                    # noqa: E402  (needs ../tools on the path)
-import itpt_upload as ITPT                             # noqa: E402
 import authweb as AW                                    # noqa: E402
 SA, SU = AW.SA, AW.SU                                   # noqa: E402
 LIM, SDB, WS, BU, DV = AW.LIM, AW.SDB, AW.WS, AW.BU, AW.DV  # noqa: E402
@@ -23,7 +22,6 @@ from saas import metering as MT                         # noqa: E402
 from saas import health as HEALTH                       # noqa: E402
 from saas import plans as PLANS                         # noqa: E402
 from saas import sandbox as SBX                         # noqa: E402
-from saas import uploads as UP                          # noqa: E402
 from oakwonder import brand_profile as BP               # noqa: E402
 from oakwonder import corpus as CORPUS                  # noqa: E402
 from oakwonder import smart_build as SMART, themestore as THEMES
@@ -2889,14 +2887,9 @@ def build_worker():
         time.sleep(2)
 
 
-def upload_worker():
-    while True:
-        try:
-            UP.tick(PR.UPLOADER, PR.CDP_PORT)
-        except Exception as e:
-            try: print("upload tick error:", e, flush=True)
-            except Exception: pass
-        time.sleep(3)
+_RETIRED_TPT_UPLOAD = re.compile(
+    r"^/api/(?:uploads/|products/[^/]+/tpt-upload(?:/|$)|admin/itpt-upload(?:/|$))"
+)
 
 
 class H(BaseHTTPRequestHandler):
@@ -3383,22 +3376,6 @@ class H(BaseHTTPRequestHandler):
             return self.send(500, {"error": "could not read the catalog"})
         return self.send(200, data)
 
-    def admin_itpt_upload(self):
-        """Owner-only iTPT Upload inventory across all studio product sources."""
-        me = self.admin_guard()
-        if not me: return
-        qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
-        niche = (qs.get("niche") or [""])[0]
-        grade = (qs.get("grade") or [""])[0]
-        theme = (qs.get("theme") or [""])[0]
-        q = (qs.get("q") or [""])[0]
-        try:
-            data = ITPT.build(me, niche=niche, grade=grade, q=q, theme=theme)
-        except Exception as e:
-            print("itpt_upload failed:", repr(e), flush=True)
-            return self.send(500, {"error": "could not read studio products"})
-        return self.send(200, data)
-
     def admin_catalog_thumb(self, uid, slug, name):
         """A seller's cover/thumb, owner-only, read from that one product folder."""
         if not self.admin_guard(): return
@@ -3527,6 +3504,8 @@ class H(BaseHTTPRequestHandler):
             except Exception: return None
     def _do_GET(self):
         p = self.path.split("?")[0]
+        if _RETIRED_TPT_UPLOAD.match(p):
+            return self.send(410, {"error": "TpT uploads are disabled on iTPT."})
         if AW.password_change_required(self, p):
             return self.send(403, {"error": "password_change_required"})
         if p.startswith("/static/"):
@@ -3595,7 +3574,6 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/api/admin/builds/(\w+)/log$", p)
         if m: return self.admin_build_log(m.group(1))
         if p == "/api/admin/catalog": return self.admin_catalog()
-        if p == "/api/admin/itpt-upload": return self.admin_itpt_upload()
         m = re.match(r"^/api/admin/catalog/([0-9a-f]{32})/([\w.-]+)/([\w.-]+)$", p)
         if m: return self.admin_catalog_thumb(m.group(1), urllib.parse.unquote(m.group(2)),
                                               urllib.parse.unquote(m.group(3)))
@@ -3662,9 +3640,6 @@ class H(BaseHTTPRequestHandler):
                 except OSError: pass
         if p == "/api/products":
             return self.send(200, {"statuses": PR.STATUSES, "stages": PR.STATUSES, "products": PR.scan(pctx(user), orders_of(user), user_id=(user or {}).get("id")), "removed": PR.removed(pctx(user))})
-        if p == "/api/uploads/queue":
-            if not user: return self.send(401, {"error": "sign in first"})
-            return self.send(200, UP.queue_view(user, cdp_port=PR.CDP_PORT))
         m = re.match(r"^/product/([^/]+)/([^/]+)$", p)
         if m:
             fp = PR.safe_file(pctx(user), urllib.parse.unquote(m.group(1)), urllib.parse.unquote(m.group(2)))
@@ -3673,9 +3648,6 @@ class H(BaseHTTPRequestHandler):
         m = re.match(r"^/api/products/([\w.-]+)/detail$", p)
         if m:
             code, obj = PR.detail(pctx(user), m.group(1), orders_of(user)); return self.send(code, obj)
-        m = re.match(r"^/api/products/([\w.-]+)/tpt-upload$", p)
-        if m:
-            return self.send(200, PR.tpt_upload_status(pctx(user), m.group(1), user_id=(user or {}).get("id")))
         m = re.match(r"^/asset/([\w.-]+)/(.+)$", p)
         if m:
             qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
@@ -3748,6 +3720,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0]
+        if _RETIRED_TPT_UPLOAD.match(p):
+            return self.send(410, {"error": "TpT uploads are disabled on iTPT."})
         try:
             # Same-origin check FIRST, for every write including login. It used to run after the Drive,
             # brand and brand-style routes, so a page on another *.merchflow.cloud subdomain (same-site,
@@ -3833,42 +3807,6 @@ class H(BaseHTTPRequestHandler):
             m = re.match(r"^/api/products/([\w.-]+)/(rebuild|remove|restore)$", p)
             if m:
                 code, out = product_post(user, m.group(1), m.group(2), d); return self.send(code, out)
-            m = re.match(r"^/api/products/([\w.-]+)/tpt-upload$", p)
-            if m:
-                if not user: return self.send(401, {"error": "sign in first"})
-                code, out = PR.tpt_upload_start(pctx(user), m.group(1),
-                                                submit=bool((d or {}).get("submit", True)),
-                                                user_id=user["id"])
-                SA.audit("tpt_upload_started", (user or {}).get("id"), m.group(1),
-                         str((d or {}).get("submit", True)), AW.client_ip(self))
-                return self.send(code, out)
-            if p == "/api/uploads/queue":
-                if not user: return self.send(401, {"error": "sign in first"})
-                slugs = [str(x).strip() for x in ((d or {}).get("slugs") or []) if str(x).strip()]
-                if not slugs: return self.send(400, {"error": "select at least one product"})
-                submit = bool((d or {}).get("submit", True))
-                ctx = pctx(user)
-                queued, skipped = [], []
-                for s in slugs[:50]:
-                    folder_p = PR.folder(ctx, s)
-                    if not folder_p:
-                        skipped.append({"slug": s, "error": "no such product folder"})
-                        continue
-                    code, out = UP.enqueue(user["id"], s, folder_p, submit=submit)
-                    if code == 200:
-                        queued.append({"slug": s, "id": out.get("id"), "position": out.get("position")})
-                    else:
-                        skipped.append({"slug": s, "error": out.get("error") or "cannot enqueue"})
-                SA.audit("tpt_upload_batch", user["id"], f"{len(queued)} queued", ",".join(x["slug"] for x in queued[:10]), AW.client_ip(self))
-                return self.send(200, {"ok": True, "queued": queued, "skipped": skipped})
-            m = re.match(r"^/api/uploads/queue/([\w.-]+)/cancel$", p)
-            if m:
-                if not user: return self.send(401, {"error": "sign in first"})
-                return self.send(*UP.cancel(m.group(1), user))
-            if p == "/api/uploads/reconcile":
-                if not self.admin_guard(): return
-                rep = UP.reconcile_storefront(products_root=pctx(user).products)
-                return self.send(200, rep)
             if p in ("/api/explore", "/api/explore/grades", "/api/explore/forget", "/api/explore/promote", "/api/explore/unpromote"):
                 if not user: return self.send(401, {"error": "sign in first"})
                 owner = is_local(self)              # the *role* is the gate, not the TCP peer
@@ -4155,7 +4093,6 @@ if __name__ == "__main__":
     try: queue_recover()
     except Exception as e: print("queue recovery failed:", e, flush=True)
     threading.Thread(target=build_worker, daemon=True).start()
-    threading.Thread(target=upload_worker, daemon=True).start()
     print("Oak & Wonder Control Center on http://localhost:%d  (Ctrl+C to stop)" % port)
     ThreadingHTTPServer.daemon_threads = True
     ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

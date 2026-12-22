@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=studio-7">
+<link rel="stylesheet" href="/static/theme.css?v=studio-8">
 </head>
 <body>
 
@@ -71,10 +71,6 @@
       <button type="button" class="tab" data-t="catalog" id="tabcatalog" role="tab" aria-selected="false" aria-controls="catalog" aria-label="Catalogue" hidden>
         <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
         <span class="nav-label">Catalogue</span>
-      </button>
-      <button type="button" class="tab" data-t="itpt-upload" id="tabitpt" role="tab" aria-selected="false" aria-controls="itpt-upload" aria-label="iTPT Upload" hidden>
-        <span class="nav-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
-        <span class="nav-label">iTPT Upload</span>
       </button>
     </nav>
 
@@ -263,9 +259,6 @@
             <select id="pstat" class="field" aria-label="Status filter"><option value="">All statuses</option></select>
             <label class="inline-field">Sort by <select id="psortsel" class="field" aria-label="Sort products by"></select></label>
             <span class="spacer"></span>
-            <span class="badge badge-active" id="pUpQueue" hidden></span>
-            <button type="button" class="btn btn-sm" id="pSyncLive" title="Check which local products are already live on your TpT storefront">Sync live TpT</button>
-            <button type="button" class="btn btn-sm btn-secondary" id="pQueueBatch" title="Queue QA-passed un-uploaded products as private inactive TpT drafts">Queue un-uploaded</button>
             <span class="muted small mono" id="pcnt"></span>
           </div>
         </div>
@@ -675,93 +668,6 @@
         </div>
       </section>
 
-      <!-- ======================================================== itpt-upload -->
-      <section id="itpt-upload" class="panel" role="tabpanel" aria-label="iTPT Upload" hidden>
-        <div class="page-head">
-          <div class="page-title">
-            <p class="kicker">Owner only</p>
-            <h1>iTPT Upload</h1>
-            <p class="lede">Finished Oak &amp; Wonder Studio products (upload-ready, queued, drafts, and published) filtered by persisted grades, niches, and themes, grouped by niche with private TpT draft upload.</p>
-          </div>
-          <div class="head-actions">
-            <span class="muted small mono" id="itptStamp"></span>
-            <button type="button" class="btn" id="itptReload">Refresh</button>
-          </div>
-        </div>
-
-        <div class="table-card itpt-filter-card" id="itptFilterCard" aria-label="Inventory filters">
-          <table class="itpt-filter-table" id="itptFilterTable">
-            <colgroup>
-              <col class="itpt-col-grades">
-              <col class="itpt-col-niches">
-              <col class="itpt-col-themes">
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <div class="itpt-filter-head">
-                    <span>Grades</span>
-                    <span class="muted small mono" id="itptGradeMeta"></span>
-                  </div>
-                </th>
-                <th scope="col">
-                  <div class="itpt-filter-head">
-                    <span>Niches</span>
-                    <span class="muted small mono" id="itptNicheMeta"></span>
-                  </div>
-                </th>
-                <th scope="col">
-                  <div class="itpt-filter-head">
-                    <span>Themes</span>
-                    <span class="muted small mono" id="itptThemeMeta"></span>
-                  </div>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td data-label="Grades">
-                  <div class="chips itpt-filter-chips" id="itptGrades" role="group" aria-label="Filter by grade"></div>
-                </td>
-                <td data-label="Niches">
-                  <div class="chips itpt-filter-chips" id="itptNiches" role="group" aria-label="Filter by niche"></div>
-                </td>
-                <td data-label="Themes">
-                  <div class="chips itpt-filter-chips" id="itptThemes" role="group" aria-label="Filter by theme"></div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="toolbar">
-          <div class="toolbar-row toolbar-wrap">
-            <input id="itptQ" class="field search" type="search" placeholder="Search title, slug, grade, niche, theme…" aria-label="Search finished products">
-            <button type="button" class="btn btn-sm btn-ghost" id="itptClear" hidden>Clear filters</button>
-            <span class="spacer"></span>
-            <span class="muted small mono" id="itptCount"></span>
-          </div>
-        </div>
-
-        <div class="table-card">
-          <div class="tscroll">
-            <table class="adm reflow" id="itptTable">
-              <thead>
-                <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col">Grades</th>
-                  <th scope="col">Themes</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Upload to Store</th>
-                  <th scope="col" class="r">Details</th>
-                </tr>
-              </thead>
-              <tbody id="itptRows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
       <footer class="foot">Oak &amp; Wonder Studio · Control Center</footer>
     </main>
   </div>
@@ -805,14 +711,13 @@
 <noscript><p class="note">This control center needs JavaScript enabled.</p></noscript>
 
 <script defer src="/static/theme-toggle.js?v=2"></script>
-<script defer src="/static/app.js?v=5"></script>
+<script defer src="/static/app.js?v=6"></script>
 <script defer src="/static/discover.js?v=4"></script>
 <script defer src="/static/admin.js?v=5"></script>
 <script defer src="/static/catalog.js?v=5"></script>
-<script defer src="/static/itpt_upload.js?v=4"></script>
 <script defer src="/static/blueprints.js?v=5"></script>
 <script defer src="/static/orders.js?v=9"></script>
-<script defer src="/static/products.js?v=5"></script>
+<script defer src="/static/products.js?v=6"></script>
 <script defer src="/static/bundles.js?v=4"></script>
 <script defer src="/static/settings.js?v=3"></script>
 <script defer src="/static/brandstyle.js?v=2"></script>

@@ -270,15 +270,31 @@ class AuditFixes(unittest.TestCase):
             if os.path.exists(bak):
                 os.remove(bak)
 
-    # --- Item #1 preserved untouched ---
-    def test_item1_tpt_upload_preserved(self):
-        w = WS.ensure(self.seller)
-        slug = "item1-check"
-        os.makedirs(os.path.join(w["products"], slug), exist_ok=True)
-        code, out = self.call("POST", "/api/products/" + slug + "/tpt-upload", {}, token=self.seller_tok)
-        # Reaches PR.tpt_upload_start (400 missing listing.json), NOT 403 owner-only
-        self.assertEqual(code, 400, out)
-        self.assertIn("listing.json", out.get("error", ""))
+    def test_shared_tpt_upload_is_retired_for_tenant_and_owner(self):
+        routes = [("POST", "/api/products/retirement-check/tpt-upload"),
+                  ("GET", "/api/products/retirement-check/tpt-upload"),
+                  ("POST", "/api/uploads/queue"), ("GET", "/api/uploads/queue"),
+                  ("POST", "/api/uploads/queue/retirement-check/cancel"),
+                  ("POST", "/api/uploads/reconcile"),
+                  ("GET", "/api/admin/itpt-upload")]
+        for token in (self.seller_tok, self.owner_tok):
+            for method, path in routes:
+                with self.subTest(method=method, path=path, owner=token == self.owner_tok):
+                    code, out = self.call(method, path, {}, token=token)
+                    self.assertEqual(code, 410, out)
+
+    def test_catalogue_keeps_drive_and_drops_tpt_upload_surface(self):
+        for token in (self.seller_tok, self.owner_tok):
+            code, out = self.call("GET", "/", token=token)
+            self.assertEqual(code, 200, out)
+            for marker in (b'tabitpt', b'pQueueBatch', b'pSyncLive', b'itpt_upload.js'):
+                self.assertNotIn(marker, out['raw'])
+            code, out = self.call("GET", "/static/products.js", token=token)
+            self.assertEqual(code, 200, out)
+            self.assertIn(b'Upload to Drive', out['raw'])
+            self.assertNotIn(b'Upload to TpT', out['raw'])
+            code, _ = self.call("GET", "/static/itpt_upload.js", token=token)
+            self.assertEqual(code, 404)
 
 
 if __name__ == "__main__":

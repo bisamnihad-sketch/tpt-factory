@@ -201,9 +201,9 @@
     },
     "comp.passage": {
       "label": "Read a short passage and answer questions about it",
-      "strand": "comprehension", "grades": ["1", "2"], "levels": ["apply", "reason"],
+      "strand": "comprehension", "grades": ["k", "1", "2"], "levels": ["apply", "reason"],
       "mechanics": ["reading_comprehension"],
-      "standards": {"1": "RL.1.1", "2": "RL.2.1"}
+      "standards": {"k": "RL.K.1", "1": "RL.1.1", "2": "RL.2.1"}
     },
     "comp.vocab": {
       "label": "Use and recognise grade-level vocabulary in context",
@@ -220,7 +220,7 @@
     "comp.sequence_story": {
       "label": "Put story events in order and retell them",
       "strand": "comprehension", "grades": ["k", "1", "2"], "levels": ["apply", "reason"],
-      "mechanics": ["sequence_123", "sentence_starter"],
+      "mechanics": ["sequence_123", "story_retell", "sentence_starter"],
       "standards": {"k": "RL.K.2", "1": "RL.1.2", "2": "RL.2.5"}
     },
     "writing.trace_words": {

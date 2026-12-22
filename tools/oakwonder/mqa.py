@@ -167,7 +167,7 @@ LOOK_FOR = "title band + yellow strip readable and spelled right; each page flat
 WRITING_TYPES = ("trace_words", "trace_and_copy_words", "trace_sentences", "label_picture", "sentence_starter",
                  "list_writing", "letter_sound_write", "picture_sentence", "how_to_writing", "opinion_writing",
                  "fix_sentence", "friendly_letter")
-READING_TYPES = ("reading_comprehension", "read_and_match", "fill_in_the_blank")
+READING_TYPES = ("story_retell", "reading_comprehension", "read_and_match", "fill_in_the_blank")
 SYLLABLE_TYPES = ("syllable_clap", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words",
                   "rhyme", "blends_cvce", "vowel_teams")
 MATH_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "addition_pictures",
@@ -198,6 +198,9 @@ def _is_writing(a: dict) -> bool:
 
 def _is_reading_comp(a: dict) -> bool:
     """A reading / comprehension page: passage + questions, sentence-picture match, fill-in-the-blank, story order."""
+    # A sentence starter or a how-to writing prompt is not a reading passage.
+    if a.get('type'):
+        return a['type'] in READING_TYPES + ('sequence_123',)
     if a.get("kind") in ("reading", "comprehension"): return True
     if a.get("type") in READING_TYPES: return True
     t = _act_text(a)

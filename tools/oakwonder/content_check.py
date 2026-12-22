@@ -227,6 +227,25 @@ def _art_known(build_dir: Path) -> set[str]:
     return known
 
 
+def k_story_errors(acts):
+    from .multisection import sentences_of
+    seen, errors = {}, []
+    for i, a in enumerate(acts, 1):
+        if a.get('type') not in ('reading_comprehension', 'story_retell'):
+            continue
+        p = a.get('params') or {}
+        text = p.get('passage') or p.get('lines') or p.get('story') or []
+        lines = sentences_of(text) if isinstance(text,str) or (isinstance(text,list) and all(isinstance(s,str) for s in text)) else []
+        if not 3 <= len(lines) <= 4 or len(set(lines)) != len(lines) or any(len(s.split())>10 for s in lines):
+            errors.append(f'activity p{i}: give a K story 3-4 distinct sentences of at most 10 words each')
+            continue
+        key = ' '.join(' '.join(lines).lower().split())
+        if key in seen:
+            errors.append(f'activity p{i}: story repeats p{seen[key]}; write a different passage')
+        seen[key] = i
+    return errors
+
+
 def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg: bool = True) -> dict:
     p = Path(content_path)
     C = json.loads(p.read_text(encoding="utf-8"))
@@ -300,6 +319,8 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     warnings.extend(dup_warnings)
     is_rebuild = bool(C.get("rebuild_of"))
     legacy = GR.is_legacy(p.parent)
+    if not legacy and not is_rebuild and GR._grade_key(C)=='k':
+        errors.extend(k_story_errors(acts))
 
     # Free text printed on the fixed pages (thank-you page) has a length budget. The packet
     # renderer wraps it, and heal.normalize_content shortens it on every write, so a long line is

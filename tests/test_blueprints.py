@@ -1,6 +1,7 @@
 """Three blueprints per order: planning is checked, a build waits for a choice, the choice reaches the agent."""
 import json, os, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import _support  # noqa: F401
 
@@ -21,6 +22,7 @@ PLAN = {"blueprints": [
     )]}
 
 
+@patch.dict(os.environ, {"OW_BLUEPRINT_PLANNER": "llm", "OW_TEST_RENDER": "0"})
 def _gen(**kw):
     calls = []
     def ask(prompt):
@@ -31,6 +33,7 @@ def _gen(**kw):
     return g, calls
 
 
+@patch.dict(os.environ, {"OW_BLUEPRINT_PLANNER": "llm", "OW_TEST_RENDER": "0"})
 class Generate(unittest.TestCase):
     def test_three_plans_with_market_note_when_offline(self):
         g, calls = _gen()
@@ -133,7 +136,7 @@ class Server(unittest.TestCase):
     def test_choose_saves_the_plan_and_the_prompt_carries_it(self):
         o = self._order()
         g, _ = _gen()
-        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready"))
+        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready", order_id=o["id"]))
         self.assertEqual(self.S.bp_choose(self.u, o, "Z")[0], 404)
         self.assertEqual(self.S.bp_choose(self.u, o, "B")[0], 200)
         o2 = next(x for x in self.S.orders_of(self.u) if x["id"] == o["id"])
@@ -161,19 +164,19 @@ class Server(unittest.TestCase):
         import time
         o = self._order(bp_auto=True, bp_preferred="B", bp_started=time.time() - 300)
         g, _ = _gen()
-        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready"))
+        self.S.wj(self.S.bp_path(self.u, o["id"]), dict(g, state="ready", order_id=o["id"]))
         calls = []
         orig = self.S.BU.enqueue
         self.S.BU.enqueue = lambda user, order, **kw: calls.append(order.get("chosen_blueprint")) or (200, {"ok": True})
         try:
             fresh = self._order(bp_auto=True, bp_preferred="A", bp_started=time.time())
-            self.S.wj(self.S.bp_path(self.u, fresh["id"]), dict(g, state="ready"))
+            self.S.wj(self.S.bp_path(self.u, fresh["id"]), dict(g, state="ready", order_id=fresh["id"]))
             r0 = self.S.bp_autobuild(self.u, fresh["id"])
             self.assertTrue(r0.get("ok"), r0)          # ready plans build at once, no wait flag
             self.assertFalse(r0.get("wait"))
             self.assertEqual(calls, ["A"])
             off = self._order(bp_auto=False, bp_preferred="A", bp_started=time.time() - 300)
-            self.S.wj(self.S.bp_path(self.u, off["id"]), dict(g, state="ready"))
+            self.S.wj(self.S.bp_path(self.u, off["id"]), dict(g, state="ready", order_id=off["id"]))
             self.assertTrue(self.S.bp_autobuild(self.u, off["id"]).get("skipped"))
             self.assertEqual(calls, ["A"])
             r = self.S.bp_autobuild(self.u, o["id"])
@@ -215,9 +218,10 @@ class Repair(unittest.TestCase):
         from oakwonder import mqa as MQA
 
         prek_ela = BPL.allowed_types("prek", "december writing activities preschool")
-        # 9 since rhyme (Dec 2026) joined the PreK ELA pool; grow this number when a
-        # renderer is added to a band, never to make a failing list pass
-        self.assertEqual(len(prek_ela), 9)
+        # The admin planner's opt-in renderer adds three age-appropriate picture puzzles.
+        self.assertEqual(set(prek_ela), {"match_same", "category_sort", "trace_words", "find_and_color",
+                         "sequence_123", "trace_and_copy_words", "trace_sentences", "label_picture", "rhyme",
+                         "sudoku", "hidden_picture", "spot_the_difference"})
         self.assertFalse(any(t in MQA.MATH_TYPES for t in prek_ela))
         self.assertNotIn("dot_to_dot", prek_ela)
         self.assertNotIn("color_by_code", prek_ela)

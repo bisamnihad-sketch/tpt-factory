@@ -11,7 +11,7 @@ its page and there are no summary answer lists. Coloring keys are flat-filled in
 Usage:  tools/ow packet build/<slug>/content.json --out build/<slug>
 """
 from __future__ import annotations
-import argparse, json, random, re, sys
+import argparse, json, os, random, re, sys
 from collections import deque
 from pathlib import Path
 from .common import STUDIO, ANSWER, PAGE_W as W, PAGE_H as H, esc, data_uri, font_css, html_to_pdf
@@ -784,6 +784,25 @@ def act_list_writing(art, p):
         return b, o
     return fn
 
+def act_story_retell(art, p):
+    """Read a passage of 3-4 short ordered sentences in params.passage; number scrambled events."""
+    from .multisection import sentences_of
+    lines = sentences_of(p.get('passage') or [])
+    if not 3 <= len(lines) <= 4 or len(set(lines)) != len(lines) or any(len(s.split())>10 for s in lines):
+        raise ValueError('story_retell needs 3-4 distinct short sentences')
+    def draw(key):
+        body = box(60, 182, 696, 300)
+        answers = ''
+        for i, line in enumerate(lines):
+            body += T(90, 245+i*60, line, _fit_size(line, 24, 620), 'start')
+        for j, i in enumerate([1, 2, 0] if len(lines)==3 else [2, 0, 3, 1]):
+            y = 542+j*115
+            body += box(70, y, 65, 65) + T(158, y+42, lines[i], _fit_size(lines[i], 22, 580), 'start')
+            answers += T(102, y+44, str(i+1), 28)
+        return body, answers
+    return draw
+
+
 def act_reading_comprehension(art, p):
     """Short decodable passage + optional illustration + up to 3 multiple-choice questions."""
     passage = p.get("passage") or p.get("lines") or []
@@ -1498,7 +1517,7 @@ TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_c
          "match_same": act_match_same, "maze": act_maze, "color_by_code": act_color_by_code, "sequence_123": act_sequence_123,
          "trace_words": act_trace_words, "trace_and_copy_words": act_trace_and_copy_words, "trace_sentences": act_trace_sentences,
          "label_picture": act_label_picture, "sentence_starter": act_sentence_starter, "list_writing": act_list_writing,
-         "reading_comprehension": act_reading_comprehension, "read_and_match": act_read_and_match,
+         "story_retell": act_story_retell, "reading_comprehension": act_reading_comprehension, "read_and_match": act_read_and_match,
          "read_and_match": act_read_and_match, "fill_in_the_blank": act_fill_in_the_blank, "letter_sound_write": act_letter_sound_write,
          "syllable_clap": act_syllable_clap, "custom_svg": act_custom_svg,
          # Dec 2026: the four declared gaps. Each renders the task the skill names,
@@ -1509,6 +1528,23 @@ TYPES = {"trace_numbers": act_trace_numbers, "count_and_circle": act_count_and_c
 # and place value, 2nd money and arrays). They use the helpers above, so the import sits here.
 from . import activities_extra as _AX     # noqa: E402
 if hasattr(_AX, "TYPES"): TYPES.update(_AX.TYPES)   # else activities_extra registers itself
+
+
+# Dec 2026: the newer one-big-puzzle types are drawn only by the multi-section renderer (msengine / mspuzzles).
+# They are registered here so content_check and the blueprint catalog know them; the classic one-activity
+# renderer has no drawing for them, so reaching it (legacy page style) is a content error, not a crash.
+def _ms_only_puzzle(name: str):
+    def make(art, p=None, *a, **k):
+        raise ContentError([f"'{name}' is drawn by the multi-section page renderer only; it has no classic page. "
+                            "Use page_style multisection for this packet."])
+    make.__doc__ = f"{name.replace('_', ' ')}: one big puzzle on the multi-section page template"
+    make.__name__ = f"act_{name}_ms_only"
+    return make
+
+
+MS_ONLY_TYPES = ("sudoku", "crossword", "word_scramble", "secret_code", "hidden_picture", "spot_the_difference", "logic_grid")
+for _n in MS_ONLY_TYPES:
+    TYPES.setdefault(_n, _ms_only_puzzle(_n))
 
 def needs_answer_key(activity_type: str) -> bool:
     # ponytail: trace_* already prints the model. A red key reprints it. Prefix so a new trace type inherits this.
@@ -1680,6 +1716,118 @@ def preflight(C: dict) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- page style: multi-section pages (default)
+def page_style(C: dict | None = None) -> str:
+    """'multisection' (one skill practiced in 5-6 boxed sections, tools/oakwonder/multisection.py) or 'legacy'
+    (the classic one-activity page). OAK_PAGE_STYLE=legacy|multisection wins, then content.json "page_style", then
+    control-center/config.json "page_style"; otherwise Oak & Wonder Studio builds use multisection."""
+    v = (os.environ.get("OAK_PAGE_STYLE") or (C or {}).get("page_style") or "").strip().lower()
+    if not v:
+        try:
+            from .common import ROOT as _R
+            v = str(json.loads((_R / "control-center" / "config.json").read_text(encoding="utf-8")).get("page_style") or "").strip().lower()
+        except (OSError, ValueError):
+            v = ""
+    if v in ("legacy", "classic", "old", "off"):
+        return "legacy"
+    if v in ("multisection", "multi", "ms", "on"):
+        return "multisection"
+    return "legacy"  # existing iTPT builds retain their renderer unless the selected plan opts in
+
+
+def _page_note(out: Path, text: str) -> None:
+    """Advice for the seller in qa/notes.json (same file autobuild uses); never stops a build."""
+    try:
+        f = Path(out) / "qa" / "notes.json"; f.parent.mkdir(parents=True, exist_ok=True)
+        cur = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+        item = {"kind": "page style", "note": " ".join(str(text).split())[:400]}
+        if item not in cur:
+            f.write_text(json.dumps((cur + [item])[-60:], indent=1, ensure_ascii=False), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
+
+
+def plan_ms_pages(C: dict, content_dir: Path, out: Path, check: bool = True) -> dict[int, dict]:
+    return _plan_ms_pages(C, content_dir, out, check)
+
+
+def _plan_ms_pages(C: dict, content_dir: Path, out: Path, check: bool = True) -> dict[int, dict]:
+    """{activity index: validated multi-section spec}. Each spec is planned from the activity (msplan / msengine: every
+    activity type has a skill preset), validated (maths, words, theme pictures) BEFORE anything is drawn, then the page and
+    its key are opened in Chromium (multisection.layout_report); a failed check re-plans with fresh seeds.
+    Oak & Wonder Studio has NO classic fallback (Dec 2026): a page that still cannot be planned stops the build with a
+    ContentError naming the page. Other brands keep the classic page as a last resort, logged in qa/notes.json."""
+    from . import msplan as MSP, multisection as MS
+    MS.add_art_dir(Path(content_dir) / C.get("art_dir", "art/clean"))
+    oak = True  # a validated multi-section plan never silently renders in another style
+    specs: dict[int, dict] = {}
+    refused: list[str] = []
+    sd = Path(out) / "pages"; qd = Path(out) / "qa" / "ms"
+    for i, a in enumerate(C.get("activities") or []):
+        spec, why = None, ""
+        for attempt in range(4 if oak else 1):
+            try:
+                spec = MSP.plan(a, C, i, brand=STUDIO, salt=attempt)
+            except Exception as e:                      # noqa: BLE001 - reported below
+                spec, why = None, f"no valid multi-section plan ({e})"; continue
+            if spec is None:
+                why = f"no skill preset for type '{a.get('type')}'"; break
+            if check:
+                qd.mkdir(parents=True, exist_ok=True); probs = []
+                for key in (False, True):
+                    h = qd / f"a{i + 1:02d}{'-key' if key else ''}.html"
+                    h.write_text(MS.render_page(spec, key, 0), encoding="utf-8")
+                    try:
+                        probs += MS.layout_report(h)["problems"]
+                    except Exception as e:              # noqa: BLE001
+                        probs.append(f"layout check could not run: {e}")
+                if probs:
+                    spec, why = None, f"multi-section layout check: {'; '.join(probs[:3])}"; continue
+            break
+        if spec is None:
+            if oak:
+                refused.append(f"p{i + 4} '{a.get('title')}' ({a.get('type')}): {why}")
+            else:
+                _page_note(out, f"p{i + 4} '{a.get('title')}': classic page kept as a last resort ({STUDIO} is not Oak & Wonder): {why}")
+            continue
+        if spec.get("neutral_pictures"):
+            _page_note(out, f"p{i + 4} '{spec.get('title')}': the {spec.get('theme')} theme had too few pictures for this skill, "
+                            f"so season-neutral ones were used as a last resort: {', '.join(spec['neutral_pictures'])}")
+        if spec.get("custom"):
+            _page_note(out, f"p{i + 4} '{spec.get('title')}': custom drawing shown in one box of the activities template (no skill named in its title)")
+        sd.mkdir(parents=True, exist_ok=True)
+        (sd / f"a{i + 1:02d}.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+        specs[i] = spec
+    if refused:
+        raise ContentError(["multi-section page could not be planned (Oak & Wonder has no classic fallback): " + r for r in refused])
+    # packet-level titles: no generic "<Picture> Rhyme Page" / "<Theme> <Skill>" titles, no near-duplicate titles
+    before = {i: sp.get("title") for i, sp in specs.items()}
+    for note in MSP.retitle_packet(specs):
+        _page_note(out, "title: " + note)
+    for i, sp in specs.items():
+        if sp.get("title") == before[i]:
+            continue
+        if check:
+            probs = []
+            for key in (False, True):
+                h = qd / f"a{i + 1:02d}{'-key' if key else ''}.html"
+                h.write_text(MS.render_page(sp, key, 0), encoding="utf-8")
+                try:
+                    probs += MS.layout_report(h)["problems"]
+                except Exception as e:          # noqa: BLE001
+                    probs.append(f"layout check could not run: {e}")
+            if probs:                            # the new title does not fit: keep the planned one
+                sp["title"] = before[i]
+                if isinstance(sp.get("header"), dict):
+                    sp["header"]["title"] = before[i]
+                _page_note(out, f"title: p{i + 4} kept '{before[i]}' (new title failed the layout check)")
+                for key in (False, True):
+                    h = qd / f"a{i + 1:02d}{'-key' if key else ''}.html"
+                    h.write_text(MS.render_page(sp, key, 0), encoding="utf-8")
+        (sd / f"a{i + 1:02d}.json").write_text(json.dumps(sp, indent=1, ensure_ascii=False), encoding="utf-8")
+    return specs
+
+
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:
     """Lays out every page, renders a DRAFT, runs the page check (oakwonder.pagecheck) and only
     then writes <slug>-packet.pdf. gate=False is for the offline self-test only."""
@@ -1691,8 +1839,17 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     art = Art(Path(content_path).parent / C.get("art_dir", "art/clean"))
     acts = C["activities"]; want = int(C.get("activity_pages", 20))
     if len(acts) != want: raise SystemExit(f"content has {len(acts)} activities but activity_pages={want}. Fix the content first.")
+    style = page_style(C)
+    ms_specs = plan_ms_pages(C, Path(content_path).parent, out) if style == "multisection" else {}
+    if ms_specs:
+        from . import multisection as MS
     pages, TOC, ACTS = ["", "", ""], [], []
-    for a in acts:
+    for idx, a in enumerate(acts):
+        if idx in ms_specs:
+            n = len(pages) + 1
+            # the page's own title (msplan.page_title) goes into What's Included, so the table names what the page shows
+            pages.append(MS.fragment(ms_specs[idx], False, n)); TOC.append((n, ms_specs[idx]["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, ("ms", ms_specs[idx])))
+            continue
         maker = TYPES[a["type"]]
         try:
             fn = maker(art, normalise_params(a.get("params", {})), out) if a["type"] == "color_by_code" else maker(art, normalise_params(a.get("params", {})))
@@ -1704,7 +1861,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
                                 % (len(ACTS) + 1, a.get("title") or "", a["type"], e)]) from e
         pages.append(svg(hdr(a["title"], a["instr"]) + b, n)); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
     LAST = len(pages)
-    keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if needs_answer_key(a["type"])]
+    keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if isinstance(fn, tuple) or needs_answer_key(a["type"])]
     div_page = None
     if keyed:
         div_page = LAST + 1
@@ -1717,6 +1874,8 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         for nm, (x, y, s) in zip(C.get("decor_art", [])[:3], [(150, 690, 150), (333, 690, 150), (516, 690, 150)]): d += art.img(x, y, s, s, nm)
         pages.append(svg(d, DIV))
         for a, fn, _p in keyed:
+            if isinstance(fn, tuple):                # multi-section page: the same spec drawn with its answers
+                pages.append(MS.fragment(fn[1], True, len(pages) + 1)); continue
             b, ov = fn(True); pages.append(svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, len(pages) + 1))
     else:
         DIV = None; KEYMAP = {}; NPG = LAST
@@ -1767,15 +1926,19 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
                     f"<image width='{W}' height='{H}' href='{data_uri(Path(cover_png))}'/></svg>")
     else:
         pages[0] = svg(_placeholder_cover(C), 1)
-    html = ("<html><head><meta charset='utf-8'><style>" + font_css() + "@page{size:8.5in 11in;margin:0}body{margin:0}"
-            "svg{display:block;page-break-after:always;width:8.5in;height:11in}</style></head><body>" + "".join(pages) + "</body></html>")
+    html = ("<html><head><meta charset='utf-8'><style>" + font_css() + (MS.page_css() if ms_specs else "") + "@page{size:8.5in 11in;margin:0}body{margin:0}"
+            "body>svg{display:block;page-break-after:always;width:8.5in;height:11in}</style></head><body>" + "".join(pages) + "</body></html>")
     (out / "packet.html").write_text(html, encoding="utf-8")
     # colored marketing samples: coloring activities rendered colored, WITHOUT the key tag/marks
-    samples = [svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0]) for i, (a, fn) in enumerate(ACTS) if a["type"] == "color_by_code"]
+    samples = [svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0]) for i, (a, fn) in enumerate(ACTS)
+               if a["type"] == "color_by_code" and not isinstance(fn, tuple)]
     if samples:
         (out / "samples.html").write_text(html.split("<body>")[0] + "<body>" + "".join(samples) + "</body></html>", encoding="utf-8")
         html_to_pdf(out / "samples.html", out / "samples.pdf")
     meta = {"slug": C["slug"], "NP": NPG, "activities": len(acts), "TOC": TOC, "KEYMAP": KEYMAP, "DIV": DIV}
+    if style == "multisection":
+        meta["page_style"] = style
+        meta["ms_pages"] = [p for (a_, fn_), (p, *_) in zip(ACTS, TOC) if isinstance(fn_, tuple)]
     oid = order or C.get("order_id") or (json.loads((out / "meta.json").read_text()).get("order_id") if (out / "meta.json").exists() else None)
     if oid: meta["order_id"] = oid
     (out / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -1784,7 +1947,8 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         pdf = html_to_pdf(out / "packet.html", final); meta["pdf"] = str(pdf); meta["page_check"] = "skipped (self-test)"; return meta
     from . import pagecheck
     draft = html_to_pdf(out / "packet.html", out / "qa" / "draft.pdf")
-    rep = pagecheck.run(out, draft, pages, meta, C); meta["page_check"] = rep["status"]
+    # multi-section pages are HTML, not SVG: their text/overlap checks ran in Chromium (layout_report) above
+    rep = pagecheck.run(out, draft, [("" if p.startswith("<div class=\"page ms-page") else p) for p in pages], meta, C); meta["page_check"] = rep["status"]
     if rep["status"] == "pass":
         import shutil; shutil.copyfile(draft, final); meta["pdf"] = str(final)
         rep["final_pdf"] = final.name; rep["final_sha"] = pagecheck.sha(final); pagecheck._write(out, rep)

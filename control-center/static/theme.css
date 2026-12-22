@@ -1199,3 +1199,11 @@ main { padding-left: calc(var(--pad) + var(--safe-l)); padding-right: calc(var(-
     font-size: 11.5px; font-weight: 600; color: var(--ink-3);
   }
 }
+
+/* Blueprint render previews */
+.bp-thumbs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+      .bp-thumbs figure{margin:0;position:relative}
+      .bp-thumbs img{width:58px;height:auto;border:1px solid rgba(127,127,127,.35);border-radius:3px;background:#fff;display:block;transition:transform .12s;transform-origin:top left}
+      .bp-thumbs img:hover{transform:scale(2.9);position:relative;z-index:20;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+      .bp-thumbs figcaption{font-size:10px;text-align:center;opacity:.7}
+      .bp-dropped li{margin:2px 0}

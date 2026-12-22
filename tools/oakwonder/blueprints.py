@@ -19,8 +19,10 @@ The chosen blueprint is stored on the order and handed to the build agent as its
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
+import os
 import math
 import re
 import sys
@@ -28,40 +30,15 @@ from pathlib import Path
 
 from . import competitors as CP, corpus as CO, grade as GR, gradeband as GB, mqa as MQA, packet as PK, variety as VY
 
-# Page types a blueprint may use per grade band. PreK is limited to answers a 4-year-old gives by
-# circling, tracing, coloring or matching (grade.PREK_NOT_ON_GRADE); the rest follow ANCHORS.
-# Types that do not exist in packet.TYPES yet are filtered out at run time, so new renderers become
-# available to blueprints the moment they are registered.
-BAND_TYPES = {
-    "prek": ["count_and_circle", "trace_numbers", "pattern_ab", "color_by_code", "match_same",
-             "category_sort", "trace_words", "trace_shapes", "bigger_smaller", "dot_to_dot",
-             "find_and_color", "order_by_size", "sequence_123",
-             # writing types a PreK packet may use (dotted-model tracing / bank labeling only;
-             # no independent writing). grade.PREK_NOT_ON_GRADE must agree with this list.
-             "trace_and_copy_words", "trace_sentences", "label_picture",
-             # a counting maze: the corridor prints the sequence, so it carries a real standard
-             "maze", "rhyme"],
-    "k": ["count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
-          "subtraction_crossout", "number_bonds", "missing_numbers", "compare_quantities", "pattern_ab",
-          "color_by_code", "match_same", "category_sort", "sequence_123", "trace_words",
-          "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap", "label_picture",
-          "picture_sentence",
-          "read_and_match", "word_search", "picture_graph", "shape_hunt", "beginning_sound",
-          "position_words", "dot_to_dot", "order_by_size", "bigger_smaller", "maze", "rhyme"],
-    "1": ["count_and_write", "ten_frames", "addition_pictures", "subtraction_crossout", "number_line_jumps",
-          "number_bonds", "missing_numbers", "compare_quantities", "color_by_code", "category_sort",
-          "sequence_123", "trace_sentences", "trace_and_copy_words", "letter_sound_write", "syllable_clap",
-          "label_picture", "sentence_starter", "list_writing", "picture_sentence", "how_to_writing",
-          "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension", "read_and_match",
-          "fill_in_the_blank", "word_search", "picture_graph", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "shape_hunt", "maze", "word_problem", "blends_cvce"],
-    "2": ["addition_pictures", "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers",
-          "compare_quantities", "sequence_123", "sentence_starter", "list_writing", "picture_sentence",
-          "how_to_writing", "opinion_writing", "fix_sentence", "friendly_letter", "reading_comprehension",
-          "fill_in_the_blank", "word_search", "label_picture", "clock_time", "tens_ones", "measure_length",
-          "digraph_sort", "count_money", "arrays", "read_bar_graph", "compound_words", "maze",
-          "word_problem", "blends_cvce", "vowel_teams"],
-}
+# Every planning rule (page types per grade, caps, subjects, aliases, fallback titles) lives in rulebook.py. The
+# names below stay importable from here for the server, the niche board, msplan, the layout sweep and the tests.
+from . import rulebook as RB  # noqa: E402
+from .rulebook import (  # noqa: E402,F401
+    BAND_TYPES, PUZZLE_TYPES, _PUZZLE_CANON, _PUZZLE_TERM_RX, puzzle_key, is_puzzle, max_puzzles,
+    _DESC, describe, _LIT, _MATH, _LIT_RX, _MATH_RX, _FAMILY,
+    _ELA_EXCLUDED, _MATH_EXCLUDED, TRACING_TYPES, _TRACING_TERM_RX, _WRITING_TERM_RX, max_tracing,
+    _subject_mode, allowed_types, want_distinct, ALIASES, _KIND_PREF, _TITLE)
+
 
 PROMPT = """You plan printable no-prep packets for Teachers Pay Teachers. Plan THREE different packets
 for the same search term so the seller can pick one.
@@ -93,6 +70,10 @@ Rules for every packet:
   games, centers or digital (that is how these packets beat the crafts and games above);
 - limit tracing pages (trace_words, trace_and_copy_words, trace_sentences, trace_numbers, trace_shapes)
   to at most 3 pages per packet unless the search term explicitly asks for tracing or handwriting;
+- puzzles (maze, word_search, color_by_code, dot_to_dot, sudoku, crossword, word_scramble, secret_code,
+  hidden_picture, spot_the_difference, logic_grid) are at most {puzzle_cap} pages of this packet, and two pages of
+  the same puzzle type never sit next to each other; a packet is a skills packet, not a puzzle book, unless the
+  search term asks for puzzles;
 - every page title is new (not in the studio list above), names the theme, and describes what the
   page type really does (a dot_to_dot page joins numbers, so it is never "letters");
 - each activity has: type, title, skill (short), kind ("math"|"literacy"|"writing"|"reading"|"readiness"),
@@ -141,83 +122,15 @@ def band_of(grade: str) -> str:
     return next(iter(b)) if b else "k"
 
 
-_DESC = {
-    "count_and_circle": "count a group of pictures and circle the right number (math only)",
-    "count_and_write": "count a group of pictures and write the number",
-    "trace_numbers": "trace dotted numerals with dot counts beside them (math only)",
-    "color_by_code": "color a picture using a number code key (1 = brown...)",
-    "match_same": "draw a line between matching pictures",
-    "trace_words": "trace dotted letters or short words beside a picture (literacy)",
-    "trace_and_copy_words": "trace a word, then copy it on a writing line",
-    "trace_sentences": "trace a short sentence",
-    "sequence_123": "put three pictures in 1-2-3 story order",
-    "ten_frames": "count dots or pictures in a ten frame and write the number",
-    "addition_pictures": "add two picture groups and write the sum",
-    "subtraction_crossout": "cross out pictures to subtract and write what is left",
-    "number_line_jumps": "add or subtract with hops on a number line",
-    "number_bonds": "fill the missing part or whole of a number bond",
-    "compare_quantities": "compare two picture groups (circle or write <, >, =)",
-    "missing_numbers": "write the missing numbers in a number row",
-    "letter_sound_write": "look at a picture and write the letter its name starts with",
-    "syllable_clap": "clap a picture word and write how many syllables",
-    "label_picture": "write the word under each picture",
-    "read_and_match": "read a short sentence and match it to its picture",
-    "reading_comprehension": "read a short passage and answer questions",
-    "fill_in_the_blank": "complete a sentence with a word from a bank",
-    "sentence_starter": "finish a sentence starter in writing",
-    "list_writing": "write a short list",
-    "picture_sentence": "look at each picture and write a complete sentence about it",
-    "how_to_writing": "write step-by-step how-to instructions using First, Next, Then, Last",
-    "opinion_writing": "choose between two options and write an opinion with reasons and a closing",
-    "fix_sentence": "find and fix capitalization and punctuation mistakes, then rewrite each sentence",
-    "friendly_letter": "write a five-part friendly letter (date, greeting, body, closing, signature)",
-    "word_search": "find words in a letter grid",
-}
-
-
-def describe(t: str) -> str:
-    """What a page type actually is: a fixed line for the older types, the renderer's docstring for the
-    Nov 2026 ones (their first sentence says exactly what the child does)."""
-    if t in _DESC:
-        return _DESC[t]
-    fn = PK.TYPES.get(t)
-    doc = " ".join((getattr(fn, "__doc__", None) or "").split())
-    doc = doc.split(" params")[0].split(". ")[0].strip(" .")
-    return doc[:140] if doc else t.replace("_", " ")
-
-
-# Subject of each page type, for the title check. A title that promises letters on a number-tracing
-# page, or patterns on a counting page, describes a page the build cannot make.
-_LIT = {"trace_words", "trace_and_copy_words", "trace_sentences", "letter_sound_write", "syllable_clap",
-        "label_picture", "read_and_match", "reading_comprehension", "fill_in_the_blank", "sentence_starter",
-        "list_writing", "picture_sentence", "how_to_writing", "opinion_writing", "fix_sentence",
-        "friendly_letter", "word_search", "beginning_sound", "digraph_sort", "compound_words", "position_words"}
-_MATH = {"count_and_circle", "count_and_write", "trace_numbers", "ten_frames", "addition_pictures",
-         "subtraction_crossout", "number_line_jumps", "number_bonds", "missing_numbers", "compare_quantities",
-         "picture_graph", "clock_time", "tens_ones", "measure_length", "count_money", "arrays", "read_bar_graph"}
-_LIT_RX = re.compile(r"\b(letters?|sounds?|rhym\w*|words?|read\w*|alphabet|phonics|syllables?|spell\w*)\b", re.I)
-_MATH_RX = re.compile(r"\b(count\w*|numbers?|numerals?|add\w*|subtract\w*|sums?|math)\b", re.I)
-_FAMILY = {"pattern": {"pattern_ab"}, "sequenc": {"sequence_123"}, "position": {"position_words"},
-           "rhym": set(), "graph": {"picture_graph", "read_bar_graph"}, "clock": {"clock_time"}, "time": {"clock_time"},
-           "coin": {"count_money"}, "money": {"count_money"}, "shape": {"trace_shapes", "shape_hunt"},
-           "dot to dot": {"dot_to_dot"}, "dot-to-dot": {"dot_to_dot"},
-           "color": {"color_by_code", "find_and_color", "picture_graph"},
-           "match": {"match_same", "read_and_match", "compare_quantities"},
-           "find": {"find_and_color", "word_search", "shape_hunt", "beginning_sound", "missing_numbers"},
-           "hunt": {"find_and_color", "word_search", "shape_hunt", "beginning_sound"},
-           "trace": {"trace_numbers", "trace_words", "trace_and_copy_words", "trace_sentences", "trace_shapes"},
-           "sort": {"category_sort", "digraph_sort"},
-           "order": {"order_by_size", "sequence_123", "missing_numbers"},
-           "size": {"order_by_size", "bigger_smaller", "measure_length"}}
 
 
 def title_fits(a: dict) -> str:
     """'' when the planned title and skill describe what the page type does, else the reason."""
     t = a.get("type") or ""; txt = f"{a.get('title') or ''} {a.get('skill') or ''}"
     low = (a.get("title") or "").lower()          # page-family words are judged on the title only
-    if t not in _LIT and _LIT_RX.search(txt) and t not in ("color_by_code", "category_sort", "match_same", "find_and_color", "read_bar_graph"):
+    if t not in _LIT and _LIT_RX.search(txt) and t not in RB.LIT_CHECK_EXEMPT:
         return f"'{a.get('title')}' promises {_LIT_RX.search(txt).group(0)} work but {t} is not a reading or letter page"
-    if t in _LIT and _MATH_RX.search(txt) and t not in ("word_search",):
+    if t in _LIT and _MATH_RX.search(txt) and t not in RB.MATH_CHECK_EXEMPT:
         return f"'{a.get('title')}' promises {_MATH_RX.search(txt).group(0)} work but {t} is a literacy page"
     for key, fam in _FAMILY.items():
         if re.search(r"\b" + re.escape(key), low) and t not in fam:
@@ -225,27 +138,50 @@ def title_fits(a: dict) -> str:
     return ""
 
 
-_ELA_EXCLUDED = set(MQA.MATH_TYPES) | {"dot_to_dot", "color_by_code"}
-_MATH_EXCLUDED = set(MQA.WRITING_TYPES) | set(MQA.READING_TYPES) | set(MQA.SYLLABLE_TYPES)
-
-TRACING_TYPES = frozenset({"trace_words", "trace_and_copy_words", "trace_sentences", "trace_numbers", "trace_shapes"})
-_TRACING_TERM_RX = re.compile(r"\b(trac\w*|handwriting|fine[- ]?motor|penmanship|letter[- ]?formation)\b", re.I)
-_WRITING_TERM_RX = re.compile(r"\bwrit\w*\b", re.I)
 
 
-def max_tracing(band: str, pages: int, term: str = "") -> int | None:
-    """Maximum tracing pages allowed in one blueprint (None = uncapped)."""
-    t = str(term or "")
-    if _TRACING_TERM_RX.search(t):
-        return None
-    if band == "prek" and _WRITING_TERM_RX.search(t):
-        return None
-    cap = 3
-    if _WRITING_TERM_RX.search(t):
-        non_trace_w = [x for x in allowed_types(band, t) if x in MQA.WRITING_TYPES and x not in TRACING_TYPES]
-        min_needed = max(0, math.ceil(int(pages or 0) * 0.5) - len(non_trace_w) * VY.MAX_PER_MECHANIC)
-        cap = max(cap, min_needed)
-    return cap
+def _fits_mix(band, term, pages, types, claims):
+    """Solve simultaneous subject quotas, distinctness, puzzle and tracing caps by type group."""
+    from collections import Counter
+    from functools import lru_cache
+    mode = _primary_mode({}, term)
+    groups = Counter()
+    for t in types:
+        a = _probe(t)
+        if mode and _off_subject(a, mode):
+            continue
+        groups[tuple(bool(f(a)) for _, f, _ in claims), is_puzzle(t), t in TRACING_TYPES] += 1
+    choices = sorted(groups.items(), key=lambda x: -sum(x[0][0]))
+    # Reject impossible shares before exploring combinations (including mixed subjects).
+    capacities = [sum(n * RB.MAX_PER_TYPE for (hits, _, _), n in choices if hits[j])
+                  for j in range(len(claims))]
+    minimum = tuple(math.ceil(pages * share) for _, _, share in claims)
+    if any(req > cap for req,cap in zip(minimum,capacities)):
+        return False
+    distinct = want_distinct(pages, band, term)
+    trace = max_tracing(band, pages, term)
+
+    @lru_cache(None)
+    def fits(i, left, unique, puzzles, traces, needs):
+        if not left:
+            return not unique and not any(needs)
+        if i == len(choices) or unique > left or max(needs, default=0) > left:
+            return False
+        available = choices[i:]
+        if sum(n for _, n in available)*RB.MAX_PER_TYPE < left:
+            return False
+        for j, req in enumerate(needs):
+            if req and sum(n*RB.MAX_PER_TYPE for (hits, _, _), n in available if hits[j]) < req:
+                return False
+        (hits, puzzle, tracing), n = choices[i]
+        cap = min(left, n*RB.MAX_PER_TYPE, puzzles if puzzle else left, traces if tracing else left)
+        for take in range(cap, -1, -1):
+            remaining = tuple(max(0, req-take*hit) for req, hit in zip(needs,hits))
+            if fits(i+1, left-take, max(0,unique-min(n,take)), puzzles-take*puzzle,
+                    traces-take*tracing, remaining):
+                return True
+        return False
+    return fits(0, pages, distinct, max_puzzles(pages, term), pages if trace is None else trace, minimum)
 
 
 def capacity_for(term: str, grades, pages: int) -> dict:
@@ -255,16 +191,29 @@ def capacity_for(term: str, grades, pages: int) -> dict:
     bands = sorted(CO.norm_band(glist)) or ["k"]
     p_req = max(1, int(pages or 1))
     is_writing = bool(_WRITING_TERM_RX.search(t))
-    w_needed = math.ceil(p_req * 0.5) if is_writing else 0
+    w_needed = math.ceil(p_req * RB.WRITING_MIN_SHARE) if is_writing else 0
 
+    claims = _claims([t])
     best = None
+    common = set(range(RB.PAGES_MIN, min(RB.PAGES_MAX, p_req)+1))
     for b in bands:
         avail = allowed_types(b, t)
-        total_cap = len(avail) * VY.MAX_PER_MECHANIC
+        total_cap = len(avail) * RB.MAX_PER_TYPE
         w_types = [x for x in avail if x in MQA.WRITING_TYPES] if is_writing else []
-        w_cap = len(w_types) * VY.MAX_PER_MECHANIC if is_writing else None
-        max_p = min(total_cap, w_cap * 2) if is_writing else total_cap
+        w_cap = len(w_types) * RB.MAX_PER_TYPE if is_writing else None
+        max_p = min(total_cap, w_cap * RB.WRITING_PAGE_FACTOR) if is_writing else total_cap
+        # Keep the historical writing ceiling, but never search beyond the order limit otherwise.
+        max_p = min(max_p, max(RB.PAGES_MAX, (w_cap or 0) * RB.WRITING_PAGE_FACTOR))
+        # A size may fail even below the ceiling (rounding multiple subject shares).
+        def feasible(size):
+            return _fits_mix(b, t, size, avail, claims)
+        max_p = next((size for size in range(max_p, RB.PAGES_MIN-1, -1)
+                      if feasible(size)), 0)
+        supported = RB.PAGES_MIN <= p_req <= min(max_p, RB.PAGES_MAX) and feasible(p_req)
+        if not supported or len(bands)>1:
+            common = {size for size in common if size <= max_p and feasible(size)}
         cand = {
+            "supported": supported,
             "band": b,
             "available_types": len(avail),
             "total_capacity": total_cap,
@@ -274,68 +223,33 @@ def capacity_for(term: str, grades, pages: int) -> dict:
             "writing_needed": w_needed,
             "max_pages": max_p,
         }
-        if best is None or cand["max_pages"] < best["max_pages"]:
+        if best is None or (supported, max_p) < (best["supported"], best["max_pages"]):
             best = cand
 
     max_pages = best["max_pages"]
-    ok = p_req <= max_pages
+    ok = best["supported"]
     warning = ""
     if not ok:
-        if is_writing and best["writing_capacity"] * 2 < p_req:
+        if is_writing and best["writing_capacity"] * RB.WRITING_PAGE_FACTOR < p_req:
             warning = (
                 f"\"{t}\" ({best['band'].upper()}) has {best['writing_types']} writing activity types "
-                f"(max {best['writing_capacity']} writing pages at 2/type; a {p_req}-page writing packet needs "
+                f"(max {best['writing_capacity']} writing pages at {RB.MAX_PER_TYPE}/type; a {p_req}-page writing packet needs "
                 f"{w_needed}). Max feasible size is {max_pages} pages."
             )
         else:
-            warning = (
-                f"\"{t}\" ({best['band'].upper()}) has {best['available_types']} allowed activity types "
-                f"(max {max_pages} pages at {VY.MAX_PER_MECHANIC}/type). Reduce to {max_pages} pages or fewer."
-            )
+            reason = ', '.join(lab for lab, _, _ in claims) or 'activity variety'
+            warning = (f"{t} ({best['band'].upper()}): {p_req} pages cannot meet {reason} and grade limits. "
+                       + (f"Maximum {min(max_pages, RB.PAGES_MAX)} pages; minimum {RB.PAGES_MIN}." if max_pages else
+                          "No supported packet size. Change the grade or subject."))
     return {
         **best,
         "ok": ok,
         "pages": p_req,
-        "suggested_pages": min(p_req, max_pages),
+        "suggested_pages": max(common, default=0),
         "warning": warning,
     }
 
 
-def _subject_mode(term: str) -> str:
-    t = str(term or "")
-    if not t:
-        return ""
-    wants_ela = bool(re.search(MQA.ELA_WORDS_RX, t, re.I))
-    wants_math = bool(re.search(MQA.MATH_WORDS_RX, t, re.I))
-    if wants_ela and not wants_math:
-        return "ela"
-    if wants_math and not wants_ela:
-        return "math"
-    return ""
-
-
-def allowed_types(band: str, term: str = "") -> list[str]:
-    have = set(PK.TYPES) - {"custom_svg"}
-    # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
-    # build dies at the gate with a plan the owner already approved (7f05d1b8).
-    base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]
-    mode = _subject_mode(term)
-    if mode == "ela":
-        filtered = [t for t in base if t not in _ELA_EXCLUDED]
-        return filtered or base
-    if mode == "math":
-        filtered = [t for t in base if t not in _MATH_EXCLUDED]
-        return filtered or base
-    return base
-
-
-def want_distinct(pages: int, band: str, term: str = "") -> int:
-    """Distinct page types a blueprint must use: 60% of its pages, capped by what the grade allows.
-
-    The variety gate's floor (6 of 10) let a 12-page plan use six types twice each, which reads as a
-    six-activity packet. Asking for 60% makes repeats the exception."""
-    import math
-    return max(VY.min_distinct(pages), min(len(allowed_types(band, term)), math.ceil(pages * 0.6)))
 
 
 def _own(band: str):
@@ -354,9 +268,13 @@ def _own(band: str):
 def _content(bp: dict, term: str, grade: str, pages: int) -> dict:
     """A blueprint as the content.json shape the checks read (params are filled in by the build)."""
     acts = []
+    dots = GB.BANDS.get(band_of(grade), {}).get("dots")
     for a in bp.get("activities") or []:
+        params = {"items": [{"art": a.get("art") or ""}]}
+        if a.get("type") == "dot_to_dot" and a.get("art") and dots:
+            params |= {"picture": a.get("art"), "max_num": dots}
         acts.append({k: a.get(k) for k in ("type", "title", "skill", "kind", "standard", "why_this_level")}
-                    | {"params": {"items": [{"art": a.get("art") or ""}]}})
+                    | {"params": params})
     slug = re.sub(r"[^a-z0-9]+", "-", f"bp {bp.get('key', '')} {term} {grade}".lower()).strip("-")
     return {"slug": slug, "term": term, "grade": grade, "grades": [grade], "title": bp.get("name") or term,
             "activity_pages": pages, "activities": acts}
@@ -387,16 +305,25 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
     need = want_distinct(pages, band, term)
     if distinct < need:
         errs.append(f"uses {distinct} different page types, needs at least {need}")
+    ptypes = [a.get("type") for a in acts]
+    n_puz = sum(1 for t in ptypes if is_puzzle(t))
+    pcap = max_puzzles(len(acts) or pages, term)
+    if n_puz > pcap:
+        errs.append(f"uses {n_puz} puzzle pages (max {pcap}, about a quarter of the packet)")
+    for i in range(1, len(ptypes)):
+        if is_puzzle(ptypes[i]) and is_puzzle(ptypes[i - 1]) and puzzle_key(ptypes[i]) == puzzle_key(ptypes[i - 1]):
+            errs.append(f"activities {i} and {i + 1} are both {puzzle_key(ptypes[i])}: the same puzzle type back to back")
     tcap = max_tracing(band, pages, term)
     if tcap is not None:
         n_trace = sum(1 for a in acts if a.get("type") in TRACING_TYPES)
         if n_trace > tcap:
             errs.append(f"uses {n_trace} tracing pages (max {tcap} unless the term asks for tracing or handwriting)")
     arts = [a.get("art") for a in bp.get("activities") or [] if a.get("art")]
-    over = sorted({x for x in arts if arts.count(x) > 2})
+    over = sorted({x for x in arts if arts.count(x) > RB.MAX_PICTURE_PAGES})
     if over:
-        errs.append(f"pictures on more than 2 pages: {', '.join(over)}")
-    errs += GR.check_bands(c)
+        errs.append(f"pictures on more than {RB.MAX_PICTURE_PAGES} pages: {', '.join(over)}")
+    # a plan has no clock times yet (the build writes them), so the five-minute rule is the build's check, not the plan's
+    errs += [e for e in GR.check_bands(c) if "only reads hours/half hours" not in e]
     errs += GR.check_limits(c)
     errs += MQA.title_rule(c, [term, bp.get("name") or ""])
     v = VY.audit(c, VY.peers(Path("/nonexistent") / c["slug"], c))
@@ -405,29 +332,6 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
     seen = set(); return [e for e in errs if not (e in seen or seen.add(e))]
 
 
-# names the planner invents for types that exist under another name
-ALIASES = {"number_tracing": "trace_numbers", "trace_number": "trace_numbers", "tracing_numbers": "trace_numbers",
-           "visual_match": "match_same", "matching": "match_same", "match_pictures": "match_same",
-           "number_sequence": "sequence_123", "sequencing": "sequence_123", "sequence": "sequence_123",
-           "letter_sort": "category_sort", "sorting": "category_sort", "sort": "category_sort",
-           "color_by_letter": "color_by_code", "color_by_number": "color_by_code",
-           "counting_patterns": "pattern_ab", "patterns": "pattern_ab", "ab_patterns": "pattern_ab",
-           "letter_tracing": "trace_words", "trace_letters": "trace_words", "word_tracing": "trace_words",
-           "count_circle": "count_and_circle", "counting": "count_and_circle",
-           "shape_tracing": "trace_shapes", "trace_shape": "trace_shapes", "connect_the_dots": "dot_to_dot",
-           "big_small": "bigger_smaller", "size_order": "order_by_size", "i_spy": "find_and_color",
-           "picture_sentences": "picture_sentence", "how_to": "how_to_writing",
-           "procedural_writing": "how_to_writing", "opinion": "opinion_writing",
-           "edit_sentences": "fix_sentence", "sentence_editing": "fix_sentence",
-           "letter_writing": "friendly_letter"}
-_KIND_PREF = {"math": ("count_and_circle", "trace_numbers", "ten_frames", "bigger_smaller", "order_by_size",
-                       "picture_graph", "shape_hunt", "tens_ones", "clock_time", "count_money", "arrays"),
-              "writing": ("picture_sentence", "sentence_starter", "list_writing", "how_to_writing",
-                          "opinion_writing", "fix_sentence", "friendly_letter", "label_picture", "letter_sound_write"),
-              "literacy": ("trace_words", "beginning_sound", "letter_sound_write", "syllable_clap",
-                           "digraph_sort", "compound_words", "read_and_match"),
-              "readiness": ("trace_shapes", "dot_to_dot", "find_and_color", "match_same", "category_sort",
-                            "sequence_123", "position_words")}
 
 
 def fix_types(bp: dict, band: str, term: str = "") -> list[str]:
@@ -465,26 +369,6 @@ def fix_types(bp: dict, band: str, term: str = "") -> list[str]:
     return notes
 
 
-# A title per page type, used when the planner's title does not describe the page ({A} = picture).
-_TITLE = {"count_and_circle": "Count the {A}s", "count_and_write": "How Many {A}s?", "trace_numbers": "{A} Number Trace",
-          "color_by_code": "Color the {A} by Number", "match_same": "{A} Picture Match", "category_sort": "{A} Sort",
-          "trace_words": "Trace the {A} Words", "trace_and_copy_words": "Trace and Copy {A} Words",
-          "trace_sentences": "{A} Sentence Trace", "sequence_123": "{A} First, Next, Last", "pattern_ab": "{A} Patterns",
-          "ten_frames": "{A} Ten Frames", "addition_pictures": "Add the {A}s", "subtraction_crossout": "{A} Take Away",
-          "number_line_jumps": "{A} Number Line Hops", "number_bonds": "{A} Number Bonds",
-          "compare_quantities": "More or Fewer {A}s?", "missing_numbers": "{A} Missing Numbers",
-          "letter_sound_write": "{A} First Letters", "syllable_clap": "Clap the {A} Words", "label_picture": "Label the {A}",
-          "read_and_match": "Read and Match {A}", "reading_comprehension": "Read About the {A}",
-          "fill_in_the_blank": "{A} Fill the Blank", "sentence_starter": "My {A} Sentences", "list_writing": "{A} List",
-          "word_search": "{A} Word Search", "trace_shapes": "Trace the {A} Shapes", "bigger_smaller": "Bigger or Smaller {A}?",
-          "dot_to_dot": "{A} Dot to Dot", "find_and_color": "Find the {A}s", "order_by_size": "Small to Big {A}s",
-          "picture_graph": "{A} Picture Graph", "shape_hunt": "{A} Shape Hunt", "beginning_sound": "{A} First Sounds",
-          "position_words": "Where Is the {A}?", "clock_time": "{A} Time", "tens_ones": "{A} Tens and Ones",
-          "measure_length": "How Long Is the {A}?", "digraph_sort": "{A} Digraph Sort", "count_money": "{A} Coin Count",
-          "arrays": "{A} Arrays", "read_bar_graph": "{A} Bar Graph", "compound_words": "{A} Compound Words",
-          "picture_sentence": "Write About {A}", "how_to_writing": "How to Make a {A}",
-          "opinion_writing": "My {A} Opinion", "fix_sentence": "Fix the {A} Sentences",
-          "friendly_letter": "A Letter About {A}"}
 
 
 def _retitle(a: dict, taken: set) -> None:
@@ -495,6 +379,60 @@ def _retitle(a: dict, taken: set) -> None:
             break
     a["title"] = t; a["skill"] = describe(a.get("type"))
     taken.add(CO.norm_title(t))
+
+
+def balance_puzzles(acts: list[dict], ok: list[str], term: str = "") -> list[str]:
+    """Keep a blueprint from turning into a puzzle book. Mechanical, no model call.
+
+    1. More puzzle pages than max_puzzles: the extra puzzle pages (last first) become allowed non-puzzle types the
+       packet does not use yet.
+    2. Two neighbouring pages of the same puzzle type: swap the second with a later page so the order separates them;
+       if no swap works, the second becomes an allowed non-puzzle type.
+    Pages that change type lose their title; the retitle step gives them one that fits."""
+    notes = []
+    if not acts:
+        return notes
+    non_puzzle_ok = [x for x in ok if not is_puzzle(x)]
+
+    def retype(i: int, why: str) -> bool:
+        used = {a.get("type") for a in acts}
+        cand = [x for x in non_puzzle_ok if x not in used] or \
+               [x for x in non_puzzle_ok if sum(1 for a in acts if a.get("type") == x) < RB.MAX_PER_TYPE]
+        if not cand:
+            return False
+        old = acts[i].get("type")
+        acts[i]["type"] = cand[0]; acts[i]["title"] = ""
+        notes.append(f"page {i + 1} '{old}' {why}, planned as {cand[0]}")
+        return True
+
+    cap = max_puzzles(len(acts), term)
+    guard = 0
+    while sum(1 for a in acts if is_puzzle(a.get("type"))) > cap and guard < len(acts):
+        guard += 1
+        idx = [i for i, a in enumerate(acts) if is_puzzle(a.get("type"))][-1]
+        if not retype(idx, f"exceeded the puzzle cap ({cap} of {len(acts)} pages)"):
+            break
+
+    def clash(seq, i):
+        return i + 1 < len(seq) and is_puzzle(seq[i].get("type")) \
+            and is_puzzle(seq[i + 1].get("type")) and puzzle_key(seq[i].get("type")) == puzzle_key(seq[i + 1].get("type"))
+
+    for i in range(len(acts) - 1):
+        if not clash(acts, i):
+            continue
+        j = i + 1
+        swapped = False
+        for k in list(range(j + 1, len(acts))) + list(range(0, i)):
+            trial = list(acts)
+            trial[j], trial[k] = trial[k], trial[j]
+            if not any(clash(trial, m) for m in range(len(trial) - 1)):
+                acts[j], acts[k] = acts[k], acts[j]
+                notes.append(f"page {j + 1} and page {k + 1} swapped: the same puzzle type was back to back")
+                swapped = True
+                break
+        if not swapped:
+            retype(j, "was the same puzzle type back to back")
+    return notes
 
 
 def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
@@ -514,11 +452,11 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
         counts = {}
         for a in acts:
             counts[a["type"]] = counts.get(a["type"], 0) + 1
-        over = [t for t, c in counts.items() if c > 2]
+        over = [t for t, c in counts.items() if c > RB.MAX_PER_TYPE]
         if not over and len(counts) >= need:
             break
         t = over[0] if over else max(counts, key=counts.get)
-        if counts[t] < 2:
+        if counts[t] < RB.MAX_PER_TYPE:
             break
         a = [x for x in acts if x["type"] == t][-1]
         kind = a.get("kind") or ""
@@ -529,8 +467,8 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
         free = [x for x in _KIND_PREF.get(kind, ()) if x in ok and x not in counts] + [x for x in ok if x not in counts]
         if not free and over:
             free = (
-                [x for x in _KIND_PREF.get(kind, ()) if x in ok and counts.get(x, 0) < 2]
-                + [x for x in ok if counts.get(x, 0) < 2]
+                [x for x in _KIND_PREF.get(kind, ()) if x in ok and counts.get(x, 0) < RB.MAX_PER_TYPE]
+                + [x for x in ok if counts.get(x, 0) < RB.MAX_PER_TYPE]
             )
         if not free:
             break
@@ -558,7 +496,7 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
             pref_list += non_trace
             seen_c = set()
             ordered = [x for x in pref_list if not (x in seen_c or seen_c.add(x))]
-            cand = [x for x in ordered if counts.get(x, 0) == 0] or [x for x in ordered if counts.get(x, 0) < VY.MAX_PER_MECHANIC]
+            cand = [x for x in ordered if counts.get(x, 0) == 0] or [x for x in ordered if counts.get(x, 0) < RB.MAX_PER_TYPE]
             if not cand:
                 break
             notes.append(f"'{a.get('title')}' exceeded tracing cap ({old_t}), planned as {cand[0]}")
@@ -578,6 +516,8 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
                 a["kind"] = "math"
                 a["title"] = ""
                 a["skill"] = ""
+    # 1d. puzzle balance: at most about a quarter of the pages are puzzles; never the same puzzle back to back
+    notes += balance_puzzles(acts, ok, term)
     # 2. titles that describe the page and are new to the catalogue
     mine = set()
     for a in acts:
@@ -592,12 +532,254 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
     arts = [a.get("art") for a in acts]
     pool = [x for x in bp.get("theme_art") or [] if x]
     for i, a in enumerate(acts):
-        if a.get("art") and arts.count(a["art"]) > 2:
-            spare = [x for x in pool if arts.count(x) < 2]
+        if a.get("art") and arts.count(a["art"]) > RB.MAX_PICTURE_PAGES:
+            spare = [x for x in pool if arts.count(x) < RB.MAX_PICTURE_PAGES]
             if spare:
                 arts[i] = spare[0]
                 notes.append(f"'{a['title']}' picture {a['art']} -> {spare[0]} (picture on too many pages)")
                 a["art"] = spare[0]
+    return notes
+
+
+# ---------------------------------------------------------------- settle: repair until validate passes (phase 2a)
+# repair() fixes what the planner gets wrong in general; settle() then reads the plan the way validate does and fixes
+# each remaining problem class directly, so a plan offered to the seller passes the same checks the build runs.
+# Mechanical, no model call. Anything it cannot fix stays in validate's problems, never hidden.
+
+def kind_of(t: str) -> str:
+    c = RB.packet_class(t)
+    return {"writing": "writing", "reading": "reading", "syllable": "literacy", "math": "math"}.get(c) or (
+        "literacy" if t in _LIT else "readiness")
+
+
+def _fresh(a: dict, t: str, acts: list[dict]) -> None:
+    """Retype one page: new type, its own kind, and a standard borrowed from a page of the same subject."""
+    a["type"] = t; a["kind"] = kind_of(t); a["title"] = ""
+    _retitle(a, set())                     # a title right away, so the claim checks read what the page will say
+    same = [x.get("standard") for x in acts if x is not a and x.get("type") != t and kind_of(x.get("type") or "") == a["kind"]
+            and x.get("standard")]
+    if same:
+        a["standard"] = same[0]
+
+
+def _fam(lab: str) -> str:
+    return "math" if lab == "math pages" else "ela" if lab in ("writing pages", "reading & comprehension pages",
+                                                             "ELA / literacy pages") else lab
+
+
+def _claims(texts: list[str]):
+    """The packet-title rule's claims for these texts, with the share each needs (mqa.title_rule). texts[0] is the
+    search term; a later text (the blueprint name) only adds claims of a subject the term already promises, or any when
+    the term promises none: a name that promises another subject is the name's error, left for validate to report."""
+    out = []
+    term_fams = None
+    for txt in [x for x in texts if x]:
+        hits = [(lab, f) for rx, lab, f in MQA.CLAIMS if re.search(rx, txt, re.I)]
+        fams = {("math" if lab == "math pages" else "ela" if lab in ("writing pages", "reading & comprehension pages",
+                 "ELA / literacy pages") else lab) for lab, _ in hits}
+        need = 0.5 if len(fams) <= 1 else 0.3
+        if term_fams is None:
+            term_fams = fams
+        elif term_fams and not fams <= term_fams:
+            continue
+        out += [(lab, f, need) for lab, f in hits]
+    return out
+
+
+def _probe(t: str, art: str = "") -> dict:
+    a = {"type": t, "art": art or "drum"}
+    _retitle(a, set()); a["kind"] = kind_of(t)
+    return a
+
+
+def _primary_mode(bp: dict, term: str) -> str:
+    primary = " ".join(x for x in [bp.get("name") or "", term or "", term or "", bp.get("name") or ""] if x)
+    e = bool(re.search(MQA.ELA_WORDS_RX, primary, re.I)); m = bool(re.search(MQA.MATH_WORDS_RX, primary, re.I))
+    return "ela" if e and not m else ("math" if m and not e else "")
+
+
+def _off_subject(a: dict, mode: str) -> bool:
+    if mode == "ela":
+        return MQA._is_math(a)
+    if mode == "math":
+        return MQA._is_ela(a) and not MQA._is_math(a)
+    return False
+
+
+def settle(bp: dict, term: str, grade: str, pages: int, rounds: int = 6) -> list[str]:
+    band = band_of(grade)
+    acts = bp.setdefault("activities", [])
+    notes: list[str] = []
+    ok = allowed_types(band, term)
+    pool = [x for x in bp.get("theme_art") or [] if x]
+    taken_cat = {CO.norm_title(x) for x in _own(band)[0]}
+    dots = GB.dot_pictures(band) if band == "prek" else []
+    try:                                             # the theme's own picture set (clipart that already exists)
+        from . import mstheme as TH
+        theme_pics = list(TH.PICTURES.get(TH.detect(term, bp.get("name") or ""), []) or [])
+    except Exception:  # noqa: BLE001
+        theme_pics = []
+    for _ in range(rounds):
+        before = json.dumps(acts, sort_keys=True)
+        mode = _primary_mode(bp, term)
+        okm = [x for x in ok if not (mode == "ela" and _off_subject(_probe(x), "ela"))
+               and not (mode == "math" and _off_subject(_probe(x), "math"))] or ok
+        tcap = max_tracing(band, pages, term); pcap = max_puzzles(pages, term)
+
+        def counts():
+            c = {}
+            for x in acts:
+                c[x.get("type")] = c.get(x.get("type"), 0) + 1
+            return c
+
+        def candidates(pred=None, exclude=()):
+            c = counts()
+            n_tr = sum(1 for x in acts if x.get("type") in TRACING_TYPES)
+            n_pz = sum(1 for x in acts if is_puzzle(x.get("type")))
+            out = []
+            for x in okm:
+                if x in exclude or c.get(x, 0) >= RB.MAX_PER_TYPE:
+                    continue
+                if x in TRACING_TYPES and tcap is not None and n_tr >= tcap:
+                    continue
+                if is_puzzle(x) and n_pz >= pcap:
+                    continue
+                if pred and not pred(_probe(x)):
+                    continue
+                out.append(x)
+            return sorted(out, key=lambda x: (c.get(x, 0), is_puzzle(x), x in TRACING_TYPES))   # unused types first
+
+        # 1. exactly the planned page count
+        while len(acts) > pages:
+            c = counts(); idx = max(range(len(acts)), key=lambda i: (c.get(acts[i].get("type"), 0), i))
+            notes.append(f"page {idx + 1} '{acts[idx].get('title')}' dropped: the plan had {len(acts)} pages for {pages}")
+            acts.pop(idx)
+        while len(acts) < pages:
+            cand = candidates()
+            if not cand:
+                break
+            a = {"type": cand[0], "art": (pool[len(acts) % len(pool)] if pool else ""),
+                 "why_this_level": (acts[0].get("why_this_level") if acts else "") or f"on-grade practice for {grade}",
+                 "standard": acts[0].get("standard") if acts else ""}
+            _fresh(a, cand[0], acts); acts.append(a)
+            notes.append(f"page {len(acts)} added as {cand[0]}: the plan had too few pages")
+        # 2. single-subject packets: no off-subject pages
+        if mode:
+            for i, a in enumerate(acts):
+                if not _off_subject(a, mode):
+                    continue
+                probe = _probe(a.get("type") or "", a.get("art") or "")
+                if not _off_subject(probe, mode) and a.get("type") in okm:   # the title / kind was the problem
+                    a["kind"] = kind_of(a["type"]); a["title"] = ""
+                    notes.append(f"page {i + 1}: retitled to stay on the {mode} subject")
+                    continue
+                cand = candidates(lambda p: not _off_subject(p, mode))
+                if cand:
+                    notes.append(f"page {i + 1} '{a.get('title')}' ({a.get('type')}) is off-subject for a {mode} packet, planned as {cand[0]}")
+                    _fresh(a, cand[0], acts)
+        # 3. what the term and the name promise covers its share of the pages
+        for lab, f, need in _claims([term, bp.get("name") or ""]):
+            want = math.ceil(need * len(acts) - 1e-9)
+            guard = 0
+            while sum(1 for a in acts if f(a)) < want and guard < len(acts):
+                guard += 1
+                claims = _claims([term, bp.get("name") or ""])
+                def spare(a):      # a page no claim needs
+                    return not any(g(a) for _l, g, _n in claims)
+                idxs = [i for i, a in enumerate(acts) if not f(a) and spare(a)] or \
+                       [i for i, a in enumerate(acts) if not f(a)]
+                cand = candidates(f)
+                if not idxs or not cand:
+                    break
+                i = idxs[-1]
+                notes.append(f"page {i + 1} '{acts[i].get('title')}' ({acts[i].get('type')}) planned as {cand[0]}: "
+                             f"the packet promises {lab}")
+                _fresh(acts[i], cand[0], acts)
+        # 3b. tracing cap and distinct page types, without undoing a promise from step 3
+        def keeps(a):
+            need = [g for _l, g, _n in _claims([term, bp.get("name") or ""]) if g(a)]
+            return lambda p: all(g(p) for g in need) and not (mode and _off_subject(p, mode))
+        if tcap is not None:
+            guard = 0
+            while sum(1 for a in acts if a.get("type") in TRACING_TYPES) > tcap and guard < len(acts):
+                guard += 1
+                i = [k for k, a in enumerate(acts) if a.get("type") in TRACING_TYPES][-1]
+                cand = [x for x in candidates(keeps(acts[i])) if x not in TRACING_TYPES] or \
+                       [x for x in candidates() if x not in TRACING_TYPES]
+                if not cand:
+                    break
+                notes.append(f"page {i + 1} '{acts[i].get('title')}' over the tracing cap, planned as {cand[0]}")
+                _fresh(acts[i], cand[0], acts)
+        need_d = want_distinct(pages, band, term)
+        guard = 0
+        while len(counts()) < need_d and guard < len(acts):
+            guard += 1
+            c = counts()
+            twice = [k for k, a in enumerate(acts) if c.get(a.get("type"), 0) > 1]
+            if not twice:
+                break
+            i = twice[-1]
+            cand = [x for x in candidates(keeps(acts[i])) if c.get(x, 0) == 0] or [x for x in candidates() if c.get(x, 0) == 0]
+            if not cand:
+                break
+            notes.append(f"page {i + 1} '{acts[i].get('title')}' repeats {acts[i].get('type')}, planned as {cand[0]} for variety")
+            _fresh(acts[i], cand[0], acts)
+        # 4. PreK dot-to-dot pictures the page can draw
+        for i, a in enumerate(acts):
+            if a.get("type") == "dot_to_dot" and dots and (a.get("art") or "") not in dots:
+                a["art"] = dots[i % len(dots)]
+                notes.append(f"page {i + 1} dot_to_dot picture -> {a['art']} (PreK dot pictures)")
+        # 5. no picture on more than MAX_PICTURE_PAGES pages; at most MAX_TYPE_ART_REPEATS catalogue type+picture repeats
+        c = _content(bp, term, grade, pages)
+        shipped = {(r["type"], r["art"]) for r in CO.repeats(c) if r["why"] == "type+art"}
+        n_ship = len(shipped)
+        arts = [a.get("art") or "" for a in acts]
+        spare_pool = pool + [x for x in arts if x and x not in pool] + [x for x in theme_pics if x not in pool and x not in arts]
+        for i, a in enumerate(acts):
+            over = a.get("art") and arts.count(a["art"]) > RB.MAX_PICTURE_PAGES
+            rep = (a.get("type"), a.get("art")) in shipped and n_ship > CO.MAX_TYPE_ART_REPEATS
+            if not (over or rep):
+                continue
+            alt = [x for x in spare_pool if arts.count(x) < RB.MAX_PICTURE_PAGES and (a.get("type"), x) not in shipped
+                   and x != a.get("art") and not (a.get("type") == "dot_to_dot" and dots and x not in dots)]
+            if alt:
+                notes.append(f"page {i + 1} picture {a.get('art')} -> {alt[0]} "
+                             + ("(picture on too many pages)" if over else "(type+picture already ships)"))
+                if rep:
+                    n_ship -= 1
+                arts[i] = alt[0]; a["art"] = alt[0]
+        # 6. titles that fit the page and are new (catalogue and this plan)
+        mine = set()
+        for i, a in enumerate(acts):
+            nt = CO.norm_title(a.get("title") or "")
+            if not a.get("title") or title_fits(a) or nt in taken_cat | mine:
+                old = a.get("title")
+                _retitle(a, taken_cat | mine)
+                if title_fits(a):                         # the picture word clashes with the page family
+                    keep = a.get("art"); a["art"] = ""
+                    _retitle(a, taken_cat | mine); a["title"] = a["title"].replace("Feast ", "").strip()
+                    a["art"] = keep
+                if old and old != a["title"]:
+                    notes.append(f"'{old}' did not fit {a['type']} or was already used, retitled '{a['title']}'")
+            if not str(a.get("skill") or "").strip():
+                a["skill"] = describe(a.get("type"))
+            mine.add(CO.norm_title(a.get("title") or ""))
+        # 7. the opening (first pages) is not the opening of a packet the catalogue already ships
+        c = _content(bp, term, grade, pages)
+        peer_open = [p["mechanics"][:VY.OPENING] for p in VY.peers(Path("/nonexistent") / c["slug"], c)]
+        op = [a.get("type") for a in acts[:VY.OPENING]]
+        if len(acts) > VY.OPENING and op in peer_open:
+            for k in range(VY.OPENING, len(acts)):
+                trial = [a.get("type") for a in acts]
+                trial[VY.OPENING - 1], trial[k] = trial[k], trial[VY.OPENING - 1]
+                clash = any(is_puzzle(trial[m]) and is_puzzle(trial[m + 1]) and puzzle_key(trial[m]) == puzzle_key(trial[m + 1])
+                            for m in range(len(trial) - 1))
+                if trial[:VY.OPENING] not in peer_open and not clash:
+                    acts[VY.OPENING - 1], acts[k] = acts[k], acts[VY.OPENING - 1]
+                    notes.append(f"page {VY.OPENING} and page {k + 1} swapped: the opening matched a packet already sold")
+                    break
+        if json.dumps(acts, sort_keys=True) == before:
+            break
     return notes
 
 
@@ -607,9 +789,9 @@ def _overlap(bps: list[dict]) -> list[str]:
         for j in range(i + 1, len(bps)):
             a = {x.get("type") for x in bps[i].get("activities") or []}
             b = {x.get("type") for x in bps[j].get("activities") or []}
-            if len(a & b) > 3:
+            if len(a & b) > RB.MAX_SHARED_TYPES:
                 out.append(f"blueprints {bps[i].get('key')} and {bps[j].get('key')} share {len(a & b)} page types "
-                           f"({', '.join(sorted(a & b))}); at most 3")
+                           f"({', '.join(sorted(a & b))}); at most {RB.MAX_SHARED_TYPES}")
     return out
 
 
@@ -627,9 +809,16 @@ def _ask(prompt: str, ask=None) -> dict:
 
 
 def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: bool = False,
-             ask=None, fetch=None) -> dict:
+             ask=None, fetch=None, retry=False, store=None) -> dict:
     """Three checked blueprints for one order. `ask` / `fetch` are injectable for tests."""
-    pages = max(4, min(30, int(pages or 12)))
+    from . import themestore as _TS
+    holiday = _TS.blocked(term, notes)
+    if holiday:                                 # owner rule: no products for prohibited holidays (themestore.BLOCKLIST)
+        raise ValueError(f"'{term}' is a prohibited holiday niche ({holiday}); no blueprint is made")
+    pages = int(pages or 12)
+    cap = capacity_for(term, [grade], pages)
+    if not cap['ok']:
+        raise ValueError(cap['warning'])
     band = band_of(grade)
     try:
         market = CP.scan(term, grade, refresh=refresh, fetch=fetch)
@@ -639,38 +828,66 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
         market_txt = f"(competitor scan unavailable: {e}; plan from the term alone)"
     titles, pairs = _own(band)
     types = allowed_types(band, term)
-    prompt = PROMPT.format(term=term, grade=grade, pages=pages, notes=notes or "none", market=market_txt,
-                           own_titles="; ".join(titles[:150]) or "none",
-                           own_pairs=", ".join(pairs[:120]) or "none",
-                           anchor=GR.ANCHORS.get(GR._grade_key({"grade": grade}), ""),
-                           types="\n".join(f"- {t}: {describe(t)}" for t in types),
-                           distinct=want_distinct(pages, band, term))
-    out = _ask(prompt, ask)
-    bps = [b for b in (out.get("blueprints") or []) if isinstance(b, dict)][:3]
-    # strongest first so plan A is always the variant with the best chance to compete (owner rule)
     def _score(b):
         try:
             return float(b.get("competitiveness") or 0)
         except (TypeError, ValueError):
             return 0.0
-    bps.sort(key=lambda b: -_score(b))
-    if len(bps) < 3:
-        # the only thing a model round is good for: missing blueprints
+    planner = os.environ.get("OW_BLUEPRINT_PLANNER", "code").strip().lower() or "code"
+    code_twins: dict = {}
+    creative_error = ""
+    if planner != "llm":
+        # Phase 2b: code picks every page type, the order and the pictures from the rulebook; the model only writes
+        # the words. OW_BLUEPRINT_PLANNER=llm switches back to the model-planned path below.
+        from . import planner as PL
+        bps = PL.skeletons(term, grade, pages, notes, retry=retry)
+        code_twins = {b["key"]: copy.deepcopy(b) for b in bps}
         try:
-            out2 = _ask(REPAIR.format(problems=f"- return THREE blueprints, you returned {len(bps)}",
-                                      previous=json.dumps({"blueprints": bps})), ask)
-            bps2 = [b for b in (out2.get("blueprints") or []) if isinstance(b, dict)][:3]
-            if len(bps2) > len(bps):
-                bps = bps2
-        except Exception:
-            pass
+            PL.merge_creative(bps, _ask(PL.creative_prompt(term, grade, notes, market_txt, titles, bps) + ("\nSecond attempt: emphasize direct target practice, distinct tasks and evidence from competing listings." if retry else ""), ask))
+        except Exception as e:  # noqa: BLE001 - the code defaults stand
+            creative_error = str(e)[:200]
+    else:
+        prompt = PROMPT.format(term=term, grade=grade, pages=pages, notes=notes or "none", market=market_txt,
+                               own_titles="; ".join(titles[:150]) or "none",
+                               own_pairs=", ".join(pairs[:120]) or "none",
+                               anchor=GR.ANCHORS.get(GR._grade_key({"grade": grade}), ""),
+                               types="\n".join(f"- {t}: {describe(t)}" for t in types),
+                               distinct=want_distinct(pages, band, term), puzzle_cap=max_puzzles(pages, term))
+        if retry:
+            prompt += "\nSecond attempt: prioritize target skills, varied tasks and evidence from competitors."
+        out = _ask(prompt, ask)
+        bps = [b for b in (out.get("blueprints") or []) if isinstance(b, dict)][:RB.BLUEPRINTS_PER_ORDER]
+        # strongest first so plan A is always the variant with the best chance to compete (owner rule)
+        bps.sort(key=lambda b: -_score(b))
+        if len(bps) < RB.BLUEPRINTS_PER_ORDER:
+            # the only thing a model round is good for: missing blueprints
+            try:
+                out2 = _ask(REPAIR.format(problems=f"- return THREE blueprints, you returned {len(bps)}",
+                                          previous=json.dumps({"blueprints": bps})), ask)
+                bps2 = [b for b in (out2.get("blueprints") or []) if isinstance(b, dict)][:RB.BLUEPRINTS_PER_ORDER]
+                if len(bps2) > len(bps):
+                    bps = bps2
+            except Exception:
+                pass
+
     fixed = {}
     probs = {}
     for idx, b in enumerate(bps):
         tag = f"_idx_{idx}"
         b["_tmp_id"] = tag
-        fixed[tag] = fix_types(b, band, term) + repair(b, band, pages, term)
+        fixed[tag] = fix_types(b, band, term) + repair(b, band, pages, term) + settle(b, term, grade, pages)
         probs[tag] = validate(b, term, grade, pages)
+        twin = code_twins.get(b.get("key"))
+        if probs[tag] and twin is not None:
+            # the model's words broke a check: the code plan's own words pass, keep the model's pitch only
+            t_fixed = fix_types(twin, band, term) + repair(twin, band, pages, term) + settle(twin, term, grade, pages)
+            t_probs = validate(twin, term, grade, pages)
+            if not t_probs:
+                for k in ("focus", "why_it_wins", "competitiveness"):
+                    twin[k] = b.get(k, twin.get(k))
+                twin["_tmp_id"] = tag; twin["creative"] = "code defaults (model words failed: " + probs[tag][0][:120] + ")"
+                bps[idx] = b = twin
+                fixed[tag] = t_fixed; probs[tag] = t_probs
     # an invalid plan cannot compete: passing plans rank first, then by competitive score,
     # so A is always the strongest plan that would actually build (owner rule)
     bps.sort(key=lambda b: (1 if probs.get(b.get("_tmp_id")) else 0, -_score(b)))
@@ -682,7 +899,9 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
         b["key"] = "ABC"[i]
         b["ok"] = not b["problems"]
         b["types"] = sorted({a.get("type") for a in b.get("activities") or []})
-    return {"term": term, "grade": grade, "pages": pages, "notes": notes,
+        attach_page_plans(b, term, grade)
+    g = {"term": term, "grade": grade, "pages": pages, "notes": notes, "planner": planner,
+            **({"creative_error": creative_error} if creative_error else {}),
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "market": {k: market.get(k) for k in ("query", "total", "fetched_at", "error") if k in market}
                       | {"summary": market.get("summary"),
@@ -690,6 +909,48 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
                                                       "formats", "subjects", "tag_names")}
                                  for p in (market.get("products") or [])[:8]]},
             "blueprints": bps, "overlap": shared}
+    test_render(g, store=store)
+    for bp in g['blueprints'] + g.get('dropped', []):
+        if (not bp.get('ok') or bp.get('problems') or
+                (bp.get('render') or {}).get('state') in ('failed','error') or
+                (g.get('render') or {}).get('state')=='error'):
+            bp.pop('competitiveness', None)
+            bp['ok'] = False
+    return g
+
+
+def test_render(g: dict, store=None) -> None:
+    """Phase 3: draw every page and key of each plan and run the build's checks before the seller sees it
+    (testrender). Failing pages are swapped, failing plans dropped. OW_TEST_RENDER=0 turns it off; if the renderer
+    itself cannot run, the plans are offered unrendered and g["render"] says why (the build still checks every page)."""
+    from . import testrender as TR
+    if not TR.enabled():
+        g["render"] = {"state": "off"}
+        return
+    try:
+        TR.run(g, store=store)
+    except Exception as e:  # noqa: BLE001
+        g["render"] = {"state": "error", "error": str(e)[:300]}
+        TR.log("error", term=g.get("term"), grade=g.get("grade"), error=str(e)[:300])
+
+
+def attach_page_plans(bp: dict, term: str, grade: str) -> None:
+    """Multi-section page plan per activity: the 5-6 sections (blocks) the page will practice its ONE skill with.
+    Stored on the activity as "sections" (block names) so the seller sees the page before the build; a type with
+    no section family says "classic page". Planning is deterministic and cannot fail a blueprint."""
+    try:
+        if PK.page_style({}) != "multisection":
+            return
+        from . import msplan as MSP
+    except Exception:  # noqa: BLE001
+        return
+    ctx = {"grade": grade, "title": f"{bp.get('name', '')} {term}", "term": term, "slug": str(bp.get("name", ""))}
+    for i, a in enumerate(bp.get("activities") or []):
+        try:
+            spec = MSP.plan(a, ctx, i)
+            a["sections"] = [s["type"] for r in spec["rows"] for s in r["sections"] if "num" in s] if spec else ["classic page"]
+        except Exception as e:  # noqa: BLE001
+            a["sections"] = [f"classic page ({str(e)[:80]})"]
 
 
 def as_brief(bp: dict, gen: dict) -> str:
@@ -700,6 +961,8 @@ def as_brief(bp: dict, gen: dict) -> str:
     for i, a in enumerate(bp.get("activities") or [], 1):
         lines.append(f"{i}. {a.get('type')} | \"{a.get('title')}\" | {a.get('skill')} | {a.get('kind')} | "
                      f"{a.get('standard')} | art: {a.get('art')} | {a.get('why_this_level')}")
+        if a.get("sections"):
+            lines.append(f"   sections: {', '.join(a['sections'])}")
     s = ((gen.get("market") or {}).get("summary") or {})
     if s:
         lines.append(f"Market: median ${s.get('median_price')}, ~{s.get('median_pages')} pages; crowded: "

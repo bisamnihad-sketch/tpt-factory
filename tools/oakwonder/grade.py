@@ -14,7 +14,6 @@ reviewer asks for an adjustment, or when the reviewer says the grade label itsel
 from __future__ import annotations
 import json, re, sys
 from pathlib import Path
-from .common import STUDIO
 from . import gradeband as GB
 
 # What "on grade" looks like, as a brief for the reviewer - deliberately prose, not limits.
@@ -25,15 +24,20 @@ ANCHORS = {
             "letters or a short word over a dotted model is on grade. When an order asks for PreK writing, "
             "dotted-model tracing (trace_words, trace_and_copy_words, trace_sentences) and picture-bank "
             "labeling (label_picture) are on-grade PreK writing-readiness tasks. Writing numerals, letters or "
-            "words with no dotted model, adding, subtracting and comparison symbols belong to Kindergarten.",
+            "words with no dotted model, adding, subtracting and comparison symbols belong to Kindergarten. "
+            "PreK focus: letter recognition (trace and find capital and lowercase letters), numerals 1-10 to trace and "
+            "recognise, shapes, colors and fine-motor tracing.",
     "k": "Kindergarten: numbers to 10, one-to-one counting with dots or ten frames, CVC words and letter "
          "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence. "
          "Writing numerals 0-10, picture addition and subtraction within 10, number bonds to 10 and "
          "color-by-number with numerals 1-5 are on grade. A word search of up to 8 short theme words "
-         "(6 letters or fewer) in a grid of at most 8x8, with a picture word bank, is a standard K page.",
+         "(6 letters or fewer) in a grid of at most 8x8, with a picture word bank, is a standard K page. "
+         "K focus: letter sounds, CVC words, sight words, and counting, tracing and writing numbers to 20.",
     "1": "First grade: numbers to 20 with teen numbers and simple addition or subtraction within 10, "
-         "digraphs and blends, CVCe words, two short sentences, directions that ask the child to read and write.",
-    "2": "Second grade: numbers to 100 with place value, regrouping-free addition and subtraction, vowel teams "
+         "digraphs and blends, CVCe words, two short sentences, directions that ask the child to read and write. "
+         "1st focus: blends and digraphs, long vowels (CVCe), addition and subtraction within 20, place value (tens and ones).",
+    "2": "Second grade: numbers to 100 with place value, addition and subtraction within 100 including regrouping, "
+         "reading comprehension, grammar (capitals, punctuation, nouns and verbs), time and money, vowel teams "
          "and two-syllable words, short paragraphs, directions that ask for a written response. "
          "For 2.MD.C.7, clock_time must include time to the nearest five minutes, not just hours/half hours. "
          "Do not claim 2.NBT.A.4 for compare_quantities: it compares small picture groups, not three-digit "
@@ -152,7 +156,7 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     for i, a in enumerate(content.get("activities") or [], 1):
         t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
         if key == "prek":
-            if t in ("reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search"):
+            if t in ("story_retell", "reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search"):
                 out.append(f"PreK activity p{i} '{title}' requires sentence reading/writing ({t}); "
                            f"PreK allows letters, single words, and picture tasks only.")
             if t == "trace_sentences" and p.get("copy"):
@@ -298,6 +302,84 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
                            "but compare_quantities renders small picture groups; choose an honest supported "
                            "skill/standard or a different mechanic, never hundreds of tiny pictures.")
     seen = set(); return [w for w in out if not (w in seen or seen.add(w))]
+
+
+# Rendered word-list puzzles and where their words are in the rendered HTML (qa/ms/aNN.html). The planner's params in
+# content.json are NOT what the multi-section renderer draws (it picks its own words), so the K word-length limit has to
+# be read off the rendered page: a K word search with "balloon"/"gumball" passed check_bands on its planned words.
+_WS_BANK = re.compile(r'<div class="wg-bank">(.*?)</section>', re.S)
+_B_TEXT = re.compile(r"<b>([^<]*)</b>")
+
+
+def rendered_word_lists(build: Path) -> dict[int, dict]:
+    """{activity index (0-based): {"type": block, "words": [...]}} read from the rendered multi-section HTML of a build."""
+    out: dict[int, dict] = {}
+    ms = Path(build) / "qa" / "ms"
+    if not ms.is_dir():
+        return out
+    for h in sorted(ms.glob("a[0-9][0-9].html")):
+        try:
+            html = h.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        body = html[html.find("</style>"):] if "</style>" in html else html
+        i = int(h.stem[1:]) - 1
+        m = re.search(r'data-type="(word_grid|crossword|word_scramble)"', body)
+        if not m:
+            continue
+        kind = m.group(1); words: list[str] = []
+        if kind == "word_grid":
+            bank = _WS_BANK.search(body)
+            if bank:
+                words = [w.strip() for w in _B_TEXT.findall(bank.group(1)) if w.strip()]
+        elif kind == "word_scramble":
+            for row in re.findall(r'<span class="pws-bx">(.*?)</span></div>', body, re.S):
+                words.append("?" * row.count('class="pws-b"'))
+        elif kind == "crossword":
+            words = _crossword_words(body)
+        out[i] = {"type": kind, "words": words}
+    return out
+
+
+def _crossword_words(body: str) -> list[str]:
+    """Across/down runs (2+ letters) of the rendered crossword grid, read from its cells."""
+    g = re.search(r'<div class="pcw-g[^"]*" style="grid-template-columns:repeat\((\d+),', body)
+    if not g:
+        return []
+    cols = int(g.group(1))
+    start = g.end()
+    end = body.find('<div class="pcw-clues"', start)
+    cells = re.findall(r'<span class="pcw-([ce])"', body[start:end if end > 0 else len(body)])
+    rows = [cells[r:r + cols] for r in range(0, len(cells), cols)]
+    words = []
+    for line in rows + [list(c) for c in zip(*rows)]:
+        run = 0
+        for c in list(line) + ["e"]:
+            if c == "c":
+                run += 1
+            else:
+                if run >= 2:
+                    words.append("?" * run)
+                run = 0
+    return words
+
+
+def check_rendered_limits(build: Path, content: dict, meta: dict | None = None) -> list[str]:
+    """Grade limits checked on the words the pages actually print (multi-section renders), not the planned params."""
+    key = _grade_key(meta if _has_grade(meta) else content); out = []
+    if key != "k":
+        return out
+    acts = content.get("activities") or []
+    for i, r in sorted(rendered_word_lists(build).items()):
+        title = (acts[i].get("title") if i < len(acts) else "") or r["type"]
+        lim = K_WORD_SEARCH["letters"]
+        long_ = [w for w in r["words"] if len(w) > lim]
+        if long_:
+            name = {"word_grid": "word search", "crossword": "crossword", "word_scramble": "word scramble"}[r["type"]]
+            shown = ", ".join(w if set(w) != {"?"} else f"{len(w)}-letter word" for w in long_)
+            out.append(f"Kindergarten {name} p{i + 4} '{title}' prints {shown} on the rendered page; K allows words of "
+                       f"{lim} letters or fewer.")
+    return out
 
 
 def check_reps(content: dict, meta: dict | None = None) -> list[str]:

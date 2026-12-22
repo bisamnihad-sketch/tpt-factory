@@ -26,6 +26,7 @@ from saas import sandbox as SBX                         # noqa: E402
 from saas import uploads as UP                          # noqa: E402
 from oakwonder import brand_profile as BP               # noqa: E402
 from oakwonder import corpus as CORPUS                  # noqa: E402
+from oakwonder import smart_build as SMART, themestore as THEMES
 from oakwonder import blueprints as BPL                 # noqa: E402
 DATA = os.path.join(BASE, "data"); PULLS = os.path.join(DATA, "pulls")
 os.makedirs(PULLS, exist_ok=True)
@@ -1076,12 +1077,17 @@ def bp_view(user, oid):
     d = rj(bp_path(user, oid), None)
     if not d:
         return {"state": "none", **flags}
+    if d.get('state') == 'ready' and 'smart_winner' not in d:
+        try:
+            SMART.evaluate(d)
+        except Exception:
+            d['smart_error'] = 'Smart evaluation unavailable; review manually.'
     return dict(d, **flags)
 
 
 def bp_pref(o):
-    k = str((o or {}).get("bp_preferred") or "A")[:1]
-    return k if k in "ABC" else "A"
+    k = (o or {}).get("bp_preferred")
+    return k if k in ("A", "B", "C") else "smart"
 
 
 def bp_auto_on(o):
@@ -1095,7 +1101,26 @@ def bp_cancel(user, oid):
         t.cancel()
 
 
+def _auto_plan(plans, pref, term=''):
+    from oakwonder import mqa
+    for bp in sorted(plans, key=lambda x: x.get('key') != pref):
+        if bp.get('ok') is not True or bp.get('problems') or (bp.get('render') or {}).get('state') in ('failed', 'error'):
+            continue
+        if bp.get('activities') and mqa.title_rule(bp, [term or '', bp.get('name') or bp.get('title') or '']):
+            continue
+        return bp
+    return None
+
+
+BP_DECISION = threading.RLock()
+
+
 def bp_autobuild(user, oid):
+    with BP_DECISION:
+        return _bp_autobuild(user, oid)
+
+
+def _bp_autobuild(user, oid):
     """Choose the preferred plan and queue Hermes. No-op when auto is off or plans are not ready."""
     _, _, o = order_get(oid, user)
     if not o or not bp_auto_on(o) or o.get("chosen_blueprint"):
@@ -1108,14 +1133,45 @@ def bp_autobuild(user, oid):
     started = float(o.get("bp_started") or 0)
     if started and time.time() - started < BP_AUTO_AFTER:
         return {"skipped": True, "wait": True}
+    if o.get('blueprints_state') == 'running' or o.get('blueprint_only') or o.get('output_slug') or _is_bundle_order(o):
+        return {'skipped': True}
     bps = [b for b in (d.get("blueprints") or []) if isinstance(b, dict)]
     pref = bp_pref(o)
-    bp = next((b for b in bps if b.get("key") == pref), None) or next((b for b in bps if b.get("ok")), None)
-    bp = bp or (bps[0] if bps else None)
+    if d.get('chosen'):
+        _set_order(user, oid, bp_auto=False, last_error='Stored selection changed; replan manually')
+        return {'skipped': True}
+    if pref == 'smart':
+        if o.get('status') != 'New' or o.get('blueprint_only') or o.get('blueprints_state') != 'ready':
+            return {'skipped': True}
+        if (d.get('order_id') != oid or d.get('term') != o.get('term') or
+                [d.get('grade')] != o.get('grades') or d.get('pages') != o.get('pages') or
+                (d.get('notes') or '') != (o.get('notes') or '') or THEMES.blocked(o.get('term'), o.get('notes'))):
+            _set_order(user, oid, bp_auto=False, last_error='Check order details and grade; replan manually')
+            return {'review': True}
+        try:
+            bp = SMART.evaluate(d)
+        except Exception:
+            _set_order(user, oid, bp_auto=False, last_error='Smart evaluation failed; review manually')
+            return {'review': True}
+        _, _, fresh = order_get(oid, user)
+        if fresh != o:
+            return {'skipped': True}
+        wj(bp_path(user, oid), d)
+        if not bp:
+            if not d.get('smart_retry'):
+                code, result = bp_start(user, o, retry=True)
+                if code == 200:
+                    return {'retry': True}
+            _set_order(user, oid, bp_auto=False, last_error='No verified plan reached 8/10; review manually')
+            return {'review': True}
+    else:
+        bp = _auto_plan(bps, pref, o.get('term', ''))
     if not bp:
-        return {"skipped": True}
+        _set_order(user, oid, bp_auto=False, last_error="No valid blueprint; review manually")
+        return {"skipped": True, "review": True}
     code, _ = bp_choose(user, o, bp.get("key"))
     if code != 200:
+        _set_order(user, oid, bp_auto=False, last_error="Blueprint choice blocked; review manually")
         return {"skipped": True, "code": code}
     _, _, o2 = order_get(oid, user)
     code, out = BU.enqueue(user, o2 or o)
@@ -1164,10 +1220,19 @@ def bp_schedule(user, oid):
     t.start()
 
 
-def bp_start(user, o, refresh=False, auto=None, preferred=None):
+def bp_start(user, o, refresh=False, auto=None, preferred=None, retry=False):
+    with BP_DECISION:
+        return _bp_start(user, o, refresh, auto, preferred, retry)
+
+
+def _bp_start(user, o, refresh, auto, preferred, retry):
     """Plan three blueprints for this order in the background. Never touches the build quota."""
+    if THEMES.blocked(o.get("term"), o.get("notes")): return 400, {"error": "Excluded store topic"}
     if o.get("output_slug") or _is_bundle_order(o):
         return 400, {"error": "rebuilds and bundles keep their existing plan"}
+    cap = BPL.capacity_for(o.get('term'), o.get('grades') or ['K'], o.get('pages') or 12)
+    if not cap['ok']:
+        return 400, {'error':cap['warning']}
     uid = (user or {}).get("id") or ""
     key = (uid, o["id"])
     now = time.time()
@@ -1181,9 +1246,11 @@ def bp_start(user, o, refresh=False, auto=None, preferred=None):
         BP_RUNS[key] = datetime.now().astimezone().isoformat(timespec="seconds")
     bp_cancel(user, o["id"])
     on = bp_auto_on(o) if auto is None else bool(auto)
-    pref = preferred if preferred in ("A", "B", "C") else bp_pref(o)
-    _set_order(user, o["id"], bp_auto=on, bp_preferred=pref, bp_started=time.time(),
-               chosen_blueprint="", chosen_blueprint_name="")
+    pref = preferred if preferred in ("smart", "A", "B", "C") else bp_pref(o)
+    on = on and not o.get("blueprint_only") and not (pref == 'smart' and len(o.get('grades') or []) != 1)
+    started = time.time()
+    _set_order(user, o["id"], bp_auto=on, bp_preferred=pref, bp_started=started,
+               chosen_blueprint="", chosen_blueprint_name="", bp_page_style="")
     grade = (o.get("grades") or ["K"])[0]
 
     def fetch(url):
@@ -1203,36 +1270,64 @@ def bp_start(user, o, refresh=False, auto=None, preferred=None):
         try:
             with BP_SEM:
                 g = BPL.generate(o["term"], grade, int(o.get("pages") or 12), o.get("notes") or "",
-                                 refresh=refresh, fetch=fetch)
-            out = dict(g, state="ready", order_id=o["id"])
+                                 refresh=refresh, fetch=fetch, retry=retry,
+                                 store=brand_get(user).get("store_name") if user else None)
+            out = dict(g, state="ready", order_id=o["id"], smart_retry=retry)
+            if pref == 'smart':
+                SMART.evaluate(out)
         except Exception as e:
             print("blueprints failed:", repr(e), flush=True)
             out = {"state": "failed", "error": str(e)[:300], "order_id": o["id"]}
         try:
-            wj(bp_path(user, o["id"]), out)
-            _set_order(user, o["id"], blueprints_state=out["state"])
-            if out.get("state") == "ready":
-                bp_schedule(user, o["id"])
+            with LOCK:
+                path, orders, current = order_get(o["id"], user)
+                if (not current or current.get('bp_started') != started or
+                        current.get('blueprints_state') != 'running' or any(
+                            current.get(k) != o.get(k) for k in ('term', 'grades', 'pages', 'notes'))):
+                    return
+                wj(bp_path(user, o["id"]), out)
+                current['blueprints_state'] = out['state']
+                if out['state'] == 'failed':
+                    current['bp_auto'] = False
+                wj(path, orders)
         finally:
             with BP_LOCK:
                 BP_RUNS.pop(key, None)
-    threading.Thread(target=run, daemon=True).start()
+        if out.get('state') == 'ready':
+            bp_schedule(user, o['id'])
     _set_order(user, o["id"], blueprints_state="running")
+    threading.Thread(target=run, daemon=True).start()
     return 200, {"state": "running"}
 
 
 def bp_choose(user, o, key):
+    with BP_DECISION:
+        return _bp_choose(user, o, key)
+
+
+def _bp_choose(user, o, key):
+    _, _, current = order_get(o['id'], user)
+    if (not current or current.get('bp_started') != o.get('bp_started') or
+             current.get('blueprints_state') == 'running' or current.get('status') in ('Queued for build', 'Building (Hermes)')):
+        return 409, {'error': 'Order changed. Refresh before choosing.'}
     d = rj(bp_path(user, o["id"]), None) or {}
     if d.get("state") != "ready":
         return 409, {"error": "no blueprints ready for this order"}
+    if d.get("planner") and (d.get("order_id") != current["id"] or d.get("term") != current.get("term")
+            or d.get("grade") != (current.get("grades") or ["K"])[0]
+            or d.get("pages") != current.get("pages") or (d.get("notes") or "") != (current.get("notes") or "")):
+        return 409, {"error": "Order changed. Plan again before choosing."}
     bp = next((b for b in d.get("blueprints") or [] if b.get("key") == key), None)
     if not bp:
         return 404, {"error": "no such blueprint"}
+    if not _auto_plan([bp], key, d.get('term') or o.get('term','')) or (d.get('render') or {}).get('state') in ('error','failed'):
+        return 409, {"error": "Blueprint failed validation. Plan again."}
     d["chosen"] = key
     wj(bp_path(user, o["id"]), d)
     bp_cancel(user, o["id"])
     _set_order(user, o["id"], chosen_blueprint=key, chosen_blueprint_name=bp.get("name") or "",
-               blueprint_only=False, bp_auto=False)
+               blueprint_only=False, bp_auto=False,
+               bp_page_style="multisection" if (bp.get("render") or {}).get("state") == "passed" else "")
     return 200, {"ok": True, "chosen": key}
 
 
@@ -1264,9 +1359,15 @@ def batch_orders(items, max_items=5, max_pages=30):
         grades = [str(g).strip()[:12] for g in grades if str(g).strip()][:6]
         if not term or not grades:
             raise _BadRequest("each term needs a grade")
+        if THEMES.blocked(term, d.get("notes")):
+            raise _BadRequest("Excluded store topic")
+        pages = _pages(d.get("pages"), max_pages=max_pages)
+        cap = BPL.capacity_for(term, grades, pages)
+        if not cap["ok"]:
+            raise _BadRequest(cap["warning"])
         out.append({"id": uuid.uuid4().hex[:8], "term": term, "grades": grades,
-                     "pages": _pages(d.get("pages"), max_pages=max_pages), "notes": str(d.get("notes") or "")[:1000],
-                     "status": "New", "blueprint_only": False, "bp_auto": True, "bp_preferred": "A",
+                     "pages": pages, "notes": str(d.get("notes") or "")[:1000],
+                     "status": "New", "blueprint_only": False, "bp_auto": True, "bp_preferred": "smart",
                      "batch_id": bid, "batch_seq": i, "created": created})
     return out
 
@@ -2014,7 +2115,7 @@ def hermes_start(o, user=None):
     wj(os.path.join(od, oid + ".json"), {"order_id": oid, "term": clean_term, "grades": o["grades"], "activity_pages": o["pages"],
        "answer_key_pages": o["pages"], "notes": clean_notes, "created_at": o.get("created", now),
        "blueprint_only": bool(o.get("blueprint_only")),
-       **({"chosen_blueprint": o["chosen_blueprint"]} if o.get("chosen_blueprint") else {}),
+       **({"chosen_blueprint": o["chosen_blueprint"], "bp_page_style": o.get("bp_page_style", "")} if o.get("chosen_blueprint") else {}),
        **({"bundle": o["bundle"]} if o.get("bundle") else {}),
        **({"output_slug": o["output_slug"], "rebuild_of": o.get("rebuild_of"),
            "rebuild_mode": o.get("rebuild_mode", "targeted"),
@@ -3827,7 +3928,7 @@ class H(BaseHTTPRequestHandler):
                 body = d or {}
                 return self.send(*bp_start(user, o, refresh=bool(body.get("refresh")) and is_local(self),
                                            auto=body.get("auto") if "auto" in body else None,
-                                           preferred=str(body.get("preferred") or "")[:1] or None))
+                                           preferred=str(body.get("preferred") or "") or None))
             m = re.match(r"^/api/orders/(\w+)/hermes(/(?:stop|pause|resume))?$", p)
             if m:
                 f, os_, o = order_get(m.group(1), user)
@@ -3892,7 +3993,7 @@ class H(BaseHTTPRequestHandler):
                     save_orders(user, os_)
                 started, errors = [], []
                 for o in orders:
-                    code, out = bp_start(user, o, auto=True, preferred="A")
+                    code, out = bp_start(user, o, auto=True, preferred="smart")
                     if code == 200:
                         started.append(o["id"])
                     else:
@@ -3938,7 +4039,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(403, {"error": "password_change_required"})
             if AW.enforce() and not AW.session_user(self): return self.send(401, {"error": "login required"})
             user = AW.session_user(self)
-            with LOCK:
+            with BP_DECISION, LOCK:
                 m = re.match(r"^/api/orders/(\w+)$", p)
                 if m:
                     f = ojson(user); os_ = rj(f, [])
@@ -3967,13 +4068,13 @@ class H(BaseHTTPRequestHandler):
                                 elif k in ("blueprint_only", "bp_auto"):
                                     o[k] = bool(d[k])
                                 elif k == "bp_preferred":
-                                    o[k] = d[k] if str(d[k])[:1] in "ABC" else "A"
+                                    o[k] = bp_pref(d)
                                 else:
                                     o[k] = d[k]
                             # a changed term, grade or page count makes the planned blueprints wrong
                             if any(k in d for k in ("term", "grades", "pages")):
                                 if o.get("chosen_blueprint"):
-                                    o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None)
+                                    o.pop("chosen_blueprint", None); o.pop("chosen_blueprint_name", None); o.pop("bp_page_style", None)
                                 if not o.get("bundle"):
                                     cap = BPL.capacity_for(o["term"], o["grades"], o["pages"])
                                     if not cap["ok"]:

@@ -44,7 +44,7 @@ class Hold(unittest.TestCase):
 
 
 class BatchOrders(unittest.TestCase):
-    def test_rejects_six_and_stamps_plan_a(self):
+    def test_rejects_six_and_defaults_to_smart(self):
         import server
         with self.assertRaises(server._BadRequest):
             server.batch_orders([{"term": "t", "grades": ["K"], "pages": 20}] * 6)
@@ -54,7 +54,7 @@ class BatchOrders(unittest.TestCase):
         ])
         self.assertEqual([o["batch_seq"] for o in orders], [0, 1])
         self.assertEqual(orders[0]["batch_id"], orders[1]["batch_id"])
-        self.assertEqual(orders[0]["bp_preferred"], "A")
+        self.assertEqual(orders[0]["bp_preferred"], "smart")
         self.assertIs(orders[0]["bp_auto"], True)
         self.assertFalse(orders[0]["blueprint_only"])
         self.assertNotEqual(orders[0]["id"], orders[1]["id"])

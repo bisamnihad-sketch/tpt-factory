@@ -329,7 +329,7 @@
     if (OW.blueprints && OW.blueprints.required(o)) {
       if (o.bp_auto !== false) {
         return `<button type="button" class="btn btn-primary btn-sm" disabled>Build</button>
-          <span class="hint">Auto-builds plan ${esc(o.bp_preferred || "A")} once ready.</span>`;
+          <span class="hint">${!o.bp_preferred || o.bp_preferred === "smart" ? "Smart auto-build · minimum 8/10" : "Auto-build · preferred " + esc(o.bp_preferred)}</span>`;
       }
       return `<button type="button" class="btn btn-primary btn-sm" disabled>Build</button>
         <span class="hint">Choose a blueprint first.</span>`;
@@ -706,7 +706,7 @@
     if (items.length > 5) return toast("5 terms is the limit", "warn");
     const go = await OW.confirm({
       title: "Queue these builds?",
-      body: `Queue ${items.length} order${items.length === 1 ? "" : "s"} on Plan A? Each plans its blueprint, then starts when a slot is free, 10 minutes after the previous one started.`,
+      body: `Queue ${items.length} order${items.length === 1 ? "" : "s"} with Smart auto-build? Minimum 8/10. One retry, then manual review. Starts are 10 minutes apart.`,
       ok: "Queue builds",
     });
     if (!go) return;
@@ -714,7 +714,7 @@
       const r = await api("/api/orders/batch", "POST", { items });
       const n = (r.orders || []).length;
       const bad = (r.errors || []).length;
-      toast(bad ? `Queued ${n}. ${bad} blueprint${bad === 1 ? "" : "s"} did not start.` : `Queued ${n}. Plan A will auto-build.`, bad ? "warn" : "ok");
+      toast(bad ? `Queued ${n}. ${bad} blueprint${bad === 1 ? "" : "s"} did not start.` : `Queued ${n}. Smart auto-build enabled.`, bad ? "warn" : "ok");
       batchRows = [];
       renderBatch();
       setBatchFormOpen(false);

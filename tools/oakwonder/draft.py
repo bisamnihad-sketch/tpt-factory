@@ -212,6 +212,11 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 - The reply MUST contain "content.activities" with exactly {n} activity objects. A partial
   or metadata-only object is invalid and is thrown away.
 - activity_pages = {n}. One activity object per page, in the blueprint's order.
+- For kindergarten reading_comprehension and story_retell, give each page a DIFFERENT
+  params.passage of 3-4 short, ordered sentences (max 10 words each) with distinct concrete nouns.
+  Include two params.questions (q, three short choices, answer copied from the passage).
+  Add a false statement about the story as a third question with q and yes=false.
+  For story_retell use a clear first, next and last event. Never reuse the same story.
 - "type" MUST be one of these exact renderer names - anything else is rejected:
   {types}
 - For a subject-specific math or ELA/literacy term, every activity stays in that subject.
@@ -261,6 +266,10 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
     # The order owns these numbers; a model that returns a list or a string here must not
     # be able to shift the page count the graders compare against.
     content["activity_pages"] = int(order.get("activity_pages") or len(content.get("activities") or []))
+    if order.get("bp_page_style") == "multisection":
+        content["page_style"] = "multisection"
+    else:
+        content.pop("page_style", None)
 
     names = [a.get("name") for a in art if a.get("name")]
     seen, items = set(), []

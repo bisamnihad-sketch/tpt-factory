@@ -200,7 +200,7 @@ class SeasonalityAndGradeMatrixAndBlueprintGate(unittest.TestCase):
         tmp = Path(_support.tmpdir("ab-lst"))
         md = AB.write_default_listing_md(tmp, {"title": "Fall Math Packet", "grades": ["K"], "activities": [{"title": "Act 1", "skill": "counting"}]}, meta)
         self.assertTrue(md.is_file())
-        self.assertIn("8 Total Pages", md.read_text(encoding="utf-8"))
+        self.assertIn("8-page PDF", md.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

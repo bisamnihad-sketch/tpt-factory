@@ -424,112 +424,27 @@ def _marketing_current(b: Path, spec: dict, fp: str) -> bool:
 
 def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     md_path = b / "listing.md"
-    title = (content.get("title") or meta.get("slug", "").replace("-", " ").title()).strip()
-    if "no prep" not in title.lower() and len(title) <= 68:
-        title = f"{title} No Prep"
-    title = title[:80].strip()
-    # An existing listing.md is reused so a hand-written one survives a rebuild - but that
-    # also means a stale one survives editing content.json, and the product then ships a
-    # listing describing activities it does not contain (found live: 8 of 12 titles wrong)
-    # or a title that no longer matches the cover (found live: "10 No-Prep Counting Pages No Prep").
-    # Regenerate when the heading or the activity bullets disagree with the packet.
-    if md_path.is_file() and md_path.stat().st_size > 200:
-        try:
-            old = md_path.read_text(encoding="utf-8")
-            head = next((ln.strip() for ln in old.splitlines() if ln.strip().startswith("#")), "")
-            if head and head.lstrip("# ").strip() != title:
-                print(f"listing.md heading is stale ('{head.lstrip('# ').strip()}' -> '{title}') - regenerating")
-            else:
-                real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
-                named = [ln for ln in old.splitlines() if ln.lstrip().startswith(("- **", "* **")) or re.match(r"^\s*-\s", ln)]
-                stale = [ln for ln in named
-                         if "—" in ln and not any(
-                             t and (t in ln.lower() or ln.lower().split("—")[0].strip(" -*)").replace("**", "") in t)
-                             for t in real)]
-                if real and stale:
-                    print(f"listing.md is stale ({len(stale)} activity bullet(s) not in this packet) - regenerating")
-                else:
-                    return md_path
-        except Exception:
-            return md_path
-    grades = content.get("grades") or ([content["grade"]] if content.get("grade") else ["K"])
-    grade_str = ", ".join(grades)
-    npg = int(meta.get("NP") or 44)
+    marker = LST.SEO_MARKER
+    if md_path.is_file():
+        old = md_path.read_text(encoding="utf-8")
+        desc = LST._parse_md(old).get("description") or ""
+        if marker not in old and len(desc) >= 200 and not LST.LC.is_legacy_description(desc):
+            return md_path  # preserve curated listings; the compiler still checks activity claims
+
+    slug = meta.get("slug") or content.get("slug") or b.name
+    grades = LST._map_grades(content.get("grades") or ([content["grade"]] if content.get("grade") else []),
+                             slug, content.get("title") or "")
+    n_pages = int(meta["NP"])
     n_acts = int(meta.get("activities") or len(content.get("activities") or []))
     n_keys = n_acts if meta.get("KEYMAP") is None else len(meta["KEYMAP"])
-    acts = content.get("activities") or []
-    act_bullets = "\n".join(f"- **{a.get('title')}** — {a.get('skill', 'skill practice')}" for a in acts)
-    term = (content.get("term") or content.get("theme") or title).lower()
-    base_words = [w for w in re.split(r"[^a-z0-9]+", f"{term} {title.lower()}") if len(w) > 2]
-    tags = list(dict.fromkeys([
-        term,
-        f"{term} {grades[0].lower()}",
-        f"{grades[0].lower()} worksheets",
-        "no prep worksheets",
-        "morning work",
-        "printable packet",
-        "math and literacy centers" if any(a.get("kind") == "math" for a in acts) and any(a.get("kind") != "math" for a in acts) else f"{term} activities",
-        "early finishers",
-        "sub plans",
-        "homework packet",
-        "black and white printables",
-        "answer keys included",
-        "kindergarten printables",
-        "prek worksheets",
-        "first grade activities",
-        "classroom centers",
-        "skill practice",
-        "independent work",
-        "no prep packet",
-        "student worksheets",
-    ] + [" ".join(base_words[:2])]))[:20]
-
-    if n_keys == n_acts:
-        keys_blurb = f"{n_acts} student activity pages + {n_acts} matching full-page answer keys"
-        key_lines = (
-            f"- Page {4+n_acts}: Answer Keys Divider\n"
-            f"- Pages {5+n_acts}–{npg}: {n_acts} Full-Page Answer Keys (every activity page has its own red filled-in key)\n\n"
-        )
-        why_keys = "- Real page-by-page answer keys for quick grading or independent checking\n"
-    elif n_keys:
-        ks = "key" if n_keys == 1 else "keys"
-        keys_blurb = f"{n_acts} student activity pages + {n_keys} answer {ks} (tracing pages have none)"
-        key_lines = (
-            f"- Page {4+n_acts}: Answer Keys Divider\n"
-            f"- Pages {5+n_acts}–{npg}: {n_keys} Full-Page Answer {ks.title()} (tracing pages have no key)\n\n"
-        )
-        why_keys = "- Answer keys for every activity except tracing\n"
-    else:
-        keys_blurb = f"{n_acts} student activity pages, no answer keys"
-        key_lines = "\n"
-        why_keys = ""
-        tags = [t for t in tags if t != "answer keys included"]
-
-    md = (
-        f"# {title}\n\n"
-        f"**Title**\n{title}\n\n"
-        f"**Price**\n$5.99\n\n"
-        f"**Grade Levels**\n{grade_str}\n\n"
-        f"**Description**\n"
-        f"Make classroom prep effortless with this **{npg}-page No Prep Packet** ({keys_blurb})!\n\n"
-        f"Every activity page is black-and-white, copier-friendly, and requires **only a pencil and crayons** — no cutting, no gluing, and zero prep.\n\n"
-        f"**What's Inside ({npg} Total Pages):**\n"
-        f"- Page 1: Cover Page\n"
-        f"- Page 2: What's Included Table of Contents\n"
-        f"- Page 3: Thank You & Terms of Use\n"
-        f"- Pages 4–{3+n_acts}: {n_acts} No-Prep Student Activity Pages\n"
-        f"{key_lines}"
-        f"**Activities Included:**\n{act_bullets}\n\n"
-        f"**Why Teachers Love It:**\n"
-        f"- 100% No Prep — just print and go\n"
-        f"- Black & white ink-saving pages\n"
-        f"{why_keys}"
-        f"- Great for morning work, centers, early finishers, sub tubs, and homework\n\n"
-        f"**Terms of Use:**\n"
-        f"Single classroom / family license. © {CM.STUDIO}.\n\n"
-        f"**Tags**\n" + ", ".join(tags) + "\n"
+    title, desc, keywords = LST.seo_copy(content, meta, slug, grades, n_pages, n_keys)
+    price = float((LST._rj(b / "listing.json") or {}).get("price") or 5.99)
+    md_path.write_text(
+        f"# {title}\n\n{marker}\n\n**Title**\n{title}\n\n**Price**\n${price:.2f}\n\n"
+        f"**Grade Levels**\n{', '.join(grades)}\n\n**Description**\n{desc}\n\n"
+        f"**Keywords**\n{', '.join(keywords)}\n",
+        encoding="utf-8",
     )
-    md_path.write_text(md, encoding="utf-8")
     return md_path
 
 

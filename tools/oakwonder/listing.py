@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import mqa
+from . import brand_profile as BP, listing_copy as LC, mqa
 
 TPT_GRADE_MAP = {
     "prek": "Preschool",
@@ -44,6 +44,7 @@ VALID_TPT_GRADES = {
 }
 
 BANNED_AI = re.compile(r"\b(AI|A\.I\.|artificial intelligence|chatgpt|gemini|midjourney|generated|nano[- ]?banana)\b", re.I)
+SEO_MARKER = "<!-- itpt:seo-listing -->"
 
 
 def _rj(p: Path, default=None):
@@ -186,6 +187,25 @@ def _derive_tpt_tags(slug: str, title: str, keywords: list[str]) -> list[str]:
     return tags[:6]
 
 
+def rendered_activities(content: dict, meta: dict) -> list[dict]:
+    """Use the final printed TOC names, not planner wording."""
+    acts = [dict(a) for a in content.get("activities") or []]
+    toc = meta.get("TOC") or []
+    if len(toc) == len(acts):
+        for a, row in zip(acts, toc):
+            if isinstance(row, (tuple, list)) and len(row) > 1 and str(row[1] or "").strip():
+                a["title"] = str(row[1]).strip()
+    return acts
+
+
+def seo_copy(content, meta, slug, grades, page_count, n_keys):
+    acts = rendered_activities(content, meta)
+    return (LC.seo_title(content, grades, acts, slug),
+            LC.build_description(content, meta, acts, grades, page_count, n_keys,
+                                 store=BP.active()["store_name"], slug=slug),
+            LC.clean_keywords(content, grades, acts, slug, n_keys=n_keys))
+
+
 def compile_listing(target_dir: Path) -> dict:
     d = Path(target_dir).resolve()
     root = d.parents[1] if d.parent.name in ("build", "products") else d.parent
@@ -226,6 +246,8 @@ def compile_listing(target_dir: Path) -> dict:
 
     grades_raw = content.get("grades") or ([content["grade"]] if content.get("grade") else []) or existing.get("grades") or []
     grades = _map_grades(grades_raw, slug, title)
+    acts = rendered_activities(content, meta)
+    seo = seo_copy(content, meta, slug, grades, page_count, n_keys) if acts else None
 
     desc = (parsed.get("description") or existing.get("description") or "").strip()
     # A description that names activities this packet does not contain is worse than no
@@ -233,7 +255,7 @@ def compile_listing(target_dir: Path) -> dict:
     # leave behind after content.json is revised, and nothing downstream re-reads the packet,
     # so gate on the activity titles actually present rather than trusting the prose.
     if desc:
-        real = [str(a.get("title") or "").strip().lower() for a in (content.get("activities") or [])]
+        real = [str(a.get("title") or "").strip().lower() for a in acts]
         real = [t for t in real if t]
         if real:
             named = [ln.strip() for ln in desc.splitlines()
@@ -249,7 +271,10 @@ def compile_listing(target_dir: Path) -> dict:
                 print(f"listing.md describes {n_bad} activity(ies) this packet does not contain "
                       f"({', '.join(stale[:3])}); rebuilding the description from content.json")
                 desc = ""
-    if not desc or len(desc) < 200:
+    refresh_copy = bool(seo and (len(desc) < 200 or LC.is_legacy_description(desc)))
+    if refresh_copy and seo:
+        desc = seo[1]
+    elif not desc or len(desc) < 200:
         act_lines = "\n".join(f"- {a.get('title')} ({a.get('skill', 'practice')})" for a in (content.get("activities") or []))
         desc = (
             f"Make {grades[0]} learning effortless with this {page_count}-page No Prep packet for {title}!\n\n"
@@ -313,17 +338,27 @@ def compile_listing(target_dir: Path) -> dict:
     _base = {"TPT Sellers", "Parents", "Printables", "Worksheets", "Activities"}
     subj = existing.get("tpt_subjects") or existing.get("subjects") or []
     _oid = meta.get("order_id") or content.get("order_id")
+    # SEO-only copy must not drive the marketplace subject/tag selectors.
+    generated_md = SEO_MARKER in md_text
+    routing_title = (content.get("title") or content.get("term") or slug) if generated_md else title
     # Subject areas come from the blueprint planning's top competitors. Earlier picks are kept only
     # when there are no competitor subjects at all for this order (or they already match them).
     from . import competitors as _CP
-    _plan = _CP.planned_subjects(_oid, content.get("term") or title, content.get("grade"), valid=_leaves)
+    _plan = _CP.planned_subjects(_oid, content.get("term") or routing_title, content.get("grade"), valid=_leaves)
     if len(_plan["subjects"]) >= 3:
         subj = _plan["subjects"][:3]
     elif len(set(subj)) != 3 or not all(s in _leaves for s in subj):
-        subj = _derive_subjects(content, slug, title, _oid)
+        subj = _derive_subjects(content, slug, routing_title, _oid)
     tags_ = existing.get("tpt_tags") or []
     if len(set(tags_)) != 6 or not all(t in _tags for t in tags_) or not _base <= set(tags_):
-        tags_ = _derive_tpt_tags(slug, title, keywords)
+        tags_ = _derive_tpt_tags(slug, routing_title, [] if generated_md else keywords)
+    if seo:
+        raw_title = str(content.get("title") or "").strip()
+        if generated_md or (not parsed.get("title") and not existing.get("title")) or title in (raw_title, f"{raw_title} No Prep"):
+            title = seo[0]
+        if refresh_copy or title == seo[0] or len(parsed.get("keywords") or existing.get("keywords") or []) < 5:
+            keywords = seo[2]
+        standards = LC.filter_standards(standards, grades, acts)
     listing_obj = {
         "title": title,
         "description": desc,

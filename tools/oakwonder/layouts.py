@@ -366,9 +366,13 @@ def _print_photo(asset, scene, pgs, cfg, pw, ph, S=None):
     left = (crop.width - pw) // 2
     top = (crop.height - ph) // 2
     im = crop.crop((left, top, left + int(pw), top + int(ph)))
-    out = pageprint.place(im, [p.convert("RGB") for p in pgs], cfg)
+    if S is not None and pageprint.aracraft_desk(S.s, S.store):
+        out, boxes = pageprint.natural_desk(im, pgs, cfg)
+    else:
+        out = pageprint.place(im, [p.convert("RGB") for p in pgs], cfg)
+        boxes = pageprint.rects((int(pw), int(ph)), len(pgs), cfg)
     asset["_frame"] = []
-    asset["_printed_boxes"] = pageprint.rects((int(pw), int(ph)), len(pgs), cfg)
+    asset["_printed_boxes"] = boxes
     asset["_panel"] = (int(pw), int(ph))
     asset["_unused_q2"] = []
     asset["_hand_expected"] = False
@@ -1512,7 +1516,9 @@ def render_set(spec: dict, base: Path, out: Path, sig: dict, store: str, only=No
             # The grid tops the cover up to three pages, but PDF page 1 must be ONE page: reusing
             # the grid made the cover page repeat pages the listing cover already shows, which mqa
             # correctly flags as "cover-page shows the cover's own page".
-            if S.template == "interior-3up":
+            if pageprint.aracraft_desk(S.s, S.store):
+                cp["pages"] = list(a["pages"])
+            elif S.template == "interior-3up":
                 # PDF page 1 is the listing cover, so it keeps the same three cards.
                 cp["pages"] = list(a.get("pages") or [])[:3]
             elif spec.get("cover_page_pages"):

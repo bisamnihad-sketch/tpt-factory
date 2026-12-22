@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from . import scenebank as SB
+from . import brand_profile as BP, pageprint
 from .common import ROOT
 
 ASSETS = ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")
@@ -148,7 +149,13 @@ def derive(build: Path, pack: str | None = None) -> dict:
     literacy = [p for p, a in zip(toc, acts) if (a.get("kind") or "") in ("literacy", "writing", "reading", "comprehension", "phonics", "ela")]
     pool = rest + [p for p in keymap.values()] + [2] + toc
 
-    cover = pick([cover_p])
+    brand = BP.active()
+    natural_desk = pageprint.aracraft_desk(brand.get("signature"), brand.get("store_name"))
+    if natural_desk and rest:
+        alternates = [p for p in rest if not colour or p != colour[0]] or rest
+        cover = pick([cover_p, alternates[min(3, len(alternates) - 1)]], 2)
+    else:
+        cover = pick([cover_p])
     # thumb-4 is a COLOURED SAMPLE, so its first page must BE the colour_by_code page. Claim it
     # before the free picks: `pick()` skips a candidate another asset already used, so asking for
     # it late silently handed thumb-4 the next free page and it stopped showing colour at all
@@ -178,7 +185,7 @@ def derive(build: Path, pack: str | None = None) -> dict:
     assets = [
         {"name": "cover", "title": _cover_title(theme),
          "sub": f"NO PREP {grade} PACKET",
-         "scene": f"@bank/{SLOT_FOR['cover']}", "pages": [files[cover_p]]},
+         "scene": f"@bank/{SLOT_FOR['cover']}", "pages": cover},
         {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {_phrase(theme)}{key_bit}",
          "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
         {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES{key_bit}",
@@ -189,6 +196,9 @@ def derive(build: Path, pack: str | None = None) -> dict:
          "scene": f"@bank/{SLOT_FOR['thumb-4']}", "pages": t4},
     ]
     for a in assets:                    # the scene's own pose decides where the hand mask looks
+        if natural_desk:
+            a["scene"] = "@bank/desk-empty/hero"
+            continue
         m = SB.slot_meta(pack, a["scene"].split("/")[-1]) or {}
         if m.get("hand_side"): a["hand_side"] = m["hand_side"]
     return {

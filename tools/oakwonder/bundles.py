@@ -358,7 +358,7 @@ def _hand_sides(spec: dict):
 def render_marketing(b: Path, members: list[dict], picks: dict, grades: list[str], theme: str,
                      total_pages: int, total_acts: int, pack: str | None = None) -> Path:
     """The 5 coral bundle assets from the scene bank: cover + thumb-1..4 (+ cover-page.png)."""
-    from . import marketing_coral as MC
+    from . import brand_profile as BP, marketing_coral as MC, pageprint
     grade = grades[0] if grades else "K"
     glabel = GRADE_LABEL.get(grade, str(grade).upper())
     theme_word = (theme.split("/")[0].split()[0] if theme and theme.split("/")[0].split() else "ACTIVITIES").upper()
@@ -410,7 +410,13 @@ def render_marketing(b: Path, members: list[dict], picks: dict, grades: list[str
              "scene": "@bank/two-d", "pages": [a4]},
         ],
     }
-    _hand_sides(spec)
+    brand = BP.active()
+    if pageprint.aracraft_desk(brand.get("signature"), brand.get("store_name")):
+        for asset in spec["assets"]:
+            asset["scene"] = "@bank/desk-empty/hero"
+            asset["pages"] = two(*asset["pages"], a2, a3, a4, cover)[:2]
+    else:
+        _hand_sides(spec)
     sp = b / "marketing-coral.json"
     _wj(sp, spec)
     MC.render(sp, b / "marketing")

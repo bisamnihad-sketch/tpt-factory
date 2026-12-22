@@ -127,7 +127,7 @@ def _sig(sig):
     s = dict(sig or {})
     if not s.get("template"): s["template"] = (REC or {}).get("template") or "band-top"
     s.setdefault("frame", s["template"] in FRAMED)
-    s.setdefault("footer", "split")
+    s.setdefault("footer", (REC or {}).get("footer") or "split")
     # where the footer was drawn; recorded at render time so a top-footer set is not
     # graded as if the band were still at the bottom
     s.setdefault("footer_pos", (REC or {}).get("footer_pos") or "bottom")

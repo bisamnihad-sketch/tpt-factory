@@ -149,6 +149,53 @@ def place(panel: Image.Image, pages: list[Image.Image], cfg: dict | None = None)
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
+def aracraft_desk(sig: dict | None, store: str | None) -> bool:
+    # Use the saved preference the running Brand panel already round-trips; no restart needed.
+    sig = sig or {}
+    return (store == "AraCraft Co" and sig.get("template") == "band-top"
+            and sig.get("prefs") == "aracraft-natural-desk-v1")
+
+
+def natural_desk(panel: Image.Image, pages: list[Image.Image], cfg: dict):
+    """Approved AraCraft layout: crop only the bare desk, then light and place the real pages."""
+    w, h = panel.size
+    dx, dy = round(.07 * w), round(.07 * h)
+    desk = panel.crop((dx, dy, w - dx, h - dy)).resize((w, h), Image.Resampling.LANCZOS)
+    pair = len(pages) == 2
+    placements = rects(desk.size, len(pages), dict(cfg, scale=cfg["thumb_scale"]))
+    layers, boxes = [], []
+    cast = Image.new("L", desk.size)
+    contact = cast.copy()
+    for pg, (x, y, pw, ph), angle, nudge in zip(
+            pages, placements, (2.5, -2), (-19, 23) if pair else (0,)):
+        ink = np.asarray(_print([pg], (pw, ph))).astype(np.float32)
+        yy, xx = np.ogrid[:ph, :pw]
+        ink *= (1.012 - .029 * yy / ph - .012 * xx / pw)[:, :, None] * np.array([1.005, 1, .991])
+        tile = Image.fromarray(np.clip(ink, 0, 255).astype(np.uint8)).convert("RGBA")
+        tile = tile.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC)
+        x += (pw - tile.width) // 2
+        y += (ph - tile.height) // 2 + nudge
+        alpha = tile.getchannel("A")
+        bounds = alpha.getbbox()
+        if bounds is None:
+            raise ValueError("AraCraft desk layout has an empty worksheet layer")
+        left, top, right, bottom = bounds
+        box = (x + left, y + top, right - left, bottom - top)
+        bx, by, bw, bh = box
+        if bx < 0 or by < 0 or bx + bw > w or by + bh > h or (boxes and boxes[-1][0] + boxes[-1][2] >= bx):
+            raise ValueError("AraCraft desk layout would clip or overlap a worksheet")
+        boxes.append(box)
+        cast.paste(alpha, (x + 13, y + 18))
+        contact.paste(alpha, (x + 3, y + 4))
+        layers.append((tile, x, y))
+    for mask, radius, strength in ((cast, 18, .28), (contact, 2.8, .50)):
+        mask = mask.filter(ImageFilter.GaussianBlur(radius)).point(lambda a: round(a * strength))
+        desk.paste((64, 44, 32), (0, 0, w, h), mask)
+    for tile, x, y in layers:
+        desk.paste(tile, (x, y), tile.getchannel("A").filter(ImageFilter.GaussianBlur(.52)))
+    return desk, boxes
+
+
 def has_paper(im: Image.Image) -> bool:
     """True when the photo already shows a sheet of paper.
 

@@ -5,14 +5,16 @@ from . import blueprints as B
 THRESHOLD = 8.0
 
 
-def pick(plans):
+def pick(plans, allow_below=False):
     # Tie-break on intent, then mechanics rather than the planner's A/B/C order.
-    eligible = [b for b in plans if b.get('smart', {}).get('score', 0) >= THRESHOLD]
-    return max(eligible, key=lambda b: (b['smart']['score'], b['smart'].get('intent', 0),
+    scored = [b for b in plans if isinstance(b.get('smart'), dict) and b['smart'].get('score') is not None]
+    eligible = [b for b in scored if b['smart']['score'] >= THRESHOLD]
+    pool = eligible if eligible else (scored if allow_below else [])
+    return max(pool, key=lambda b: (b['smart']['score'], b['smart'].get('intent', 0),
                tuple(a['type'] for a in b.get('activities', [])), b.get('name', '')), default=None)
 
 
-def evaluate(g):
+def evaluate(g, allow_below=False):
     term, grade, n = g['term'], g['grade'], g['pages']
     market = g.get('market') or {}
     rows = [r for r in market.get('top') or [] if r.get('title') and r.get('skills')]
@@ -64,6 +66,7 @@ def evaluate(g):
                      variety=1.5*variety, appeal=appeal)
         b['smart'] = {k:round(v, 2) for k,v in parts.items()}
         b['smart']['score'] = int((sum(parts.values()) + 1e-9)*100)/100
-    winner = pick(g['blueprints'])
+    winner = pick(g['blueprints'], allow_below=allow_below)
     g['smart_winner'] = winner['key'] if winner else None
+    g['smart_fallback'] = bool(winner and winner['smart']['score'] < THRESHOLD)
     return winner

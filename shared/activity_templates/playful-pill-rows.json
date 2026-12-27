@@ -1,0 +1,31 @@
+{
+  "id": "playful-pill-rows",
+  "order": 3,
+  "name": "Playful Pill Rows",
+  "short_name": "3. Playful Pill Rows",
+  "description": "Wavy doodle header banner with Name/Class/Date inside, icon-flanked directions, rounded pill rows, and bottom bonus speech bubble.",
+  "layout_mode": "single",
+  "frame": "wavy_banner_open",
+  "header_style": "wavy_doodle_banner",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Class",
+    "Date"
+  ],
+  "work_box": {
+    "x": 50,
+    "y": 190,
+    "w": 716,
+    "h": 800
+  },
+  "container": {
+    "style": "pill_rows",
+    "radius": 16
+  },
+  "bonus_banner": false,
+  "footer_style": "inside_minimal",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

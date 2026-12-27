@@ -83,26 +83,97 @@ def _cover_title(theme: str) -> str:
     return phrase.upper()
 
 
-def _skills(acts: list[dict]) -> str:
-    """The sub line for 'skills': the kinds actually present, never a word the packet cannot back.
+_TYPE_SKILL_LABELS = {
+    "picture_graph": "PICTURE GRAPHS",
+    "number_bonds": "NUMBER BONDS",
+    "compare_quantities": "COMPARING",
+    "addition_pictures": "ADDITION",
+    "subtraction_pictures": "SUBTRACTION",
+    "ten_frames": "TEN FRAMES",
+    "missing_numbers": "NUMBER ORDER",
+    "count_and_write": "COUNTING",
+    "count_and_circle": "COUNTING",
+    "count_and_graph": "GRAPHING",
+    "shape_hunt": "SHAPES",
+    "pattern_ab": "PATTERNS",
+    "pattern_complete": "PATTERNS",
+    "dot_to_dot": "NUMBER ORDER",
+    "size_order": "MEASUREMENT",
+    "place_value": "PLACE VALUE",
+    "skip_counting": "SKIP COUNTING",
+    "time_clock": "TELLING TIME",
+    "money_coins": "COINS & MONEY",
+    "fractions": "FRACTIONS",
+    "word_problems": "WORD PROBLEMS",
+    "rhyming": "RHYMING",
+    "syllables": "SYLLABLES",
+    "beginning_sounds": "BEGINNING SOUNDS",
+    "ending_sounds": "ENDING SOUNDS",
+    "letter_match": "LETTER MATCH",
+    "alphabet_order": "ABC ORDER",
+    "vocabulary": "VOCABULARY",
+    "sequencing": "SEQUENCING",
+    "sequence_123": "SEQUENCING",
+    "sentence_scramble": "SENTENCE BUILDING",
+    "fill_blank": "VOCABULARY",
+    "match_pairs": "MATCHING",
+    "sort_categories": "SORTING",
+    "find_difference": "VISUAL SKILLS",
+    "i_spy": "I SPY COUNTING",
+}
 
-    A word only goes on the strip when HALF the activities back it - the same test the marketing
-    title rule applies (mqa.title_rule). Using "does any page have this kind" shipped a cover that
-    said WRITING on a packet with 4 writing pages out of 12, and the build failed its own title
-    check. Claim what the packet is, not what it touches.
+
+def _skills(acts: list[dict], content: dict | None = None) -> str:
+    """Punchy, concrete 3-4 skill list for thumb-4 ('SKILLS INSIDE').
+
+    Extracts distinct classroom skills from the packet's actual activities and
+    filters out any label that would violate mqa.title_rule, so the strip is
+    always specific, teacher-friendly, and 100% truthful (never a single weak
+    word like 'NUMBERS').
     """
     from . import mqa                      # local: mqa imports this module's siblings
+    c_obj = content if isinstance(content, dict) else {"activities": acts}
+    counts: dict[str, int] = {}
+    order: list[str] = []
+    for a in acts:
+        atype = str(a.get("type") or "").strip().lower()
+        lbl = _TYPE_SKILL_LABELS.get(atype)
+        if not lbl:
+            raw_sk = str(a.get("skill") or "").strip()
+            if raw_sk and len(raw_sk.split()) <= 3:
+                lbl = raw_sk.upper()
+        if not lbl:
+            continue
+        if lbl not in counts:
+            order.append(lbl)
+        counts[lbl] = counts.get(lbl, 0) + 1
+
+    safe: list[str] = []
+    for lbl in order:
+        if mqa.title_rule(c_obj, [lbl]):
+            continue
+        if lbl not in safe:
+            safe.append(lbl)
+        if len(safe) >= 4:
+            break
+
+    if len(safe) >= 2:
+        return " • ".join(safe[:4])
+
     n = max(1, len(acts))
     def backed(f) -> bool:
         return sum(1 for a in acts if f(a)) / n >= 0.5
-    words = []
-    if backed(mqa._is_math): words.append("NUMBERS")
-    if backed(mqa._is_ela): words.append("LETTERS")
-    if backed(mqa._is_reading_comp): words.append("READING")
-    if backed(mqa._is_writing): words.append("WRITING")
-    if "readiness" in {a.get("kind") for a in acts}: words.append("READINESS")
-    return " \u2022 ".join(words) or "SKILL PRACTICE"
-
+    for cond, w in (
+        (backed(mqa._is_math), "MATH PRACTICE"),
+        (backed(mqa._is_ela), "LITERACY PRACTICE"),
+        (backed(mqa._is_reading_comp), "READING"),
+        (backed(mqa._is_writing), "WRITING"),
+    ):
+        if cond and w not in safe and not mqa.title_rule(c_obj, [w]):
+            safe.append(w)
+    if len(safe) >= 2:
+        return " • ".join(safe[:4])
+    return "NO PREP PRACTICE • CENTERS • MORNING WORK • HOMEWORK"
 
 def derive(build: Path, pack: str | None = None) -> dict:
     """The marketing spec for this packet, straight from its own data."""
@@ -168,31 +239,37 @@ def derive(build: Path, pack: str | None = None) -> dict:
     if n_keys == n_act:
         act3 = rest[-1] if rest else cover_p
         t3 = pick([act3, keymap.get(act3, 0)], 2)
-        t3_title, t3_sub = "ANSWER KEYS", "A KEY FOR EVERY ACTIVITY"
+        t3_title, t3_sub = "ANSWER KEYS", "FULL ANSWER KEYS INCLUDED • EASY GRADING & SELF-CHECK"
     elif n_keys:
         act3 = keyed_acts[-1]
         t3 = pick([act3, keymap[act3]], 2)
-        t3_title, t3_sub = "ANSWER KEYS", f"{n_keys} KEYS FOR {n_act} PAGES"
+        t3_title, t3_sub = "ANSWER KEYS", f"{n_keys} ANSWER KEYS INCLUDED • EASY GRADING & SELF-CHECK"
     else:
         act3 = rest[-1] if rest else cover_p
         t3 = pick([act3], 2)
-        t3_title, t3_sub = "PRACTICE PAGES", "TRACING PAGES HAVE NO KEY"
+        t3_title, t3_sub = "PRACTICE PAGES", "NO PREP • JUST PRINT & GO! • READY TO USE"
     t1 = pick([2, rest[-2] if len(rest) > 1 else (rest[0] if rest else cover_p)], 2)
     mid = rest[max(0, len(rest) // 2 - 1):] + rest
     t2 = pick(mid, 2)
     t4 = t4_colour + pick(([literacy[-1]] if literacy else []) + rest, 2 - len(t4_colour))
 
+    cover_sub = ("NO PREP • JUST PRINT & GO! • ANSWER KEYS INCLUDED" if n_keys
+                 else "NO PREP • JUST PRINT & GO! • CENTERS & MORNING WORK")
+    t1_sub = (f"{n_act} NO-PREP PRINTABLES • FULL ANSWER KEYS INCLUDED" if n_keys
+              else f"{n_act} PRINT & GO! ACTIVITIES • READY TO USE")
+    t2_sub = "CENTERS • MORNING WORK • EARLY FINISHERS • SUB PLANS"
+
     assets = [
         {"name": "cover", "title": _cover_title(theme),
-         "sub": f"NO PREP {grade} PACKET",
+         "sub": cover_sub,
          "scene": f"@bank/{SLOT_FOR['cover']}", "pages": cover},
-        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": f"{n_act} {_phrase(theme)}{key_bit}",
+        {"name": "thumb-1", "title": "WHAT'S INCLUDED", "sub": t1_sub,
          "scene": f"@bank/{SLOT_FOR['thumb-1']}", "pages": t1},
-        {"name": "thumb-2", "title": "LOOK INSIDE", "sub": f"{n_act} ACTIVITY PAGES{key_bit}",
+        {"name": "thumb-2", "title": "LOOK INSIDE", "sub": t2_sub,
          "scene": f"@bank/{SLOT_FOR['thumb-2']}", "pages": t2},
         {"name": "thumb-3", "title": t3_title, "sub": t3_sub,
          "scene": f"@bank/{SLOT_FOR['thumb-3']}", "pages": t3},
-        {"name": "thumb-4", "title": "SKILLS INSIDE", "sub": _skills(acts),
+        {"name": "thumb-4", "title": "SKILLS INSIDE", "sub": _skills(acts, C),
          "scene": f"@bank/{SLOT_FOR['thumb-4']}", "pages": t4},
     ]
     for a in assets:                    # the scene's own pose decides where the hand mask looks

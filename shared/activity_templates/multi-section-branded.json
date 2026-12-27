@@ -1,0 +1,29 @@
+{
+  "id": "multi-section-branded",
+  "order": 7,
+  "name": "Multi-Section Branded",
+  "short_name": "7. Multi-Section Branded",
+  "description": "Rounded frame with seller logo top-left, notched ribbon subtitle, dashed Name/Date box, numbered multi-section grid, and motivational footer.",
+  "layout_mode": "multisection",
+  "frame": "single_rounded_branded",
+  "header_style": "branded_ribbon_dashed",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Date"
+  ],
+  "work_box": {
+    "x": 50,
+    "y": 162,
+    "w": 716,
+    "h": 806
+  },
+  "container": {
+    "style": "divided_sections",
+    "radius": 10
+  },
+  "footer_style": "motivational_star",
+  "supports_brand_logo": true,
+  "supports_brand_badge": true
+}

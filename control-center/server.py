@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Oak & Wonder Studio Control Center - stdlib only."""
 import urllib.parse
+from pathlib import Path
 import contextlib
 import fcntl
 import inspect
@@ -1032,6 +1033,18 @@ def brand_file(user):
         return os.path.join(w["data"], "brand.json")
     path = os.path.join(w["brand"], "brand.json")
     if not os.path.isfile(path):
+        # Recover from SQLite brands table first if present (prevents drift if workspace was recreated)
+        try:
+            uid = (user or {}).get("id")
+            if uid:
+                row = SDB.row("SELECT data FROM brands WHERE user_id = ?", (uid,))
+                if row and row.get("data"):
+                    db_prof = json.loads(row["data"])
+                    if isinstance(db_prof, dict) and db_prof.get("signature"):
+                        BP.write(path, db_prof)
+                        return path
+        except Exception:
+            pass
         store = ((user or {}).get("store_name") or "").strip()
         if not store:
             # never fall through to the studio defaults: an unbranded account would
@@ -1149,7 +1162,7 @@ def _bp_autobuild(user, oid):
             _set_order(user, oid, bp_auto=False, last_error='Check order details and grade; replan manually')
             return {'review': True}
         try:
-            bp = SMART.evaluate(d)
+            bp = SMART.evaluate(d, allow_below=bool(d.get('smart_retry')))
         except Exception:
             _set_order(user, oid, bp_auto=False, last_error='Smart evaluation failed; review manually')
             return {'review': True}
@@ -1162,7 +1175,7 @@ def _bp_autobuild(user, oid):
                 code, result = bp_start(user, o, retry=True)
                 if code == 200:
                     return {'retry': True}
-            _set_order(user, oid, bp_auto=False, last_error='No verified plan reached 8/10; review manually')
+            _set_order(user, oid, bp_auto=False, last_error='No valid verified blueprint to build; review manually')
             return {'review': True}
     else:
         bp = _auto_plan(bps, pref, o.get('term', ''))
@@ -1519,17 +1532,37 @@ def effective_signature(prof: dict) -> dict:
     return base
 
 
+HIDDEN_PICKER_TEMPLATES = frozenset({
+    "band-bottom",
+    "full-photo-overlay",
+    "diagonal-split",
+    "center-band",
+    "stacked-cards",
+    "from-store",
+})
+
+
 def style_view(u):
     prof = brand_get(u)
+    eff_sig = effective_signature(prof)
+    saved_sig = prof.get("signature") or {}
+    active_tpls = {
+        str(eff_sig.get("template") or "").strip(),
+        str(saved_sig.get("template") or "").strip(),
+    }
+    picker_templates = [
+        t for t in LAYOUTS.TEMPLATES
+        if (t not in HIDDEN_PICKER_TEMPLATES) or (t in active_tpls)
+    ]
     return 200, {"store_name": prof.get("store_name") or u.get("store_name") or "",
-                 "signature": effective_signature(prof),
-                 "saved_signature": prof.get("signature") or {},
+                 "signature": eff_sig,
+                 "saved_signature": saved_sig,
                  # the coded defaults, so the panel shows the real studio look (page placement
                  # included) instead of its own hard-coded fallbacks
                  "defaults": dict(LAYOUTS.DEFAULT_SIG),
                  "references": ref_list(u),
                  "fonts": sorted(LAYOUTS.available_fonts([_font_dir(u)])),
-                 "templates": list(LAYOUTS.TEMPLATES)}
+                 "templates": picker_templates}
 
 
 def font_upload(u, d, actor, ip):
@@ -2129,6 +2162,18 @@ def hermes_start(o, user=None):
     env = {k: v for k, v in os.environ.items() if k not in HERMES_SCRUB_ENV}
     env["PATH"] = os.path.dirname(exe) + os.pathsep + os.path.expanduser("~/.local/bin") + os.pathsep + env.get("PATH", "/usr/bin:/bin")
     env["OAK_BRAND"] = brand_file(user) if user else os.path.join(BASE, "data", "brand.json")
+    env["OW_ALLOW_DIRTY"] = "1"
+    try:
+        from oakwonder import activity_templates as _AT
+        _fu = SU.get(user["id"]) if (user and user.get("id")) else user
+        _tid = (_fu or {}).get("activity_template") or _AT.DEFAULT_TEMPLATE_ID
+        if not _AT.is_valid_template(_tid): _tid = _AT.DEFAULT_TEMPLATE_ID
+        _tpl_snap = os.path.join(od, oid + ".templates.json")
+        wj(_tpl_snap, {"template_id": _tid, "template": _AT.get_template(_tid), "frozen_at": now})
+        env["OAK_ACTIVITY_TEMPLATES"] = _tpl_snap
+        env["OAK_ACTIVITY_TEMPLATE"] = _tid
+    except Exception as _te:
+        print("activity template snapshot skipped:", repr(_te), flush=True)
     env["OAK_ROOT"] = proj          # products/, orders/, build/ stay inside this tenant
     timeout_min = int(BU.settings().get("timeout_min") or 90)
     if runner == "direct":
@@ -3095,6 +3140,10 @@ class H(BaseHTTPRequestHandler):
             "drive_email": u.get("drive_email") or "",
             "drive_permission": u.get("drive_permission") or "viewer",
             "drive_folder_id": u.get("drive_folder_id") or "",
+            "activity_template": u.get("activity_template") or "classic-default",
+            "brand_template": u.get("brand_template") or "",
+            "brand_locked": bool((lambda _r: json.loads(_r["data"]).get("brand_locked") if (_r and _r.get("data")) else False)(SDB.row("SELECT data FROM brands WHERE user_id = ?", (u["id"],)))),
+            "brand_customized_at": (lambda _r: str(json.loads(_r["data"]).get("brand_customized_at") or "") if (_r and _r.get("data")) else "")(SDB.row("SELECT data FROM brands WHERE user_id = ?", (u["id"],))),
             "metrics": MT.user_metrics(u["id"]),
         }
 
@@ -3352,10 +3401,290 @@ class H(BaseHTTPRequestHandler):
 
     def admin_users(self):
         if not self.admin_guard(): return
-        users_out = [self.admin_view(u) for u in SU.list_all()]
+        users_out = [self.admin_view(u) for u in SU.list_all() if not u.get("deleted_at") and u.get("status") != "deleted"]
         self.send(200, {"users": users_out,
                         "today": LIM.today_key(),
                         "reset_at": LIM.next_reset_iso()})
+
+    def admin_activity_templates(self):
+        if not self.admin_guard(): return
+        from oakwonder import activity_templates as AT
+        out = []
+        for t in AT.list_templates():
+            out.append({
+                "id": t["id"],
+                "order": int(t.get("order", 99)),
+                "name": t.get("name") or t["id"],
+                "short_name": t.get("short_name") or t.get("name") or t["id"],
+                "description": t.get("description") or "",
+                "layout_mode": t.get("layout_mode") or "single",
+                "preview_url": f"/api/admin/activity-templates/{t['id']}/preview",
+            })
+        self.send(200, {"templates": out})
+
+    def admin_activity_template_preview(self, tid):
+        if not self.admin_guard(): return
+        from oakwonder import activity_templates as AT
+        if not AT.is_valid_template(tid):
+            return self.send(404, {"error": "unknown activity template"})
+        prev_dir = os.path.join(BASE, "data", "template-previews")
+        os.makedirs(prev_dir, exist_ok=True)
+        fp = os.path.join(prev_dir, f"{tid}.png")
+        mod_mtime = os.path.getmtime(AT.__file__)
+        if (not os.path.isfile(fp)) or (os.path.getmtime(fp) < mod_mtime):
+            try:
+                AT.render_preview_png(tid, Path(fp))
+            except Exception as e:
+                print("template preview render failed:", repr(e), flush=True)
+                return self.send(500, {"error": "could not render preview"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        self.send(200, data, "image/png")
+
+    def admin_set_activity_template(self, uid, d):
+        me = self.admin_guard()
+        if not me: return
+        from oakwonder import activity_templates as AT
+        tid = str((d or {}).get("activity_template") or "").strip()
+        if not AT.is_valid_template(tid):
+            return self.send(400, {"error": "invalid activity_template"})
+        u = SU.get(uid)
+        if not u:
+            return self.send(404, {"error": "no such account"})
+        ip = AW.client_ip(self)
+        u = SU.update(uid, actor=me["id"], ip=ip, activity_template=tid)
+        try:
+            bf = brand_file(u)
+            bdata = rj(bf, {}) if os.path.isfile(bf) else {}
+            if not isinstance(bdata, dict):
+                bdata = {}
+            bdata["activity_template"] = tid
+            os.makedirs(os.path.dirname(bf), exist_ok=True)
+            wj(bf, bdata)
+            try:
+                SDB.exec("UPDATE brands SET data = ?, updated_at = ? WHERE user_id = ?",
+                         (json.dumps(bdata), datetime.now(timezone.utc).isoformat(timespec="seconds"), uid))
+            except Exception:
+                pass
+        except Exception as _be:
+            print("activity_template brand.json sync skipped:", repr(_be), flush=True)
+        SA.audit("activity_template_updated", me["id"], u["email"], f"template={tid}", ip)
+        self.send(200, {"ok": True, "user": self.admin_view(u)})
+
+    def admin_brand_templates(self):
+        if not self.admin_guard(): return
+        from oakwonder import brand_templates as BT
+        out = []
+        for t in BT.list_brand_templates():
+            sig = t.get("signature") or {}
+            tid = t["id"]
+            out.append({
+                "id": tid,
+                "order": int(t.get("order", 99)),
+                "name": t.get("name") or tid,
+                "short_name": t.get("short_name") or t.get("name") or tid,
+                "description": t.get("description") or "",
+                "layout": t.get("layout") or sig.get("template") or "",
+                "palette": sig.get("colors") or {},
+                "preview_url": f"/api/admin/brand-templates/{tid}/preview",
+            })
+        self.send(200, {"templates": out})
+
+    def admin_brand_template_preview(self, tid):
+        if not self.admin_guard(): return
+        from pathlib import Path
+        from oakwonder import brand_templates as BT, brand_layouts as BL
+        if not BT.is_valid_brand_template(tid):
+            return self.send(404, {"error": "unknown brand template"})
+        prev_dir = os.path.join(BASE, "data", "brand-template-previews")
+        os.makedirs(prev_dir, exist_ok=True)
+        fp = os.path.join(prev_dir, f"{tid}.png")
+        mod_mtime = max(os.path.getmtime(BT.__file__), os.path.getmtime(BL.__file__), os.path.getmtime(LAYOUTS.__file__))
+        if (not os.path.isfile(fp)) or (os.path.getmtime(fp) < mod_mtime):
+            try:
+                BT.render_brand_preview_png(tid, Path(fp), store_name="Sunny Sprout Studio")
+            except Exception as e:
+                print("brand template preview render failed:", repr(e), flush=True)
+                return self.send(500, {"error": "could not render preview"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        self.send(200, data, "image/png")
+
+    def admin_set_brand_template(self, uid, d):
+        me = self.admin_guard()
+        if not me: return
+        from oakwonder import brand_templates as BT
+        tid = str((d or {}).get("brand_template") or "").strip()
+        if not BT.is_valid_brand_template(tid):
+            return self.send(400, {"error": "invalid brand_template"})
+        u = SU.get(uid)
+        if not u:
+            return self.send(404, {"error": "no such account"})
+        ip = AW.client_ip(self)
+        res = BT.apply_brand_template_to_user(
+            u, tid, brand_file_path=brand_file(u), actor_id=me["id"], ip=ip
+        )
+        SA.audit("brand_template_updated", me["id"], u["email"], f"template={tid}", ip)
+        self.send(200, {"ok": True, "user": self.admin_view(res["user"])})
+
+    def admin_brand_customizer_options(self):
+        if not self.admin_guard(): return
+        from oakwonder import brand_templates as BT
+        qs = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+        uid = (qs.get("user_id") or [""])[0].strip()
+        extra_dirs = ()
+        if uid and re.match(r"^[0-9a-f]{32}$", uid):
+            u = SU.get(uid)
+            if u:
+                fd = _font_dir(u)
+                if os.path.isdir(fd):
+                    extra_dirs = (fd,)
+        templates = []
+        for t in BT.list_brand_templates():
+            sig = t.get("signature") or {}
+            templates.append({
+                "id": t["id"],
+                "order": int(t.get("order", 99)),
+                "name": t.get("name") or t["id"],
+                "short_name": t.get("short_name") or t.get("name") or t["id"],
+                "description": t.get("description") or "",
+                "default_colors": sig.get("colors") or {},
+                "default_title_font": sig.get("title_font") or "Fredoka",
+                "default_body_font": sig.get("body_font") or "Nunito",
+                "preview_url": f"/api/admin/brand-templates/{t['id']}/preview",
+            })
+        self.send(200, {
+            "templates": templates,
+            "palettes": BT.CURATED_PALETTES,
+            "fonts": BT.list_verified_fonts(extra_dirs),
+            "grade_badge_styles": BT.GRADE_BADGE_OPTIONS,
+            "pill_shapes": BT.PILL_SHAPE_OPTIONS,
+        })
+
+    def admin_brand_customizer_get(self, uid):
+        if not self.admin_guard(): return
+        from oakwonder import brand_templates as BT
+        u = SU.get(uid)
+        if not u:
+            return self.send(404, {"error": "no such account"})
+        bp_path = brand_file(u)
+        prof = BP.load(bp_path)
+        db_row = SDB.row("SELECT data FROM brands WHERE user_id = ?", (u["id"],))
+        db_prof = {}
+        try:
+            if db_row and db_row.get("data"):
+                db_prof = BP.normalise(json.loads(db_row["data"]))
+        except Exception:
+            db_prof = {}
+        in_sync = bool(db_prof) and (db_prof.get("signature") == prof.get("signature")) and (bool(db_prof.get("brand_locked")) == bool(prof.get("brand_locked")))
+
+        tid = (u.get("brand_template") or prof.get("brand_template_id") or "").strip()
+        if not BT.is_valid_brand_template(tid):
+            sig_tpl = (prof.get("signature") or {}).get("template") or ""
+            tid = sig_tpl if BT.is_valid_brand_template(sig_tpl) else "duo-band-mosaic"
+
+        tpl = BT.get_brand_template(tid) or {}
+        tpl_sig = tpl.get("signature") or {}
+        cur_sig = prof.get("signature") or {}
+        eff_cols = dict(tpl_sig.get("colors") or {})
+        eff_cols.update(cur_sig.get("colors") or {})
+
+        fd = _font_dir(u)
+        extra_dirs = (fd,) if os.path.isdir(fd) else ()
+        self.send(200, {
+            "ok": True,
+            "user_id": u["id"],
+            "email": u.get("email") or "",
+            "store_name": prof.get("store_name") or u.get("store_name") or "My Store",
+            "brand_template": tid,
+            "brand_locked": bool(prof.get("brand_locked")),
+            "brand_customized_at": prof.get("brand_customized_at") or "",
+            "in_sync": in_sync,
+            "fonts": BT.list_verified_fonts(extra_dirs),
+            "signature": {
+                "template": tid,
+                "palette_override": bool(cur_sig.get("palette_override")),
+                "colors": {
+                    "primary": eff_cols.get("primary") or "#0A5C70",
+                    "dark": eff_cols.get("footer_bg") or "#072F3B",
+                    "accent": eff_cols.get("accent") or "#FF9F1C",
+                    "text": eff_cols.get("title_text") or "#FFFFFF",
+                },
+                "title_font": cur_sig.get("title_font") or tpl_sig.get("title_font") or "Fredoka",
+                "body_font": cur_sig.get("body_font") or tpl_sig.get("body_font") or "Nunito",
+                "grade_badge_style": cur_sig.get("grade_badge_style") or "default",
+                "pill_shape": cur_sig.get("pill_shape") or "pill",
+                "show_answer_keys": cur_sig.get("show_answer_keys", True) is not False,
+                "marketing_top": cur_sig.get("marketing_top") or "",
+                "marketing_sub": cur_sig.get("marketing_sub") or "",
+            },
+        })
+
+    def admin_brand_customizer_preview(self, uid, d):
+        if not self.admin_guard(): return
+        from oakwonder import brand_templates as BT
+        u = SU.get(uid)
+        if not u:
+            return self.send(404, {"error": "no such account"})
+        d = d if isinstance(d, dict) else {}
+        tid = str(d.get("brand_template") or d.get("template") or u.get("brand_template") or "").strip()
+        if not BT.is_valid_brand_template(tid):
+            return self.send(400, {"error": "invalid brand_template"})
+        prof = BP.load(brand_file(u))
+        store = (prof.get("store_name") or u.get("store_name") or "Sample Studio").strip()
+        fd = _font_dir(u)
+        extra_dirs = (fd,) if os.path.isdir(fd) else ()
+        try:
+            sig = BT.build_customized_signature(tid, d, extra_dirs=extra_dirs)
+        except Exception as e:
+            return self.send(400, {"error": str(e)})
+        tmp_dir = tempfile.mkdtemp(prefix="bcustom-prev-")
+        try:
+            out_png = os.path.join(tmp_dir, "preview.png")
+            with PREVIEW_SEM:
+                BT.render_custom_preview_png(sig, out_png, store_name=store, extra_dirs=extra_dirs)
+            with open(out_png, "rb") as f:
+                data = f.read()
+            self.send(200, data, "image/png")
+        except Exception as e:
+            print("brand customizer preview failed:", repr(e), flush=True)
+            self.send(500, {"error": "could not render custom preview"})
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def admin_brand_customizer_save(self, uid, d):
+        me = self.admin_guard()
+        if not me: return
+        from oakwonder import brand_templates as BT
+        u = SU.get(uid)
+        if not u:
+            return self.send(404, {"error": "no such account"})
+        d = d if isinstance(d, dict) else {}
+        tid = str(d.get("brand_template") or d.get("template") or "").strip()
+        if not BT.is_valid_brand_template(tid):
+            return self.send(400, {"error": "invalid brand_template"})
+        fd = _font_dir(u)
+        extra_dirs = (fd,) if os.path.isdir(fd) else ()
+        ip = AW.client_ip(self)
+        try:
+            res = BT.save_customized_brand_for_user(
+                u, tid, d,
+                brand_file_path=brand_file(u),
+                extra_dirs=extra_dirs,
+                actor_id=me["id"],
+                ip=ip,
+            )
+        except Exception as e:
+            return self.send(400, {"error": str(e)})
+        self.send(200, {
+            "ok": True,
+            "user": self.admin_view(res["user"]),
+            "profile": res["profile"],
+            "brand_locked": bool(res["profile"].get("brand_locked")),
+            "brand_customized_at": res["profile"].get("brand_customized_at") or "",
+            "in_sync": True,
+        })
+
 
     def admin_catalog(self):
         """Every seller's products, counted from their own workspace."""
@@ -3568,6 +3897,15 @@ class H(BaseHTTPRequestHandler):
             return AW.redirect(self, "/login?next=" + nxt)
         if p == "/api/account/builds": return self.account_builds(user)
         if p == "/api/admin/users": return self.admin_users()
+        if p == "/api/admin/activity-templates": return self.admin_activity_templates()
+        m = re.match(r"^/api/admin/activity-templates/([a-z0-9-]+)/preview$", p)
+        if m: return self.admin_activity_template_preview(m.group(1))
+        if p == "/api/admin/brand-templates": return self.admin_brand_templates()
+        m = re.match(r"^/api/admin/brand-templates/([a-z0-9-]+)/preview$", p)
+        if m: return self.admin_brand_template_preview(m.group(1))
+        if p == "/api/admin/brand-customizer/options": return self.admin_brand_customizer_options()
+        m = re.match(r"^/api/admin/users/([0-9a-f]{32})/brand-customizer$", p)
+        if m: return self.admin_brand_customizer_get(m.group(1))
         if p == "/api/admin/audit": return self.admin_audit()
         if p == "/api/admin/health": return self.admin_health()
         if p == "/api/admin/plans": return self.admin_plans()
@@ -3744,7 +4082,12 @@ class H(BaseHTTPRequestHandler):
                 u = AW.session_user(self)
                 if not u: return self.send(401, {"error": "login required"})
                 # every account owns the identity its own products ship with
-                cur = brand_get(u); cur.update({k: v for k, v in (d or {}).items() if k in cur})
+                cur = brand_get(u)
+                if cur.get("brand_locked") and u.get("role") != "owner":
+                    # Locked custom brand template: preserve signature, colors, fonts, badges & lock flags intact
+                    cur.update({k: v for k, v in (d or {}).items() if k in BP.LOCKED_IDENTITY_KEYS})
+                else:
+                    cur.update({k: v for k, v in (d or {}).items() if k in cur and k not in ("brand_locked", "brand_customized_at")})
                 saved = brand_save(u, cur)
                 SA.audit("brand_updated", u["id"], u["email"], ", ".join(sorted(d or {})),
                          AW.client_ip(self))
@@ -3801,6 +4144,14 @@ class H(BaseHTTPRequestHandler):
                 if act == "preview": return self.send(*style_preview(t, d))
                 if act == "import": return self.send(*style_import(t, d, me, ip))
                 return self.send(*style_save(t, d, me, ip))
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/activity-template$", p)
+            if m: return self.admin_set_activity_template(m.group(1), d)
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/brand-template$", p)
+            if m: return self.admin_set_brand_template(m.group(1), d)
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/brand-customizer/preview$", p)
+            if m: return self.admin_brand_customizer_preview(m.group(1), d)
+            m = re.match(r"^/api/admin/users/([0-9a-f]{32})/brand-customizer/save$", p)
+            if m: return self.admin_brand_customizer_save(m.group(1), d)
             m = re.match(r"^/api/admin/users/([0-9a-f]{32})(/delete)?$", p)
             if m:
                 return self.admin_delete(m.group(1)) if m.group(2) else self.admin_update(m.group(1), d)
@@ -3959,6 +4310,12 @@ class H(BaseHTTPRequestHandler):
                 with LOCK:
                     os_ = orders_of(user)
                     os_.append(o); save_orders(user, os_)
+                if not bundle and not o.get("capacity_warning"):
+                    bp_code, bp_out = bp_start(user, o, auto=False)
+                    if bp_code == 200:
+                        o["blueprints_state"] = "running"
+                    else:
+                        o["blueprint_start_error"] = str((bp_out or {}).get("error") or "")[:200]
                 return self.send(200, o)
             self.send(404, {"error": "not found"})
         except _BadBody as e: self.send(413, {"error": str(e)})

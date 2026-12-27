@@ -1292,7 +1292,9 @@ def render_page(spec: dict, key: bool = False, folio: int | None = None) -> str:
 
 def page_css() -> str:
     """CSS for packet.html when multi-section pages sit between the SVG pages."""
-    return css() + "\n.ms-page{break-after:page;page-break-after:always}\n"
+    from . import activity_templates as AT
+    extra = (AT.extra_font_css() + AT.ms_branded_css()) if AT.resolve_active_template().get("id") == "multi-section-branded" else ""
+    return css() + "\n.ms-page{break-after:page;page-break-after:always}\n" + extra
 
 
 def fragment(spec: dict, key: bool = False, folio: int | None = None) -> str:
@@ -1306,6 +1308,10 @@ def fragment(spec: dict, key: bool = False, folio: int | None = None) -> str:
             % (img(f["icon"], h=22), esc(f["motto"]), img(f["icon"], h=22)))
     keytag = '<div class="keytag">ANSWER KEY</div>' if key else ""
     fol = f'<div class="folio">{folio}</div>' if folio is not None else ""
+    from . import activity_templates as AT
+    if AT.resolve_active_template().get("id") == "multi-section-branded":
+        return (f'<div class="page ms-page ms-branded"><div class="frame"></div>{keytag}{AT.ms_branded_header_html(spec)}<div class="rows">{rows}</div>{AT.ms_branded_footer_html()}'
+                f'<div class="cp">&copy; {esc(spec.get("brand", "Oak & Wonder Studio"))} &middot; for classroom and home use</div>{fol}</div>')
     return (f'<div class="page ms-page"><div class="frame"{frame_style(spec["header"])}></div>{keytag}{render_header(spec["header"])}<div class="rows">{rows}</div>{foot}'
             f'<div class="cp">&copy; {esc(spec.get("brand", "Oak & Wonder Studio"))} &middot; for classroom and home use</div>{fol}</div>')
 

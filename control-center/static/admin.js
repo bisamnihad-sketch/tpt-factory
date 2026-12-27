@@ -7,6 +7,8 @@
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   let USERS = [];
+  let TEMPLATES = [];
+  let BRAND_TEMPLATES = [];
   let PLANS = [];
   let SETTINGS = {};
   let BUILDS = [];
@@ -33,6 +35,7 @@
 
   function modal(title, bodyHTML, footHTML) {
     const d = $("#modal");
+    d.classList.remove("modal-wide");
     $("#modaltitle").textContent = title;
     $("#modalbody").innerHTML = bodyHTML;
     $("#modalfoot").innerHTML = footHTML || "";
@@ -41,6 +44,7 @@
   }
   function closeModal() {
     const d = $("#modal");
+    if (d) d.classList.remove("modal-wide");
     if (d && d.open) d.close();
   }
 
@@ -111,38 +115,93 @@
     const rows = USERS.filter(u => !q || (u.email + " " + (u.store_name || "") + " " + (u.plan_label || u.plan || "")).toLowerCase().includes(q));
     $("#admCount").textContent = rows.length + " of " + USERS.length;
     if (!rows.length) {
-      $("#admRows").innerHTML = '<tr><td colspan="9" class="muted">No accounts match.</td></tr>';
+      $("#admRows").innerHTML = '<div class="empty"><strong>No accounts match.</strong><span>Try clearing the search filter or add a new seller account.</span></div>';
       return;
     }
+    const pct = (used, lim) => (lim == null || lim <= 0) ? 0 : Math.min(100, Math.round((Math.max(0, used || 0) / lim) * 100));
+    const initials = (store, email) => {
+      const s = (store || email || "U").trim();
+      const parts = s.split(/[\s@._-]+/).filter(Boolean);
+      return (parts.length >= 2 ? parts[0][0] + parts[1][0] : s.slice(0, 2)).toUpperCase();
+    };
     $("#admRows").innerHTML = rows.map(u => {
       const qu = u.quota || {};
       const m = u.metrics || {};
       const mUsed = qu.used_month ?? 0;
       const mLim = qu.monthly_limit ?? u.monthly_limit ?? -1;
+      const dUsed = u.products_today ?? 0;
+      const dLim = u.daily_limit ?? -1;
       const cr = qu.bonus_credits ?? u.bonus_credits ?? 0;
       const crTxt = cr > 0 ? ` (+${cr})` : "";
       const avgTxt = m.avg_duration_min ? ` · avg ${OW.minLabel(m.avg_duration_min)}` : "";
       const imgTxt = m.total_images == null ? "— img" : `${m.total_images} img`;
       const costTxt = `${m.done_builds || 0} ok · ${m.failed_builds || 0} fail · ${imgTxt}${avgTxt}`;
+      const dPct = pct(dUsed, dLim);
+      const mPct = pct(mUsed, mLim);
       return `
-      <tr data-id="${esc(u.id)}">
-        <td class="mono">${esc(u.email)}</td>
-        <td>${esc(u.store_name || "—")}</td>
-        <td><span class="pill">${esc(qu.plan_label || u.plan || "Custom")}</span></td>
-        <td>${pill(u)}</td>
-        <td class="r mono">${formatQuota(u.products_today, u.daily_limit)}</td>
-        <td class="r mono">${formatQuota(mUsed, mLim, crTxt)}</td>
-        <td class="mono small">${esc(costTxt)}</td>
-        <td class="mono small">${when(u.last_login)}</td>
-        <td class="r">
-          <button type="button" class="btn btn-sm" data-act="edit">Edit</button>
-          <button type="button" class="btn btn-sm" data-act="catalog">Catalogue</button>
-          <button type="button" class="btn btn-sm" data-act="pw">Password</button>
-          ${u.role === "owner" ? "" : '<button type="button" class="btn btn-sm" data-act="brand">Branding</button>'}
-          ${u.role === "owner" ? "" : `<button type="button" class="btn btn-sm" data-act="toggle">${u.status === "active" ? "Disable" : "Enable"}</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-act="del">Delete</button>`}
-        </td>
-      </tr>`;
+      <article class="adm-user-card" data-id="${esc(u.id)}">
+        <div class="adm-uc-head">
+          <div class="adm-uc-ident">
+            <span class="adm-uc-avatar" aria-hidden="true">${esc(initials(u.store_name, u.email))}</span>
+            <div class="adm-uc-titles">
+              <div class="adm-uc-name-row">
+                <strong class="adm-uc-store">${esc(u.store_name || "Unnamed Store")}</strong>
+                ${pill(u)}
+                <span class="pill pill-plan">${esc(qu.plan_label || u.plan || "Custom")}</span>
+              </div>
+              <div class="adm-uc-email mono">${esc(u.email)} <span class="adm-uc-dot">·</span> <span>Last login: ${when(u.last_login)}</span></div>
+            </div>
+          </div>
+          <div class="adm-uc-actions">
+            <button type="button" class="btn btn-sm btn-secondary" data-act="edit">Edit</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-act="catalog">Catalogue</button>
+            <button type="button" class="btn btn-sm btn-secondary" data-act="pw">Password</button>
+            ${u.role === "owner" ? "" : '<button type="button" class="btn btn-sm btn-secondary" data-act="brand">Branding</button>'}
+            ${u.role === "owner" ? "" : `<button type="button" class="btn btn-sm btn-ghost" data-act="toggle">${u.status === "active" ? "Disable" : "Enable"}</button>
+            <button type="button" class="btn btn-sm btn-ghost adm-del-btn" data-act="del">Delete</button>`}
+          </div>
+        </div>
+
+        <div class="adm-uc-metrics">
+          <div class="adm-metric">
+            <div class="adm-metric-top"><span>Daily quota</span><strong class="mono">${formatQuota(dUsed, dLim)}</strong></div>
+            <div class="adm-meter"><span style="width:${dLim < 0 ? 18 : dPct}%" class="${dPct >= 90 ? "is-warn" : ""}"></span></div>
+          </div>
+          <div class="adm-metric">
+            <div class="adm-metric-top"><span>Monthly quota</span><strong class="mono">${formatQuota(mUsed, mLim, crTxt)}</strong></div>
+            <div class="adm-meter"><span style="width:${mLim < 0 ? 18 : mPct}%" class="${mPct >= 90 ? "is-warn" : ""}"></span></div>
+          </div>
+          <div class="adm-metric adm-metric-wide">
+            <div class="adm-metric-top"><span>Builds &amp; output</span><strong class="mono small">${esc(costTxt)}</strong></div>
+          </div>
+        </div>
+
+        <div class="adm-uc-templates">
+          <div class="adm-tpl-box">
+            <span class="adm-tpl-label">Activity template</span>
+            <div class="adm-tpl-controls">
+              <select class="field adm-tpl-select" data-act="tpl" aria-label="Activity template for ${esc(u.email)}">
+                ${(TEMPLATES.length ? TEMPLATES : [{ id: "classic-default", short_name: "Classic Default" }]).map(t => `<option value="${esc(t.id)}"${(u.activity_template || "classic-default") === t.id ? " selected" : ""}>${esc(t.short_name || t.name)}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-sm btn-ghost adm-tpl-eye" data-act="tpl-preview" title="Preview and assign activity templates">Preview</button>
+            </div>
+          </div>
+          <div class="adm-tpl-box">
+            <div class="adm-tpl-label-row">
+              <span class="adm-tpl-label">Brand template</span>
+              ${u.brand_locked ? '<span class="pill pill-on bc-lock-pill" title="Custom brand template saved &amp; locked to this user">Locked &amp; Synced</span>' : ""}
+            </div>
+            <div class="adm-tpl-controls">
+              <select class="field adm-tpl-select" data-act="btpl" aria-label="Brand template for ${esc(u.email)}">
+                <option value=""${!(u.brand_template) ? " selected" : ""}>Custom / Unassigned</option>
+                ${BRAND_TEMPLATES.map(t => `<option value="${esc(t.id)}"${(u.brand_template || "") === t.id ? " selected" : ""}>${esc(t.short_name || t.name)}</option>`).join("")}
+              </select>
+              <button type="button" class="btn btn-sm btn-ghost adm-tpl-eye" data-act="btpl-preview" title="Preview and assign brand templates">Preview</button>
+              <button type="button" class="btn btn-sm btn-accent-soft adm-tpl-eye" data-act="btpl-custom" title="Customize colors, fonts, badges &amp; lock to user">Customize</button>
+            </div>
+          </div>
+        </div>
+      </article>`;
     }).join("");
   }
 
@@ -273,13 +332,17 @@
 
   async function load() {
     try {
-      const [d, p, h, b] = await Promise.all([
+      const [d, p, h, b, t, bt] = await Promise.all([
         api("/api/admin/users"),
         api("/api/admin/plans").catch(() => ({ plans: [], settings: {} })),
         api("/api/admin/health").catch(() => null),
         api("/api/admin/builds").catch(() => ({ builds: [] })),
+        api("/api/admin/activity-templates").catch(() => ({ templates: [] })),
+        api("/api/admin/brand-templates").catch(() => ({ templates: [] })),
       ]);
       USERS = d.users || [];
+      TEMPLATES = (t && t.templates) || [];
+      BRAND_TEMPLATES = (bt && bt.templates) || [];
       PLANS = p.plans || [];
       SETTINGS = p.settings || {};
       BUILDS = (b && b.builds) || [];
@@ -293,7 +356,7 @@
       renderBuilds();
       render();
     } catch (e) {
-      $("#admRows").innerHTML = `<tr><td colspan="9" class="muted">${esc(e.message)}</td></tr>`;
+      $("#admRows").innerHTML = `<div class="empty"><strong>Could not load accounts</strong><span>${esc(e.message)}</span></div>`;
     }
   }
 
@@ -631,6 +694,338 @@
     } catch (e) { toast(e.message, "error"); }
   }
 
+  async function assignTemplate(u, tid) {
+    try {
+      const r = await api(`/api/admin/users/${encodeURIComponent(u.id)}/activity-template`, "POST", { activity_template: tid });
+      const upd = (r && r.user) || null;
+      if (upd) { const idx = USERS.findIndex(x => x.id === u.id); if (idx >= 0) USERS[idx] = upd; }
+      else { u.activity_template = tid; }
+      const tObj = TEMPLATES.find(x => x.id === tid);
+      toast(`Activity template for ${u.store_name || u.email} set to ${(tObj && tObj.name) || tid}.`);
+      render();
+    } catch (e) { toast(e.message, "error"); render(); }
+  }
+
+  function openTemplateGallery(targetUser) {
+    const list = TEMPLATES.length ? TEMPLATES : [];
+    const curId = targetUser ? (targetUser.activity_template || "classic-default") : "";
+    const heading = targetUser ? (`Activity Templates — ${targetUser.store_name || targetUser.email}`) : "Activity Template Packs (Live Previews)";
+    const cards = list.map(t => {
+      const active = targetUser && curId === t.id;
+      const badge = t.layout_mode === "multisection" ? "Multi-Section Layout" : "Single-Activity Theme";
+      const actionBtn = targetUser ? (active ? '<span class="pill pill-on">Assigned</span>' : `<button type="button" class="btn btn-sm btn-primary" data-pick-tpl="${esc(t.id)}">Assign</button>`) : "";
+      return `<div class="tpl-card${active ? " is-active" : ""}"><a href="${esc(t.preview_url)}" target="_blank" rel="noopener" class="tpl-thumb-link" title="Open full size"><img class="tpl-thumb" src="${esc(t.preview_url)}" alt="${esc(t.name)} preview" loading="lazy"></a><div class="tpl-meta"><div class="tpl-head"><strong>${esc(t.short_name || t.name)}</strong><span class="pill">${esc(badge)}</span></div><p class="small muted">${esc(t.description || "")}</p>${actionBtn ? `<div class="tpl-act">${actionBtn}</div>` : ""}</div></div>`;
+    }).join("");
+    modal(heading, '<p class="hint">Assign any pack per SaaS user. Active builds keep their frozen template snapshot; unassigned users stay on Classic Default.</p><div class="tpl-gallery">' + (cards || '<p class="muted">No templates loaded.</p>') + '</div>', '<button type="button" class="btn" data-modal-close>Close</button>');
+    if (targetUser) {
+      const gal = $(".tpl-gallery");
+      if (gal) gal.addEventListener("click", async e => {
+        const btn = e.target.closest("button[data-pick-tpl]");
+        if (!btn) return;
+        btn.disabled = true;
+        await assignTemplate(targetUser, btn.dataset.pickTpl);
+        closeModal();
+      });
+    }
+  }
+
+  async function assignBrandTemplate(u, tid) {
+    if (!tid) return;
+    try {
+      const r = await api(`/api/admin/users/${encodeURIComponent(u.id)}/brand-template`, "POST", { brand_template: tid });
+      const upd = (r && r.user) || null;
+      if (upd) { const idx = USERS.findIndex(x => x.id === u.id); if (idx >= 0) USERS[idx] = upd; }
+      else { u.brand_template = tid; }
+      const tObj = BRAND_TEMPLATES.find(x => x.id === tid);
+      toast(`Brand template for ${u.store_name || u.email} set to ${(tObj && tObj.name) || tid}.`);
+      render();
+    } catch (e) { toast(e.message, "error"); render(); }
+  }
+
+  function openBrandTemplateGallery(targetUser) {
+    const list = BRAND_TEMPLATES.length ? BRAND_TEMPLATES : [];
+    const curId = targetUser ? (targetUser.brand_template || "") : "";
+    const heading = targetUser ? (`Brand Templates — ${targetUser.store_name || targetUser.email}`) : "Brand Templates (Live Previews)";
+    const cards = list.map(t => {
+      const active = targetUser && curId === t.id;
+      const pal = t.palette || {};
+      const swatches = ["primary", "accent", "background", "footer_bg"]
+        .map(k => pal[k])
+        .filter(Boolean)
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .map(col => `<span class="tpl-swatch" style="background:${esc(col)}" title="${esc(col)}"></span>`)
+        .join("");
+      const actionBtn = targetUser ? (active ? '<span class="pill pill-on">Assigned</span>' : `<button type="button" class="btn btn-sm btn-primary" data-pick-btpl="${esc(t.id)}">Assign</button>`) : "";
+      return `<div class="tpl-card${active ? " is-active" : ""}"><a href="${esc(t.preview_url)}" target="_blank" rel="noopener" class="tpl-thumb-link" title="Open full size"><img class="tpl-thumb" src="${esc(t.preview_url)}" alt="${esc(t.name)} preview" loading="lazy"></a><div class="tpl-meta"><div class="tpl-head"><strong>${esc(t.short_name || t.name)}</strong><span class="tpl-swatches">${swatches}</span></div><p class="small muted">${esc(t.description || "")}</p>${actionBtn ? `<div class="tpl-act">${actionBtn}</div>` : ""}</div></div>`;
+    }).join("");
+    modal(heading, '<p class="hint">Assign any Brand Template preset per SaaS user. Applying a preset updates their cover &amp; thumbnail style while keeping their store name, copyright, logo, and references intact. You can still fine-tune any user via Branding.</p><div class="tpl-gallery">' + (cards || '<p class="muted">No brand templates loaded.</p>') + '</div>', '<button type="button" class="btn" data-modal-close>Close</button>');
+    if (targetUser) {
+      const gal = $(".tpl-gallery");
+      if (gal) gal.addEventListener("click", async e => {
+        const btn = e.target.closest("button[data-pick-btpl]");
+        if (!btn) return;
+        btn.disabled = true;
+        await assignBrandTemplate(targetUser, btn.dataset.pickBtpl);
+        closeModal();
+      });
+    }
+  }
+
+
+  async function openBrandCustomizer(u) {
+    const label = u.store_name || u.email;
+    const dlg = modal(
+      `Brand Customizer — ${label}`,
+      '<p class="muted">Loading brand customizer…</p>',
+      '<button type="button" class="btn" data-modal-close>Close</button>'
+    );
+    dlg.classList.add("modal-wide");
+
+    let opts, state;
+    try {
+      [opts, state] = await Promise.all([
+        api(`/api/admin/brand-customizer/options?user_id=${encodeURIComponent(u.id)}`),
+        api(`/api/admin/users/${encodeURIComponent(u.id)}/brand-customizer`),
+      ]);
+    } catch (e) {
+      toast(e.message || "Could not load Brand Customizer", "error");
+      closeModal();
+      return;
+    }
+
+    const tpls = opts.templates || [];
+    const palettes = opts.palettes || [];
+    const fonts = state.fonts || opts.fonts || [];
+    const gradeStyles = opts.grade_badge_styles || [];
+    const pillShapes = opts.pill_shapes || [];
+    const sig = state.signature || {};
+    const cols = sig.colors || {};
+
+    const bodyHTML = `
+      <div class="bc-grid">
+        <div class="bc-controls">
+          <div class="bc-sec">
+            <label class="bc-lbl" for="bcTpl">Brand Template (14 Curated Presets)</label>
+            <select id="bcTpl" class="field">
+              ${tpls.map(t => `<option value="${esc(t.id)}"${t.id === state.brand_template ? " selected" : ""}>${esc(t.short_name || t.name)}</option>`).join("")}
+            </select>
+          </div>
+
+          <div class="bc-sec">
+            <div class="bc-sec-head">
+              <label class="bc-check"><input type="checkbox" id="bcPalOn"${sig.palette_override ? " checked" : ""}> <strong>Custom Color Palette</strong></label>
+              <button type="button" class="btn btn-sm btn-ghost" id="bcPalReset">Reset to template default</button>
+            </div>
+            <div class="bc-swatches" id="bcSwatches">
+              ${palettes.map(p => `<button type="button" class="bc-swatch-btn" data-pal="${esc(p.id)}" title="${esc(p.name)}"><span class="bc-sw-dots"><i style="background:${esc(p.primary)}"></i><i style="background:${esc(p.dark)}"></i><i style="background:${esc(p.accent)}"></i></span><span>${esc(p.name)}</span></button>`).join("")}
+            </div>
+            <div class="bc-colors-grid">
+              <label class="bc-col-item"><span>Primary</span><input type="color" id="bcPrimary" value="${esc(cols.primary || "#0A5C70")}"></label>
+              <label class="bc-col-item"><span>Dark / Footer</span><input type="color" id="bcDark" value="${esc(cols.dark || "#072F3B")}"></label>
+              <label class="bc-col-item"><span>Accent</span><input type="color" id="bcAccent" value="${esc(cols.accent || "#FF9F1C")}"></label>
+              <label class="bc-col-item"><span>Text</span><input type="color" id="bcText" value="${esc(cols.text || "#FFFFFF")}"></label>
+            </div>
+          </div>
+
+          <div class="bc-sec bc-two">
+            <div>
+              <label class="bc-lbl" for="bcTitleFont">Title Font</label>
+              <select id="bcTitleFont" class="field">
+                <option value="default">Template Default</option>
+                ${fonts.map(f => `<option value="${esc(f.id)}"${f.id === sig.title_font ? " selected" : ""}>${esc(f.label)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="bc-lbl" for="bcBodyFont">Body / Callout Font</label>
+              <select id="bcBodyFont" class="field">
+                <option value="default">Template Default</option>
+                ${fonts.map(f => `<option value="${esc(f.id)}"${f.id === sig.body_font ? " selected" : ""}>${esc(f.label)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="bc-sec bc-two">
+            <div>
+              <label class="bc-lbl" for="bcGradeStyle">Grade Badge Style</label>
+              <select id="bcGradeStyle" class="field">
+                ${gradeStyles.map(g => `<option value="${esc(g.id)}"${g.id === (sig.grade_badge_style || "default") ? " selected" : ""}>${esc(g.label)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="bc-lbl" for="bcPillShape">Pill Shape</label>
+              <select id="bcPillShape" class="field">
+                ${pillShapes.map(p => `<option value="${esc(p.id)}"${p.id === (sig.pill_shape || "pill") ? " selected" : ""}>${esc(p.label)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="bc-sec">
+            <label class="bc-check"><input type="checkbox" id="bcShowAK"${sig.show_answer_keys !== false ? " checked" : ""}> Show <strong>"ANSWER KEYS INCLUDED"</strong> callout</label>
+            <div class="bc-two" style="margin-top:8px">
+              <div>
+                <label class="bc-lbl" for="bcMktTop">Top Marketing Strip (optional)</label>
+                <input id="bcMktTop" class="field" type="text" maxlength="100" placeholder="NO PREP • JUST PRINT & GO!" value="${esc(sig.marketing_top || "")}">
+              </div>
+              <div>
+                <label class="bc-lbl" for="bcMktSub">Use-Case Line (optional)</label>
+                <input id="bcMktSub" class="field" type="text" maxlength="100" placeholder="CENTERS • MORNING WORK • EARLY FINISHERS" value="${esc(sig.marketing_sub || "")}">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bc-preview-col">
+          <div class="bc-prev-head">
+            <div>
+              <strong>Live Cover Preview</strong>
+              <div class="small muted">Store: ${esc(state.store_name || label)}</div>
+            </div>
+            <div id="bcLockStatus">
+              ${state.brand_locked ? '<span class="pill pill-on">Locked &amp; Synced</span>' : '<span class="pill">Not Locked Yet</span>'}
+            </div>
+          </div>
+          <div class="bc-prev-frame">
+            <img id="bcPrevImg" alt="Live custom brand cover preview">
+            <div id="bcPrevSpin" class="bc-prev-spin">Rendering preview…</div>
+          </div>
+          <p class="small muted" style="margin-top:8px">Saving locks this customized template to <strong>${esc(u.email)}</strong> in both <code>brand.json</code> and SQLite so every product they build uses this exact look.</p>
+        </div>
+      </div>
+    `;
+
+    const footHTML = `
+      <button type="button" class="btn" data-modal-close>Close</button>
+      <button type="button" class="btn btn-secondary" id="bcRefreshBtn">Live Preview</button>
+      <button type="button" class="btn btn-primary" id="bcSaveBtn">Save &amp; Lock to User</button>
+    `;
+
+    modal(`Brand Customizer — ${label}`, bodyHTML, footHTML);
+    dlg.classList.add("modal-wide");
+
+    let prevUrl = null;
+    let prevTimer = null;
+
+    function readForm() {
+      return {
+        brand_template: $("#bcTpl").value,
+        palette_override: $("#bcPalOn").checked,
+        palette: {
+          primary: $("#bcPrimary").value,
+          dark: $("#bcDark").value,
+          accent: $("#bcAccent").value,
+          text: $("#bcText").value,
+        },
+        title_font: $("#bcTitleFont").value,
+        body_font: $("#bcBodyFont").value,
+        grade_badge_style: $("#bcGradeStyle").value,
+        pill_shape: $("#bcPillShape").value,
+        show_answer_keys: $("#bcShowAK").checked,
+        marketing_top: $("#bcMktTop").value.trim(),
+        marketing_sub: $("#bcMktSub").value.trim(),
+      };
+    }
+
+    function syncTplDefaults(tid) {
+      const t = tpls.find(x => x.id === tid);
+      if (!t) return;
+      const dc = t.default_colors || {};
+      if (!$("#bcPalOn").checked) {
+        if (dc.primary) $("#bcPrimary").value = dc.primary;
+        if (dc.footer_bg) $("#bcDark").value = dc.footer_bg;
+        if (dc.accent) $("#bcAccent").value = dc.accent;
+        if (dc.title_text) $("#bcText").value = dc.title_text;
+      }
+      if (t.default_title_font && $("#bcTitleFont").querySelector(`option[value="${t.default_title_font}"]`)) {
+        $("#bcTitleFont").value = t.default_title_font;
+      }
+      if (t.default_body_font && $("#bcBodyFont").querySelector(`option[value="${t.default_body_font}"]`)) {
+        $("#bcBodyFont").value = t.default_body_font;
+      }
+    }
+
+    async function renderPreview() {
+      const spin = $("#bcPrevSpin");
+      const img = $("#bcPrevImg");
+      if (!spin || !img) return;
+      spin.style.display = "flex";
+      try {
+        const r = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/brand-customizer/preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(readForm()),
+          credentials: "same-origin",
+        });
+        if (!r.ok) {
+          let err = "Preview failed";
+          try { const j = await r.json(); err = j.error || err; } catch (_) {}
+          throw new Error(err);
+        }
+        const blob = await r.blob();
+        if (prevUrl) URL.revokeObjectURL(prevUrl);
+        prevUrl = URL.createObjectURL(blob);
+        img.src = prevUrl;
+      } catch (e) {
+        toast(e.message || "Preview failed", "error");
+      } finally {
+        if (spin) spin.style.display = "none";
+      }
+    }
+
+    function schedulePreview() {
+      clearTimeout(prevTimer);
+      prevTimer = setTimeout(renderPreview, 220);
+    }
+
+    $("#bcTpl").addEventListener("change", () => { syncTplDefaults($("#bcTpl").value); schedulePreview(); });
+    $("#bcPalOn").addEventListener("change", schedulePreview);
+    ["#bcPrimary", "#bcDark", "#bcAccent", "#bcText"].forEach(sel => {
+      $(sel).addEventListener("input", () => { $("#bcPalOn").checked = true; schedulePreview(); });
+    });
+    ["#bcTitleFont", "#bcBodyFont", "#bcGradeStyle", "#bcPillShape", "#bcShowAK"].forEach(sel => {
+      $(sel).addEventListener("change", schedulePreview);
+    });
+    $("#bcSwatches").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-pal]");
+      if (!btn) return;
+      const p = palettes.find(x => x.id === btn.dataset.pal);
+      if (!p) return;
+      $("#bcPalOn").checked = true;
+      $("#bcPrimary").value = p.primary;
+      $("#bcDark").value = p.dark;
+      $("#bcAccent").value = p.accent;
+      $("#bcText").value = p.text;
+      schedulePreview();
+    });
+    $("#bcPalReset").addEventListener("click", () => {
+      $("#bcPalOn").checked = false;
+      syncTplDefaults($("#bcTpl").value);
+      schedulePreview();
+    });
+    $("#bcRefreshBtn").addEventListener("click", renderPreview);
+
+    $("#bcSaveBtn").addEventListener("click", async () => {
+      const btn = $("#bcSaveBtn");
+      btn.disabled = true;
+      btn.textContent = "Saving & Locking…";
+      try {
+        const res = await api(`/api/admin/users/${encodeURIComponent(u.id)}/brand-customizer/save`, "POST", readForm());
+        if (res && res.user) {
+          const idx = USERS.findIndex(x => x.id === u.id);
+          if (idx >= 0) USERS[idx] = res.user;
+        }
+        toast(`Saved & locked custom brand template for ${label}.`);
+        render();
+        closeModal();
+      } catch (e) {
+        toast(e.message || "Could not save custom brand", "error");
+        btn.disabled = false;
+        btn.textContent = "Save & Lock to User";
+      }
+    });
+
+    renderPreview();
+  }
+
   function wire() {
     if (!$("#admRows")) return;
     if ($("#admNew")) $("#admNew").addEventListener("click", createUser);
@@ -658,14 +1053,27 @@
     });
     if ($("#admAuditBtn")) $("#admAuditBtn").addEventListener("click", audit);
     if ($("#admSettingsBtn")) $("#admSettingsBtn").addEventListener("click", openSettings);
+    if ($("#admTplPreviewBtn")) $("#admTplPreviewBtn").addEventListener("click", () => openTemplateGallery(null));
+    if ($("#admBrandTplPreviewBtn")) $("#admBrandTplPreviewBtn").addEventListener("click", () => openBrandTemplateGallery(null));
     if ($("#admQ")) $("#admQ").addEventListener("input", render);
     const body = $("#admRows");
+    body.addEventListener("change", e => {
+      const sel = e.target.closest("select[data-act=\"tpl\"], select[data-act=\"btpl\"]");
+      if (!sel) return;
+      const tr = sel.closest("[data-id]");
+      const u = USERS.find(x => x.id === (tr && tr.dataset.id));
+      if (!u) return;
+      if (sel.dataset.act === "btpl") { if (sel.value) assignBrandTemplate(u, sel.value); } else { assignTemplate(u, sel.value); }
+    });
     body.addEventListener("click", e => {
       const b = e.target.closest("button[data-act]");
       if (!b) return;
-      const tr = b.closest("tr");
-      const u = USERS.find(x => x.id === tr.dataset.id);
+      const tr = b.closest("[data-id]");
+      const u = USERS.find(x => x.id === (tr && tr.dataset.id));
       if (!u) return;
+      if (b.dataset.act === "tpl-preview") { openTemplateGallery(u); return; }
+      if (b.dataset.act === "btpl-preview") { openBrandTemplateGallery(u); return; }
+      if (b.dataset.act === "btpl-custom") { openBrandCustomizer(u); return; }
       if (b.dataset.act === "catalog") {
         if (OW.catalog) OW.catalog.openFor(u.id);
         return;

@@ -16,7 +16,7 @@ EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
 EDITABLE = ("store_name", "tpt_url", "notes", "status", "role", "daily_limit",
             "plan", "monthly_limit", "bonus_credits",
             "must_change_password", "drive_folder_name", "drive_email",
-            "drive_folder_id", "drive_permission")
+            "drive_folder_id", "drive_permission", "activity_template", "brand_template")
 
 
 def _now() -> str:

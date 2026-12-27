@@ -1,0 +1,30 @@
+{
+  "id": "dashed-grid",
+  "order": 1,
+  "name": "Dashed Grid",
+  "short_name": "1. Dashed Grid",
+  "description": "Solid outer + inner dashed frame, left bold title with rounded pill skill badge, and shaded-header rounded grid.",
+  "layout_mode": "single",
+  "frame": "double_dashed",
+  "header_style": "left_badge",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Date"
+  ],
+  "work_box": {
+    "x": 56,
+    "y": 196,
+    "w": 704,
+    "h": 786
+  },
+  "container": {
+    "style": "rounded_table",
+    "header_fill": "#F3F3F3",
+    "radius": 14
+  },
+  "footer_style": "inside_clean",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

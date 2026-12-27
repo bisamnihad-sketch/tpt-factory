@@ -1,0 +1,32 @@
+{
+  "id": "editorial-collage-grid",
+  "order": 3,
+  "name": "3. Framed Editorial Collage",
+  "short_name": "3. Editorial Collage",
+  "description": "Crisp white framed editorial header with black headline block, sunny gold + lavender accents, asymmetric 3-pane preview collage, and bottom-right count block.",
+  "layout": "editorial-collage-grid",
+  "signature": {
+    "template": "editorial-collage-grid",
+    "colors": {
+      "primary": "#111111",
+      "accent": "#C69AF5",
+      "accent_text": "#FFFFFF",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#111111",
+      "footer_text": "#FFFFFF",
+      "ink": "#111111"
+    },
+    "title_font": "Poppins",
+    "body_font": "Montserrat",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 800,
+    "badge": "box",
+    "footer": "corner-tag",
+    "footer_pos": "bottom",
+    "frame": true,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

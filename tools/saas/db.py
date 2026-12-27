@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS users (
     bonus_credits       INTEGER NOT NULL DEFAULT 0,
     must_change_password INTEGER NOT NULL DEFAULT 1,
     look_setup_at       TEXT NOT NULL DEFAULT '',      -- '' until the seller finishes the look step
+    activity_template   TEXT NOT NULL DEFAULT 'classic-default',
+    brand_template      TEXT NOT NULL DEFAULT '',
     notes               TEXT NOT NULL DEFAULT '',
     drive_folder_name   TEXT NOT NULL DEFAULT '',
     drive_email         TEXT NOT NULL DEFAULT '',
@@ -132,6 +134,8 @@ def now_iso() -> str:
 # Additive columns only: ALTER TABLE ... ADD COLUMN is safe on an existing DB and
 # leaves every row exactly as it was. Keep the declarations in sync with SCHEMA.
 MIGRATIONS = (
+    ("users", "activity_template", "TEXT NOT NULL DEFAULT 'classic-default'"),
+    ("users", "brand_template", "TEXT NOT NULL DEFAULT ''"),
     ("users", "look_setup_at", "TEXT NOT NULL DEFAULT ''"),
     ("users", "plan", "TEXT NOT NULL DEFAULT 'custom'"),
     ("users", "monthly_limit", "INTEGER NOT NULL DEFAULT -1"),

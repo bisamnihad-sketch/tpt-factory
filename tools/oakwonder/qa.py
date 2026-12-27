@@ -55,7 +55,7 @@ def run(d: Path) -> int:
     ok(len(set(_km.values())) == n_keys, "each keyed activity mapped to its own key page")
     for p, title, *_ in meta["TOC"]:
         if int(p) not in _km: continue
-        k = _km[int(p)]; ok(title.split()[0] in texts[k - 1], f"key p{k} repeats activity p{p} '{title}'")
+        k = _km[int(p)]; ok(title.split()[0].lower() in texts[k - 1].lower(), f"key p{k} repeats activity p{p} '{title}'")
     allt = " ".join(texts)
     listing = (d / "listing.md").read_text(encoding="utf-8") if (d / "listing.md").exists() else ""
     ok(bool(listing), "listing.md present")
@@ -69,8 +69,11 @@ def run(d: Path) -> int:
     # the seller's own store name is not product content: a tenant called "AraCraft Co" must not
     # fail the "craft" rule, and a store named "... Digital ..." must not fail "digital-only".
     scan = allt + " " + listing
-    for n in sorted(NAMES, key=len, reverse=True):
-        scan = scan.replace(n, " ")
+    for n in sorted({x.strip() for x in NAMES if x and x.strip()}, key=len, reverse=True):
+        parts = n.split()
+        if parts:
+            pat = r"\s+".join(re.escape(w) for w in parts)
+            scan = re.sub(pat, " ", scan, flags=re.I)
     # A promise that the packet has NO crafts must not read as craft content: the seller's own
     # no-prep claim ("No crafts, no cutting, no extra materials") failed this rule on a packet
     # that is exactly what it promises. Drop negated mentions, then scan what is left.

@@ -1,0 +1,32 @@
+{
+  "id": "split-right",
+  "order": 11,
+  "name": "11. Mint & Sky Split Right",
+  "short_name": "11. Mint & Sky Split Right",
+  "description": "Fresh light sky-blue and mint-teal right sidebar with scalloped Grade medallion seal, bold page count, and 2 stacked light grey wood worksheet panels on the left.",
+  "layout": "split-right",
+  "signature": {
+    "template": "split-right",
+    "colors": {
+      "primary": "#C4ECFA",
+      "accent": "#1DAD92",
+      "accent_text": "#FFFFFF",
+      "title_text": "#0C364E",
+      "background": "#FFFFFF",
+      "footer_bg": "#0C364E",
+      "footer_text": "#FFFFFF",
+      "ink": "#0C364E"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

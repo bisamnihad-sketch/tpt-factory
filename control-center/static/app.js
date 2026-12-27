@@ -207,7 +207,7 @@
   const api_data = { loadTerms, invalidateTerms: () => { termsCache.at = 0; } };
 
   /* ------------------------------------------------------------ panels */
-  const TABS = ["discover", "orders", "products", "bundles"];
+  const TABS = ["discover", "orders", "products"];
 
   /* Who is signed in: shows the account block, unlocks the Admin tab for the
      owner, and forces a password change when the account still has a temp one. */
@@ -217,16 +217,18 @@
     OW.me = me;
 
     if (me.role === "owner") {
-      if (!TABS.includes("settings")) TABS.push("settings");
+      if (!TABS.includes("bundles")) TABS.push("bundles");
       if (!TABS.includes("admin")) TABS.push("admin");
       if (!TABS.includes("catalog")) TABS.push("catalog");
     }
+    const btab = $("#tabbundles");
+    if (btab) btab.hidden = me.role !== "owner";
     const tab = $("#tabadmin");
     if (tab) tab.hidden = me.role !== "owner";
     const ctab = $("#tabcatalog");
     if (ctab) ctab.hidden = me.role !== "owner";
     const stab = $("#tabsettings");
-    if (stab) stab.hidden = me.role !== "owner";
+    if (stab) stab.hidden = true;
     const rsep = $("#railAdminSep");
     if (rsep) rsep.hidden = me.role !== "owner";
     const pull = $("#tspull");                 // owner-only research tools
@@ -389,6 +391,19 @@
     });
     $$(".panel").forEach(p => p.classList.toggle("on", p.id === name));
     document.body.dataset.panel = name;
+    const TOPBAR_META = {
+      discover: ["Workspace", "Discover"],
+      orders: ["Workspace", "Orders & Live Builds"],
+      products: ["Workspace", "Products"],
+      bundles: ["Workspace", "Bundle Organizer"],
+      settings: ["Admin & Brand", "Brand Studio"],
+      admin: ["Admin & Brand", "Users & Operations"],
+      catalog: ["Admin & Brand", "Catalogue"],
+    };
+    const tbMeta = TOPBAR_META[name] || ["Workspace", name];
+    const tbK = $("#topbarKicker"), tbT = $("#topbarTitle");
+    if (tbK) tbK.textContent = tbMeta[0];
+    if (tbT) tbT.textContent = tbMeta[1];
     store.set("ow.panel", name);
     // overlays belong to the tab that opened them
     const detail = document.getElementById("pdet");
@@ -453,6 +468,27 @@
     document.addEventListener("keydown", e => {
       if (e.key === "Escape" && document.body.classList.contains("rail-open")) setRailOpen(false);
     });
+    const appShell = $("#appShell");
+    const cbtn = $("#railCollapseBtn");
+    if (appShell && store.get("ow.railCollapsed", false)) appShell.classList.add("rail-collapsed");
+    if (cbtn && appShell) {
+      cbtn.addEventListener("click", () => {
+        const on = appShell.classList.toggle("rail-collapsed");
+        store.set("ow.railCollapsed", on);
+        cbtn.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    const rNew = $("#railNewOrder");
+    if (rNew) {
+      rNew.addEventListener("click", () => {
+        showPanel("orders");
+        setTimeout(() => {
+          const card = $("#orderFormCard");
+          const tog = $("#toggleOrderForm");
+          if (card && card.hidden && tog) tog.click();
+        }, 40);
+      });
+    }
     const mbtn = $("#mobileMenuBtn");
     const mscrim = $("#railScrim");
     if (mbtn) mbtn.addEventListener("click", () => setRailOpen(!($("#rail") && $("#rail").classList.contains("is-open"))));

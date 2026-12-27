@@ -1,0 +1,32 @@
+{
+  "id": "crimson-bookend-desk",
+  "order": 5,
+  "name": "5. Bold Bookend & Warm Desk",
+  "short_name": "5. Bold Bookend Desk",
+  "description": "Matching crimson top and bottom bars bookending a tall condensed black title strip, warm honey-oak desk with angled pages, and emerald count pill.",
+  "layout": "crimson-bookend-desk",
+  "signature": {
+    "template": "crimson-bookend-desk",
+    "colors": {
+      "primary": "#CC251C",
+      "accent": "#1BA84F",
+      "accent_text": "#FFFFFF",
+      "title_text": "#111111",
+      "background": "#FFFFFF",
+      "footer_bg": "#CC251C",
+      "footer_text": "#FFFFFF",
+      "ink": "#111111"
+    },
+    "title_font": "BarlowCondensed",
+    "body_font": "Montserrat",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 700,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "doodle-margin-frame",
+  "order": 4,
+  "name": "Doodle Margin Frame",
+  "short_name": "4. Doodle Margin Frame",
+  "description": "Line-art doodle border along left, right, and bottom margins, bubble display title, rounded Name pill, and circular seller store badge.",
+  "layout_mode": "single",
+  "frame": "doodle_margins",
+  "header_style": "bubble_with_badge",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name"
+  ],
+  "work_box": {
+    "x": 88,
+    "y": 188,
+    "w": 640,
+    "h": 742
+  },
+  "container": {
+    "style": "rounded_cards",
+    "radius": 14
+  },
+  "footer_style": "doodle_bottom",
+  "supports_brand_logo": false,
+  "supports_brand_badge": true
+}

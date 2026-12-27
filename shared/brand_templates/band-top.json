@@ -1,0 +1,32 @@
+{
+  "id": "band-top",
+  "order": 7,
+  "name": "7. Deep Teal Top Band",
+  "short_name": "7. Deep Teal Top Band",
+  "description": "Deep teal header band with midnight-teal marketing strip, tangerine-gold accent, clean light grey wood desk with 2 worksheets, child hand, and unified footer.",
+  "layout": "band-top",
+  "signature": {
+    "template": "band-top",
+    "colors": {
+      "primary": "#0A5C70",
+      "accent": "#FF9F1C",
+      "accent_text": "#063B48",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#063B48",
+      "footer_text": "#FFFFFF",
+      "ink": "#063B48"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

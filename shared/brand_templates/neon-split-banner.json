@@ -1,0 +1,32 @@
+{
+  "id": "neon-split-banner",
+  "order": 2,
+  "name": "2. Neon Dark Banner & 2-Up Split",
+  "short_name": "2. Neon Dark Split",
+  "description": "Jet-black header with electric cyan headline, hot-magenta subtitle ribbon, 2-panel whitewashed wood split, and bold black bottom bar.",
+  "layout": "neon-split-banner",
+  "signature": {
+    "template": "neon-split-banner",
+    "colors": {
+      "primary": "#0B0B0D",
+      "accent": "#EC2A90",
+      "accent_text": "#FFFFFF",
+      "title_text": "#38DFEA",
+      "background": "#F5F6F7",
+      "footer_bg": "#0B0B0D",
+      "footer_text": "#FFFFFF",
+      "ink": "#0B0B0D"
+    },
+    "title_font": "Baloo2",
+    "body_font": "Poppins",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 700,
+    "badge": "ribbon",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": true,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

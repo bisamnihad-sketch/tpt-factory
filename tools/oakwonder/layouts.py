@@ -33,9 +33,10 @@ from . import pageprint
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 W = 1600
+from .brand_layouts import BRAND_LAYOUT_NAMES, BRAND_RENDERERS
 TEMPLATES = ["band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border", "minimal-clean",
              "split-right", "diagonal-split", "center-band", "corner-tabs", "stacked-cards", "badge-hero",
-             "from-store", "interior-3up"]
+             "from-store", "interior-3up", *BRAND_LAYOUT_NAMES]
 FONT_DIRS = [HERE / "fonts", ROOT / "brand-vault" / "fonts", ROOT / "control-center" / "static" / "fonts"]
 
 # ------------------------------------------------------------------ fonts
@@ -587,13 +588,105 @@ def _title_lines(asset, S):
     return [S.case(l.strip()) for l in asset["title"].split("|") if l.strip()]
 
 def t_band_top(asset, base, S, H, right):
-    lines = _title_lines(asset, S); HB = S.hb(480 if len(lines) > 1 else 410)
-    c = Image.new("RGB", (W, H), S.primary)
-    ty = draw_title(c, (70, 34, W - 70, HB - 150), lines, S, S.title_on_primary)
-    badge(c, W / 2, (ty + HB) / 2 + 4, S.case(asset["sub"]), S, W - 200, behind=S.primary)
-    c.paste(photo(asset, base, W, H - FH - HB, S=S), (0, HB))
-    ImageDraw.Draw(c).rectangle([0, HB - 3, W, HB + 3], fill=S.accent)
-    footer(c, H - FH, FH, S, right); return c
+    from . import brand_layouts as BL
+
+    lines = _title_lines(asset, S)
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+
+    # Vibrant high-contrast TpT default palette for band-top (honors custom seller colors when explicitly set)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+    has_custom_footer = bool(raw_sig.get("footer_bg")) and str(raw_sig.get("footer_bg")).upper() not in ("#1F2429",)
+
+    _ov = BL.resolve_brand_overrides(S, primary=(10, 92, 112), dark=(7, 47, 59), accent=(255, 159, 28), text=(255, 255, 255),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent, has_custom_footer=has_custom_footer)
+    prim, acc, foot_bg, title_col = _ov["primary"], _ov["accent"], _ov["dark"], _ov["text"]
+    bar_col = foot_bg if _ov["override"] else tuple(max(0, int(ch * 0.64)) for ch in prim)
+    acc_ink = _ov["accent_ink"]
+
+    micro_h = int(H * 0.054)
+    HB = S.hb((520 if len(lines) > 1 else 455))
+    c = Image.new("RGB", (W, H), prim)
+    d = ImageDraw.Draw(c)
+
+    # 1. Top deep-teal marketing strip: NO PREP • JUST PRINT & GO! • ANSWER KEYS INCLUDED
+    d.rectangle([0, 0, W, micro_h], fill=bar_col)
+    top_mkt = BL.join_mkt(hook_l, hook_r)
+    f_mk = BL._fit_single_line(top_mkt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 76, int(micro_h * 0.56))
+    BL._draw_centered_text(d, W / 2, micro_h / 2, top_mkt, f_mk, (255, 255, 255))
+
+    # 2. Bold signature title + vibrant tangerine-gold teacher use-case pill
+    ty = draw_title(c, (70, micro_h + 22, W - 70, HB - 134), lines, S, title_col)
+    d = ImageDraw.Draw(c)
+    uc_txt = S.case(use_cases)
+    pill_h = 84
+    pill_cy = int((ty + HB) / 2) + 2
+    f_uc = BL._fit_single_line(uc_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 210, int(pill_h * 0.56))
+    pill_w = min(W - 120, int(f_uc.getlength(uc_txt)) + 84)
+    px0, py0 = (W - pill_w) // 2, pill_cy - pill_h // 2
+    d.rounded_rectangle([px0, py0, px0 + pill_w, py0 + pill_h], radius=BL.pill_radius(S, pill_h), fill=acc)
+    BL._draw_centered_text(d, W / 2, pill_cy, uc_txt, f_uc, acc_ink)
+
+    # 3. Clean uncluttered light grey wood desk + 2 crisp angled interior worksheet pages + realistic child's hand
+    desk_h = H - FH - HB
+    desk = BL._clean_light_grey_wood(W, desk_h)
+    pages = BL._collect_pages(asset, base, want=2)
+    if len(pages) >= 2:
+        BL._paste_page_card(
+            desk, pages[0], int(W * 0.295), int(desk_h * 0.515),
+            int(W * 0.445), angle=4.6, border_col=(242, 242, 242), border_w=4, shadow_alpha=120,
+        )
+        BL._paste_page_card(
+            desk, pages[1], int(W * 0.705), int(desk_h * 0.505),
+            int(W * 0.445), angle=-4.2, border_col=(242, 242, 242), border_w=4, shadow_alpha=120,
+        )
+    elif pages:
+        BL._paste_page_card(
+            desk, pages[0], int(W * 0.50), int(desk_h * 0.51),
+            int(W * 0.54), angle=-2.0, border_col=(242, 242, 242), border_w=4, shadow_alpha=120,
+        )
+
+    if len(pages) >= 2:
+        _hand_tip = BL._page_content_point(int(W * 0.705), int(desk_h * 0.505), int(W * 0.445), -4.2)
+        _hand_w = int(W * 0.445 * 0.79)
+    elif pages:
+        _hand_tip = BL._page_content_point(int(W * 0.50), int(desk_h * 0.51), int(W * 0.54), -2.0)
+        _hand_w = int(W * 0.54 * 0.79)
+    else:
+        _hand_tip = (int(W * 0.78), int(desk_h * 0.78))
+        _hand_w = int(W * 0.34)
+    BL._paste_hand_tip(desk, _hand_tip, _hand_w, angle=20.0, shadow_alpha=72, desat=0.93)
+    c.paste(desk, (0, HB))
+
+    # 4. Crisp vibrant accent divider + bold matching deep-teal footer (Store Name left, Grade • Page Count pill right)
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, HB - 4, W, HB + 4], fill=acc)
+
+    fy0 = H - FH
+    pad_x = 36
+    d.rectangle([0, fy0, W, H], fill=foot_bg)
+    d.rectangle([0, fy0, W, fy0 + 5], fill=acc)
+
+    gp_txt = BL.format_grade_pages(S, grade_badge, pages_lbl)
+    gp_h = int(FH * 0.62)
+    gp_y0 = fy0 + (FH - gp_h) // 2 + 2
+    f_gp = BL._fit_single_line(gp_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), int(W * 0.44), int(gp_h * 0.56))
+    gp_w = min(int(W * 0.48), int(f_gp.getlength(gp_txt)) + 56)
+    gp_x0 = W - pad_x - gp_w
+    if BL.grade_badge_style(S) == "plain":
+        BL._draw_centered_text(d, (gp_x0 + W - pad_x) / 2, gp_y0 + gp_h / 2, gp_txt, f_gp, _ov["dark_ink"])
+    else:
+        d.rounded_rectangle([gp_x0, gp_y0, W - pad_x, gp_y0 + gp_h], radius=BL.pill_radius(S, gp_h), fill=acc)
+        BL._draw_centered_text(d, (gp_x0 + W - pad_x) / 2, gp_y0 + gp_h / 2, gp_txt, f_gp, acc_ink)
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=W - 125, cy=HB + 115, diam=190, gold=acc, plum=prim, ink=foot_bg)
+
+    store_txt = (S.store or "MY STORE").upper()
+    store_max_w = gp_x0 - pad_x - 32
+    f_st = BL._fit_single_line(store_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), store_max_w, int(FH * 0.44))
+    BL._draw_left_text(d, pad_x, fy0 + FH / 2 + 2, store_txt, f_st, (255, 255, 255))
+    return c
 
 def t_band_bottom(asset, base, S, H, right):
     lines = _title_lines(asset, S); HB = S.hb(470 if len(lines) > 1 else 400)
@@ -606,24 +699,130 @@ def t_band_bottom(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_split_side(asset, base, S, H, right):
-    lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
-    PW = int(W * (0.30 if len(asset["pages"]) > 1 else 0.40)); c = Image.new("RGB", (W, H), S.primary)
-    c.paste(photo(asset, base, W - PW, H - FH, S=S, pad=0.045), (PW, 0))
-    ImageDraw.Draw(c).rectangle([PW - 3, 0, PW + 3, H - FH], fill=S.accent)
-    top = int((H - FH) * 0.08)
-    ty = draw_title(c, (60, top, PW - 50, int((H - FH) * 0.66)), lines, S, S.title_on_primary, align="left", start=420)
-    # badge: stacked words fit the panel; wrap the subtitle into up to 3 short lines
-    words = S.case(asset["sub"]).split(); rows, cur = [], ""
-    fB = S.bf(50)
-    for w_ in words:
-        t = (cur + " " + w_).strip()
-        if fB.getlength(t) > PW - 190 and cur: rows.append(cur); cur = w_
-        else: cur = t
-    rows.append(cur)
-    y = ty + 70
-    for r in rows[:3]:
-        y = badge(c, 60, y + 40, r, S, PW - 110, size=50, anchor="left", behind=S.primary) + 14
-    footer(c, H - FH, FH, S, right); return c
+    from . import brand_layouts as BL
+
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Bold, vibrant Royal Berry-Plum + Sunny Gold default palette (honors custom seller colors if explicitly set)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+    has_custom_footer = bool(raw_sig.get("footer_bg")) and str(raw_sig.get("footer_bg")).upper() not in ("#1F2429",)
+
+    _ov = BL.resolve_brand_overrides(S, primary=(74, 25, 98), dark=(45, 14, 61), accent=(255, 183, 3), text=(255, 255, 255),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent, has_custom_footer=has_custom_footer)
+    prim, acc, foot_bg, title_col = _ov["primary"], _ov["accent"], _ov["dark"], _ov["text"]
+    coral = acc if _ov["override"] else (230, 57, 106)
+    acc_ink = _ov["accent_ink"]
+
+    div_w = 12
+    PW = int(W * 0.415)
+    RW = W - PW - div_w
+    panel_top_h = (H - div_w) // 2
+    panel_bot_h = H - div_w - panel_top_h
+
+    c = Image.new("RGB", (W, H), (255, 255, 255))
+    d = ImageDraw.Draw(c)
+
+    # 1. Left vibrant vertical sidebar
+    d.rectangle([0, 0, PW, H], fill=prim)
+    pad = 44
+    inner_w = PW - 2 * pad
+
+    # Massive bold stacked Title commanding the top of the sidebar
+    y = int(H * 0.058)
+    title_lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
+    if len(title_lines) >= 3:
+        title_lines = [title_lines[0], " ".join(title_lines[1:])]
+    title_box_y1 = int(H * 0.41)
+    ty = draw_title(c, (pad, y, PW - pad, title_box_y1), title_lines, S, title_col, align="left", start=290)
+    d = ImageDraw.Draw(c)
+    # Crisp sunny-gold accent rule separating title from marketing callouts
+    rule_y = ty + int(H * 0.024)
+    d.rounded_rectangle([pad, rule_y, pad + int(inner_w * 0.42), rule_y + 8], radius=4, fill=acc)
+    y = rule_y + int(H * 0.034)
+
+    if hook_r:
+        ak_h = int(H * 0.046)
+        f_ak = BL._fit_single_line(hook_r, lambda sz: font(S.s["body_font"], sz, 800, S.extra), inner_w - 36, int(ak_h * 0.48))
+        d.rounded_rectangle([pad, y, PW - pad, y + ak_h], radius=BL.pill_radius(S, ak_h, default_r=16), fill=coral)
+        BL._draw_centered_text(d, PW / 2, y + ak_h / 2, hook_r, f_ak, BL._auto_ink_rgb(coral))
+        y += ak_h + int(H * 0.034)
+
+    # Crisp scannable use-case checklist: CENTERS / MORNING WORK / EARLY FINISHERS
+    uc_items = [it.strip() for it in use_cases.split("•") if it.strip()][:3]
+    row_h = int(H * 0.044)
+    f_item = BL._fit_single_line(
+        max(uc_items, key=len) if uc_items else "EARLY FINISHERS",
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        inner_w - 44,
+        int(row_h * 0.62),
+    )
+    for item in uc_items:
+        dot_r = 9
+        cy_i = y + row_h // 2
+        d.ellipse([pad + 4, cy_i - dot_r, pad + 4 + dot_r * 2, cy_i + dot_r], fill=acc)
+        BL._draw_left_text(d, pad + 34, cy_i, item, f_item, (255, 255, 255))
+        y += row_h + 6
+
+    # Bottom brand anchor inside left sidebar + Grade & Page Count pill just above it
+    store_bar_h = int(H * 0.095)
+    sb_y0 = H - store_bar_h
+
+    gp_h = int(H * 0.052)
+    gp_y0 = sb_y0 - gp_h - int(H * 0.028)
+    gp_txt = BL.format_grade_pages(S, grade_badge, pages_lbl)
+    f_gp = BL._fit_single_line(gp_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), inner_w - 36, int(gp_h * 0.48))
+    if BL.grade_badge_style(S) == "plain":
+        BL._draw_centered_text(d, PW / 2, gp_y0 + gp_h / 2, gp_txt, f_gp, title_col)
+    else:
+        d.rounded_rectangle([pad, gp_y0, PW - pad, gp_y0 + gp_h], radius=BL.pill_radius(S, gp_h), fill=(255, 255, 255))
+        BL._draw_centered_text(d, PW / 2, gp_y0 + gp_h / 2, gp_txt, f_gp, foot_bg)
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=W - 120, cy=118, diam=185, gold=acc, plum=prim, ink=foot_bg)
+
+    # Bold Store Name anchor at bottom-left (no "Created by")
+    d.rectangle([0, sb_y0, PW, H], fill=foot_bg)
+    d.rectangle([0, sb_y0, PW, sb_y0 + 5], fill=acc)
+    store_txt = (S.store or "MY STORE").upper()
+    f_st = BL._fit_single_line(store_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), inner_w, int(store_bar_h * 0.40))
+    BL._draw_centered_text(d, PW / 2, sb_y0 + store_bar_h / 2 + 2, store_txt, f_st, (255, 255, 255))
+
+    # 2. Right side — 2 stacked interior panels on clean light grey wood desk + realistically scaled props + child hand on BOTH
+    def _build_interior_panel(pg_img, ph_px: int, pg_angle: float, hand_angle: float, is_top: bool):
+        panel = BL._clean_light_grey_wood(RW, ph_px)
+        pg_w = min(int(RW * 0.70), int((ph_px * 0.87) / 1.294))
+
+        # Subtle, realistically scaled photographed classroom flat-lay props tucked in outer corners beneath worksheets
+        if is_top:
+            BL._paste_prop_sprite(panel, "prop-crayons-no-orange.png", int(RW * 0.06), int(ph_px * 0.14), int(pg_w * 0.28), angle=-18, shadow_alpha=54, desat=0.80)
+            BL._paste_prop_sprite(panel, "prop-tape.png", int(RW * 0.93), int(ph_px * 0.14), int(pg_w * 0.24), angle=14, shadow_alpha=52, desat=0.84)
+        else:
+            BL._paste_prop_sprite(panel, "prop-pencil-single.png", int(RW * 0.075), int(ph_px * 0.85), int(pg_w * 0.14), angle=-24, shadow_alpha=54, desat=0.84)
+            BL._paste_prop_sprite(panel, "prop-crayons-no-orange.png", int(RW * 0.93), int(ph_px * 0.14), int(pg_w * 0.26), angle=162, shadow_alpha=52, desat=0.80)
+
+        BL._paste_page_card(
+            panel, pg_img, int(RW * 0.47), int(ph_px * 0.50),
+            pg_w, angle=pg_angle, border_col=(242, 242, 242), border_w=4, shadow_alpha=118,
+        )
+        # One child hand only, on the bottom activity panel. Never on the top What's Included panel.
+        if not is_top:
+            tip = BL._page_content_point(int(RW * 0.47), int(ph_px * 0.50), pg_w, pg_angle, fx=0.80, fy=0.82)
+            BL._paste_hand_tip(panel, tip, int(pg_w * 0.79), angle=20.0, shadow_alpha=72, desat=0.93)
+        return panel
+
+    pg_top = pages[0]
+    pg_bot = pages[1] if len(pages) >= 2 else pages[0]
+
+    c.paste(_build_interior_panel(pg_top, panel_top_h, 2.8, 8.0, True), (PW + div_w, 0))
+    c.paste(_build_interior_panel(pg_bot, panel_bot_h, -2.6, 5.5, False), (PW + div_w, panel_top_h + div_w))
+
+    # Crisp white vertical & horizontal dividers
+    d = ImageDraw.Draw(c)
+    d.rectangle([PW, 0, PW + div_w, H], fill=(255, 255, 255))
+    d.rectangle([PW, panel_top_h, W, panel_top_h + div_w], fill=(255, 255, 255))
+    return c
 
 def t_full_photo_overlay(asset, base, S, H, right):
     """Full-bleed photo with the title on a rounded card above it.
@@ -648,41 +847,425 @@ def t_full_photo_overlay(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_frame_border(asset, base, S, H, right):
-    lines = _title_lines(asset, S); B = 46
-    c = Image.new("RGB", (W, H), S.primary); d = ImageDraw.Draw(c)
-    d.rounded_rectangle([B, B, W - B, H - FH - B // 2], 36, fill=S.bg)
-    TH = 400 if len(lines) > 1 else 320
-    draw_title(c, (B + 70, B + 36, W - B - 70, B + TH - 10), lines, S, S.title_on_bg)
-    py0 = B + TH; by = H - FH - B // 2 - 130
-    pim = photo(asset, base, W - 2 * B - 80, by - py0 - 30, S=S, pad=0.04)
-    rounded_paste(c, pim, (B + 40, py0), 28)
-    badge(c, W / 2, by + 62, S.case(asset["sub"]), S, W - 2 * B - 120, size=62)
-    footer(c, H - FH, FH, S, right); return c
+    from . import brand_layouts as BL
+
+    lines = _title_lines(asset, S)
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Warm, refined Soft Red + Warm Cream default palette (honors custom seller colors when explicitly set)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+    has_custom_footer = bool(raw_sig.get("footer_bg")) and str(raw_sig.get("footer_bg")).upper() not in ("#1F2429",)
+
+    _ov = BL.resolve_brand_overrides(S, primary=(204, 78, 78), dark=(150, 46, 46), accent=(244, 185, 86), text=(38, 30, 32),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent, has_custom_footer=has_custom_footer)
+    prim, acc, foot_bg = _ov["primary"], _ov["accent"], _ov["dark"]
+    cream = (255, 253, 249)
+    ink_title = _ov["text"] if (_ov["override"] and (0.299*_ov["text"][0]+0.587*_ov["text"][1]+0.114*_ov["text"][2]) < 180) else (38, 30, 32)
+    acc_ink = _ov["accent_ink"]
+
+    B = 40
+    c = Image.new("RGB", (W, H), prim)
+    d = ImageDraw.Draw(c)
+
+    # Crisp double-framed outer border + warm cream inner canvas
+    frame_y1 = H - FH - B // 2
+    d.rounded_rectangle([B - 6, B - 6, W - B + 6, frame_y1 + 6], 40, fill=acc)
+    d.rounded_rectangle([B, B, W - B, frame_y1], 34, fill=cream)
+
+    # 1. Top framed marketing strip inside the card: NO PREP • JUST PRINT & GO! • ANSWER KEYS INCLUDED
+    strip_h = int(H * 0.048)
+    d.rounded_rectangle([B, B, W - B, B + strip_h + 24], 34, fill=foot_bg)
+    d.rectangle([B, B + strip_h, W - B, B + strip_h + 28], fill=cream)
+    top_mkt = BL.join_mkt(hook_l, hook_r)
+    f_tm = BL._fit_single_line(top_mkt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 2 * B - 72, int(strip_h * 0.56))
+    BL._draw_centered_text(d, W / 2, B + strip_h / 2, top_mkt, f_tm, (255, 255, 255))
+
+    # 2. Bold single-line centered Title (falls back to 2 lines only for extraordinarily long titles) + soft-gold pill
+    full_title = " ".join(lines).strip()
+    title_y0 = B + strip_h + 18
+    title_max_w = W - 2 * B - 112
+    f_title = BL._fit_single_line(
+        full_title,
+        lambda sz: font(S.s["title_font"], sz, 900, S.extra),
+        title_max_w,
+        int(H * 0.082),
+    )
+    if getattr(f_title, "size", 60) >= 48 or len(lines) <= 1:
+        title_h = int(H * 0.086)
+        BL._draw_centered_text(d, W / 2, title_y0 + title_h / 2, full_title, f_title, ink_title)
+        ty = title_y0 + title_h
+    else:
+        title_h = int(H * 0.145)
+        ty = draw_title(c, (B + 56, title_y0, W - B - 56, title_y0 + title_h), lines, S, ink_title)
+        d = ImageDraw.Draw(c)
+
+    pill_h = int(H * 0.044)
+    pill_y0 = ty + 10
+    uc_txt = S.case(use_cases)
+    f_uc = BL._fit_single_line(uc_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 2 * B - 160, int(pill_h * 0.54))
+    pill_w = min(W - 2 * B - 80, int(f_uc.getlength(uc_txt)) + 76)
+    px0 = (W - pill_w) // 2
+    d.rounded_rectangle([px0, pill_y0, px0 + pill_w, pill_y0 + pill_h], radius=BL.pill_radius(S, pill_h), fill=acc)
+    BL._draw_centered_text(d, W / 2, pill_y0 + pill_h / 2, uc_txt, f_uc, acc_ink)
+
+    # 3. 2 side-by-side interior cards (1 worksheet per card, BOTH using unified clean light grey wood desk)
+    # Decorative props sit cleanly in outer wood corners with a clear wood gap (zero overlap with worksheets)
+    cards_y0 = pill_y0 + pill_h + 24
+    cards_y1 = frame_y1 - 28
+    cards_h = cards_y1 - cards_y0
+    inner_pad = 32
+    gap = 26
+    avail_w = (W - 2 * B) - 2 * inner_pad
+
+    if len(pages) >= 2:
+        cw = (avail_w - gap) // 2
+        lx0 = B + inner_pad
+        rx0 = lx0 + cw + gap
+        pg_w = min(int(cw * 0.74), int((cards_h * 0.74) / 1.294))
+
+        # Left card: Clean light grey wood desk + subtle 3-crayon cluster (top-left) + Page 1 + child hand entering bottom-right
+        left_card = BL._clean_light_grey_wood(cw, cards_h)
+        left_pg_cy = int(cards_h * 0.52)
+        left_pg_bot = left_pg_cy + int(pg_w * 1.294 * 0.5)
+        BL._paste_prop_sprite(left_card, "prop-crayons-no-orange.png", int(cw * 0.08), int(cards_h * 0.06), int(pg_w * 0.22), angle=-20, shadow_alpha=48, desat=0.82)
+        BL._paste_page_card(
+            left_card, pages[0], int(cw * 0.49), left_pg_cy,
+            pg_w, angle=1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        # Child's hand: pencil tip on the lower-right activity area of the left worksheet.
+        tip = BL._page_content_point(int(cw * 0.49), left_pg_cy, pg_w, 1.8, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(left_card, tip, int(pg_w * 0.79), angle=20.0, shadow_alpha=72, desat=0.93)
+        rounded_paste(c, left_card, (lx0, cards_y0), 26)
+
+        # Right card: Same unified light grey wood desk + wooden classroom ruler (top-right) & single wooden pencil (bottom-left) + Page 2
+        right_card = BL._clean_light_grey_wood(cw, cards_h)
+        BL._paste_prop_sprite(right_card, "prop-ruler.png", int(cw * 0.74), int(cards_h * 0.065), int(pg_w * 0.62), angle=-7, shadow_alpha=54, desat=0.90)
+        BL._paste_prop_sprite(right_card, "prop-pencil-single.png", int(cw * 0.075), int(cards_h * 0.955), int(pg_w * 0.12), angle=-42, shadow_alpha=48, desat=0.86)
+        BL._paste_page_card(
+            right_card, pages[1], int(cw * 0.48), int(cards_h * 0.505),
+            pg_w, angle=-1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        rounded_paste(c, right_card, (rx0, cards_y0), 26)
+
+        # Matching crisp soft-red borders framing both showcase cards uniformly
+        d = ImageDraw.Draw(c)
+        d.rounded_rectangle([lx0, cards_y0, lx0 + cw, cards_y0 + cards_h], radius=26, outline=prim, width=5)
+        d.rounded_rectangle([rx0, cards_y0, rx0 + cw, cards_y0 + cards_h], radius=26, outline=prim, width=5)
+    elif pages:
+        cw = avail_w
+        lx0 = B + inner_pad
+        pg_w = min(int(cw * 0.54), int((cards_h * 0.80) / 1.294))
+        only_card = BL._clean_light_grey_wood(cw, cards_h)
+        BL._paste_page_card(only_card, pages[0], cw // 2, cards_h // 2, pg_w, angle=-1.5, border_col=(244, 244, 244), border_w=4, shadow_alpha=118)
+        rounded_paste(c, only_card, (lx0, cards_y0), 26)
+        d = ImageDraw.Draw(c)
+        d.rounded_rectangle([lx0, cards_y0, lx0 + cw, cards_y0 + cards_h], radius=26, outline=prim, width=5)
+
+    # 4. Crisp pill-free footer: bold white Store Name left, bold white Grade • Page Count plain text right
+    d = ImageDraw.Draw(c)
+    fy0 = H - FH
+    pad_x = 40
+    d.rectangle([0, fy0, W, H], fill=foot_bg)
+    d.rectangle([0, fy0, W, fy0 + 5], fill=acc)
+
+    gp_txt = BL.format_grade_pages(S, grade_badge, pages_lbl)
+    f_gp = BL._fit_single_line(gp_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), int(W * 0.44), int(FH * 0.44))
+    gp_w = int(f_gp.getlength(gp_txt))
+    if BL.grade_badge_style(S) == "pill":
+        _gh = int(FH * 0.60); _gy0 = fy0 + (FH - _gh) // 2 + 2; _gw = min(int(W * 0.48), gp_w + 52)
+        d.rounded_rectangle([W - pad_x - _gw, _gy0, W - pad_x, _gy0 + _gh], radius=BL.pill_radius(S, _gh), fill=acc)
+        BL._draw_centered_text(d, W - pad_x - _gw / 2, _gy0 + _gh / 2, gp_txt, f_gp, acc_ink)
+    else:
+        BL._draw_left_text(d, W - pad_x - gp_w, fy0 + FH / 2 + 2, gp_txt, f_gp, _ov["dark_ink"])
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=W - B - 98, cy=cards_y0 + 98, diam=180, gold=acc, plum=prim, ink=foot_bg)
+
+    store_txt = (S.store or "MY STORE").upper()
+    store_max_w = (W - pad_x - gp_w) - pad_x - 36
+    f_st = BL._fit_single_line(store_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), store_max_w, int(FH * 0.44))
+    BL._draw_left_text(d, pad_x, fy0 + FH / 2 + 2, store_txt, f_st, (255, 255, 255))
+    return c
 
 def t_minimal_clean(asset, base, S, H, right):
+    from . import brand_layouts as BL
+
     lines = _title_lines(asset, S)
-    c = Image.new("RGB", (W, H), S.bg); d = ImageDraw.Draw(c)
-    d.rectangle([0, 0, W, 26], fill=S.primary)
-    TH = 430 if len(lines) > 1 else 330
-    ty = draw_title(c, (90, 70, W - 90, 70 + TH - 130), lines, S, S.title_on_bg)
-    y = badge(c, W / 2, ty + 70, S.case(asset["sub"]), S, W - 260, size=60)
-    top = int(y + 20)
-    c.paste(flat_pages(asset, base, W, H - FH - top, S.bg, pad=0.05), (0, top))
-    footer(c, H - FH, FH, S, right); return c
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Fresh, high-contrast Royal Sapphire + Warm Golden-Amber default palette (honors custom seller colors when set)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+    has_custom_footer = bool(raw_sig.get("footer_bg")) and str(raw_sig.get("footer_bg")).upper() not in ("#1F2429",)
+
+    _ov = BL.resolve_brand_overrides(S, primary=(27, 59, 111), dark=(27, 59, 111), accent=(245, 166, 35), text=(27, 59, 111),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent, has_custom_footer=has_custom_footer)
+    prim, acc, foot_dark = _ov["primary"], _ov["accent"], (_ov["dark"] if _ov["override"] or has_custom_footer else _ov["primary"])
+    white = (255, 255, 255)
+    charcoal = (26, 32, 44)
+    acc_ink = _ov["accent_ink"]
+
+    c = Image.new("RGB", (W, H), white)
+    d = ImageDraw.Draw(c)
+
+    # 1. Bold top marketing strip: NO PREP • JUST PRINT & GO! • ANSWER KEYS INCLUDED
+    strip_h = int(H * 0.050)
+    d.rectangle([0, 0, W, strip_h], fill=prim)
+    top_mkt = BL.join_mkt(hook_l, hook_r)
+    f_tm = BL._fit_single_line(top_mkt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 96, int(strip_h * 0.54))
+    BL._draw_centered_text(d, W / 2, strip_h / 2, top_mkt, f_tm, white)
+
+    # 2. Clean white header: single-line centered bold Title + crisp golden-amber use-case pill
+    full_title = " ".join(lines).strip()
+    title_y0 = strip_h + int(H * 0.016)
+    title_max_w = W - 120
+    f_title = BL._fit_single_line(
+        full_title,
+        lambda sz: font(S.s["title_font"], sz, 900, S.extra),
+        title_max_w,
+        int(H * 0.088),
+    )
+    if getattr(f_title, "size", 60) >= 48 or len(lines) <= 1:
+        title_h = int(H * 0.092)
+        BL._draw_centered_text(d, W / 2, title_y0 + title_h / 2, full_title, f_title, prim)
+        ty = title_y0 + title_h
+    else:
+        title_h = int(H * 0.145)
+        ty = draw_title(c, (60, title_y0, W - 60, title_y0 + title_h), lines, S, prim)
+        d = ImageDraw.Draw(c)
+
+    pill_h = int(H * 0.046)
+    pill_y0 = ty + int(H * 0.010)
+    uc_txt = S.case(use_cases)
+    f_uc = BL._fit_single_line(uc_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), W - 180, int(pill_h * 0.54))
+    pill_w = min(W - 100, int(f_uc.getlength(uc_txt)) + 88)
+    px0 = (W - pill_w) // 2
+    d.rounded_rectangle([px0, pill_y0, px0 + pill_w, pill_y0 + pill_h], radius=BL.pill_radius(S, pill_h), fill=acc)
+    BL._draw_centered_text(d, W / 2, pill_y0 + pill_h / 2, uc_txt, f_uc, acc_ink)
+
+    # 3. Clean modern light grey wood desk showcase zone with 2 crisp worksheets, clean wood gaps & child hand
+    desk_y0 = pill_y0 + pill_h + int(H * 0.022)
+    desk_h = (H - FH) - desk_y0
+    desk = BL._clean_light_grey_wood(W, desk_h)
+
+    if len(pages) >= 2:
+        pg_w = min(int(W * 0.385), int((desk_h * 0.74) / 1.294))
+        left_cy = int(desk_h * 0.500)
+        right_cy = int(desk_h * 0.510)
+        right_bot = right_cy + int(pg_w * 1.294 * 0.5)
+
+        # Subtle classroom props tucked cleanly in outer wood margins with visible wood gaps
+        BL._paste_prop_sprite(desk, "prop-ruler.png", int(W * 0.155), int(desk_h * 0.056), int(pg_w * 0.52), angle=5, shadow_alpha=52, desat=0.90)
+        BL._paste_prop_sprite(desk, "prop-pencil-single.png", int(W * 0.048), int(desk_h * 0.968), int(pg_w * 0.105), angle=-56, shadow_alpha=48, desat=0.86)
+
+        BL._paste_page_card(
+            desk, pages[0], int(W * 0.285), left_cy,
+            pg_w, angle=-1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        BL._paste_page_card(
+            desk, pages[1], int(W * 0.715), right_cy,
+            pg_w, angle=1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+
+        tip = BL._page_content_point(int(W * 0.715), right_cy, pg_w, 1.8, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.72), angle=20.0, shadow_alpha=72, desat=0.93)
+    elif pages:
+        pg_w = min(int(W * 0.56), int((desk_h * 0.78) / 1.294))
+        pg_cy = int(desk_h * 0.51)
+        pg_bot = pg_cy + int(pg_w * 1.294 * 0.5)
+        BL._paste_prop_sprite(desk, "prop-ruler.png", int(W * 0.16), int(desk_h * 0.062), int(pg_w * 0.45), angle=5, shadow_alpha=52, desat=0.90)
+        BL._paste_page_card(desk, pages[0], W // 2, pg_cy, pg_w, angle=-1.2, border_col=(244, 244, 244), border_w=4, shadow_alpha=118)
+        tip = BL._page_content_point(W // 2, pg_cy, pg_w, -1.2, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.62), angle=20.0, shadow_alpha=72, desat=0.93)
+
+    c.paste(desk, (0, desk_y0))
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, desk_y0, W, desk_y0 + 4], fill=(226, 232, 240))
+
+    # 4. Signature clean split bottom footer (pill-free, uniform ALL-CAPS, zero "Created by")
+    fy0 = H - FH
+    split_x = W // 2
+    d.rectangle([0, fy0, split_x, H], fill=white)
+    d.rectangle([split_x, fy0, W, H], fill=foot_dark)
+    d.rectangle([0, fy0, W, fy0 + 5], fill=acc)
+
+    pad_x = 44
+    store_txt = (S.store or "MY STORE").upper()
+    f_st = BL._fit_single_line(store_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), split_x - pad_x * 2, int(FH * 0.44))
+    BL._draw_left_text(d, pad_x, fy0 + FH / 2 + 2, store_txt, f_st, charcoal)
+
+    gp_txt = BL.format_grade_pages(S, grade_badge, pages_lbl).upper()
+    f_gp = BL._fit_single_line(gp_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), (W - split_x) - pad_x * 2, int(FH * 0.44))
+    gp_w = int(f_gp.getlength(gp_txt))
+    if BL.grade_badge_style(S) == "pill":
+        _gh = int(FH * 0.60); _gy0 = fy0 + (FH - _gh) // 2 + 2; _gw = min((W - split_x) - pad_x * 2, gp_w + 48)
+        d.rounded_rectangle([W - pad_x - _gw, _gy0, W - pad_x, _gy0 + _gh], radius=BL.pill_radius(S, _gh), fill=acc)
+        BL._draw_centered_text(d, W - pad_x - _gw / 2, _gy0 + _gh / 2, gp_txt, f_gp, acc_ink)
+    else:
+        BL._draw_left_text(d, W - pad_x - gp_w, fy0 + FH / 2 + 2, gp_txt, f_gp, BL._auto_ink_rgb(foot_dark))
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=W - 125, cy=desk_y0 + 110, diam=185, gold=acc, plum=prim, ink=foot_dark)
+    return c
 
 def t_split_right(asset, base, S, H, right):
-    """Mirror of split-side: photo left, colour panel right, title left-aligned in it."""
-    lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
-    PW = int(W * (0.30 if len(asset["pages"]) > 1 else 0.40)); c = Image.new("RGB", (W, H), S.primary)
-    c.paste(photo(asset, base, W - PW, H - FH, S=S, pad=0.045), (0, 0))
-    ImageDraw.Draw(c).rectangle([W - PW - 3, 0, W - PW + 3, H - FH], fill=S.accent)
-    top = int((H - FH) * 0.08)
-    ty = draw_title(c, (W - PW + 50, top, W - 60, int((H - FH) * 0.66)), lines, S, S.title_on_primary,
-                    align="left", start=420)
-    y = ty + 70
-    for r in _wrap_sub(asset["sub"], S, PW - 190, rows=3):
-        y = badge(c, W - PW + 50, y + 40, r, S, PW - 110, size=50, anchor="left", behind=S.primary) + 14
-    footer(c, H - FH, FH, S, right); return c
+    """Exact mirror of split-side v6: 2 stacked wood panels left + high-contrast Mint & Light Blue sidebar right."""
+    from . import brand_layouts as BL
+
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Fresh, high-contrast Mint & Light Blue default palette (honors custom seller colors when explicitly set)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+    has_custom_footer = bool(raw_sig.get("footer_bg")) and str(raw_sig.get("footer_bg")).upper() not in ("#1F2429",)
+
+    _ov = BL.resolve_brand_overrides(S, primary=(196, 236, 250), dark=(16, 86, 118), accent=(29, 173, 146), text=(12, 54, 78),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent, has_custom_footer=has_custom_footer)
+    sidebar_bg, mint_acc, foot_bg = _ov["primary"], _ov["accent"], _ov["dark"]
+    mint_bright = mint_acc if _ov["override"] else (76, 224, 195)
+
+    is_light_sidebar = (0.299 * sidebar_bg[0] + 0.587 * sidebar_bg[1] + 0.114 * sidebar_bg[2]) > 150
+    title_col = (12, 54, 78) if is_light_sidebar else (255, 255, 255)
+    body_ink = (14, 62, 88) if is_light_sidebar else (255, 255, 255)
+    pill_ink = (255, 255, 255) if (0.299 * mint_acc[0] + 0.587 * mint_acc[1] + 0.114 * mint_acc[2]) < 165 else (12, 54, 78)
+
+    div_w = 12
+    PW = int(W * 0.415)
+    LW = W - PW - div_w
+    sx0 = LW + div_w
+    panel_top_h = (H - div_w) // 2
+    panel_bot_h = H - div_w - panel_top_h
+
+    c = Image.new("RGB", (W, H), (255, 255, 255))
+    d = ImageDraw.Draw(c)
+
+    # 1. Left side — 2 stacked interior panels on clean light grey wood desk + realistically scaled props + child hand on BOTH
+    def _build_interior_panel(pg_img, ph_px: int, pg_angle: float, hand_angle: float, is_top: bool):
+        panel = BL._clean_light_grey_wood(LW, ph_px)
+        pg_w = min(int(LW * 0.66), int((ph_px * 0.84) / 1.294))
+        pg_cy = int(ph_px * 0.50)
+        pg_bot = pg_cy + int(pg_w * 1.294 * 0.5)
+
+        # Subtle, realistically scaled photographed classroom flat-lay props tucked in outer corners with clean wood gaps
+        if is_top:
+            BL._paste_prop_sprite(panel, "prop-crayons-no-orange.png", int(LW * 0.055), int(ph_px * 0.12), int(pg_w * 0.25), angle=-18, shadow_alpha=52, desat=0.80)
+            BL._paste_prop_sprite(panel, "prop-tape.png", int(LW * 0.935), int(ph_px * 0.12), int(pg_w * 0.22), angle=14, shadow_alpha=50, desat=0.84)
+        else:
+            BL._paste_prop_sprite(panel, "prop-pencil-single.png", int(LW * 0.065), int(ph_px * 0.88), int(pg_w * 0.13), angle=-28, shadow_alpha=52, desat=0.84)
+            BL._paste_prop_sprite(panel, "prop-crayons-no-orange.png", int(LW * 0.94), int(ph_px * 0.12), int(pg_w * 0.24), angle=162, shadow_alpha=50, desat=0.80)
+
+        BL._paste_page_card(
+            panel, pg_img, int(LW * 0.48), pg_cy,
+            pg_w, angle=pg_angle, border_col=(242, 242, 242), border_w=4, shadow_alpha=118,
+        )
+        # One child hand only, on the bottom activity panel. Never on the top What's Included panel.
+        if not is_top:
+            tip = BL._page_content_point(int(LW * 0.48), pg_cy, pg_w, pg_angle, fx=0.80, fy=0.82)
+            BL._paste_hand_tip(panel, tip, int(pg_w * 0.79), angle=20.0, shadow_alpha=72, desat=0.93)
+        return panel
+
+    pg_top = pages[0]
+    pg_bot = pages[1] if len(pages) >= 2 else pages[0]
+
+    c.paste(_build_interior_panel(pg_top, panel_top_h, 2.6, 8.0, True), (0, 0))
+    c.paste(_build_interior_panel(pg_bot, panel_bot_h, -2.4, 5.5, False), (0, panel_top_h + div_w))
+
+    # 2. Right vibrant Mint & Light Blue vertical sidebar (exact structural mirror of split-side v6)
+    d = ImageDraw.Draw(c)
+    d.rectangle([sx0, 0, W, H], fill=sidebar_bg)
+    pad = 44
+    inner_w = PW - 2 * pad
+
+    # Massive bold stacked Title commanding the top of the right sidebar
+    y = int(H * 0.058)
+    title_lines = [w for l in _title_lines(asset, S) for w in l.split(" ")]
+    if len(title_lines) >= 3:
+        title_lines = [title_lines[0], " ".join(title_lines[1:])]
+    title_box_y1 = int(H * 0.41)
+    ty = draw_title(c, (sx0 + pad, y, W - pad, title_box_y1), title_lines, S, title_col, align="left", start=290)
+    d = ImageDraw.Draw(c)
+
+    # Crisp mint accent rule separating title from marketing callouts
+    rule_y = ty + int(H * 0.024)
+    d.rounded_rectangle([sx0 + pad, rule_y, sx0 + pad + int(inner_w * 0.42), rule_y + 8], radius=4, fill=mint_acc)
+    y = rule_y + int(H * 0.034)
+
+    if hook_r:
+        ak_h = int(H * 0.046)
+        f_ak = BL._fit_single_line(hook_r, lambda sz: font(S.s["body_font"], sz, 800, S.extra), inner_w - 36, int(ak_h * 0.48))
+        d.rounded_rectangle([sx0 + pad, y, W - pad, y + ak_h], radius=BL.pill_radius(S, ak_h, default_r=16), fill=mint_acc)
+        BL._draw_centered_text(d, sx0 + PW / 2, y + ak_h / 2, hook_r, f_ak, pill_ink)
+        y += ak_h + int(H * 0.034)
+
+    # Crisp scannable use-case checklist: CENTERS / MORNING WORK / EARLY FINISHERS
+    uc_items = [it.strip() for it in use_cases.split("•") if it.strip()][:3]
+    row_h = int(H * 0.044)
+    f_item = BL._fit_single_line(
+        max(uc_items, key=len) if uc_items else "EARLY FINISHERS",
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        inner_w - 44,
+        int(row_h * 0.62),
+    )
+    for item in uc_items:
+        dot_r = 9
+        cy_i = y + row_h // 2
+        d.ellipse([sx0 + pad + 4, cy_i - dot_r, sx0 + pad + 4 + dot_r * 2, cy_i + dot_r], fill=mint_acc)
+        BL._draw_left_text(d, sx0 + pad + 34, cy_i, item, f_item, body_ink)
+        y += row_h + 6
+
+    # Bottom brand anchor inside right sidebar + Grade & Page Count pill just above it
+    store_bar_h = int(H * 0.095)
+    sb_y0 = H - store_bar_h
+
+    # 3x-supersampled scalloped Grade medallion seal + clean bold pill-free "24 PAGES / READY TO PRINT" beside it
+    import re as _re
+    seal_d = int(min(inner_w * 0.43, H * 0.145))
+    pair_cy = sb_y0 - seal_d // 2 - int(H * 0.022)
+    seal_cx = sx0 + pad + seal_d // 2 - 4
+
+    BL.draw_grade_seal_or_variant(
+        c, d, S, seal_cx, pair_cy, seal_d, grade_badge,
+        gold=mint_acc,
+        plum=foot_bg,
+        ink=title_col,
+        angle=-6.0,
+    )
+    d = ImageDraw.Draw(c)
+
+    # Clean, bold, pill-free "24 PAGES" + "READY TO PRINT" aligned cleanly beside the scalloped seal
+    txt_x = seal_cx + seal_d // 2 + 22
+    txt_w = (W - pad) - txt_x
+    m_num = _re.search(r"\d+", pages_lbl or "")
+    pg_num = m_num.group(0) if m_num else "24"
+    pg_headline = f"{pg_num} PAGES"
+    f_pgh = BL._fit_single_line(pg_headline, lambda sz: font(S.s["body_font"], sz, 900, S.extra), txt_w, int(seal_d * 0.34))
+    BL._draw_left_text(d, txt_x, pair_cy - int(seal_d * 0.14), pg_headline, f_pgh, title_col)
+
+    # Crisp mint accent bar
+    bar_y = pair_cy + int(seal_d * 0.06)
+    d.rounded_rectangle([txt_x, bar_y, txt_x + min(txt_w, 84), bar_y + 6], radius=3, fill=mint_acc)
+
+    sub_cta = "READY TO PRINT"
+    f_sub = BL._fit_single_line(sub_cta, lambda sz: font(S.s["body_font"], sz, 800, S.extra), txt_w, int(seal_d * 0.15))
+    BL._draw_left_text(d, txt_x, pair_cy + int(seal_d * 0.22), sub_cta, f_sub, foot_bg)
+
+    # Bold Store Name anchor at bottom-right (no "Created by")
+    d.rectangle([sx0, sb_y0, W, H], fill=foot_bg)
+    d.rectangle([sx0, sb_y0, W, sb_y0 + 6], fill=mint_bright)
+    store_txt = (S.store or "MY STORE").upper()
+    f_st = BL._fit_single_line(store_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), inner_w, int(store_bar_h * 0.40))
+    BL._draw_centered_text(d, sx0 + PW / 2, sb_y0 + store_bar_h / 2 + 2, store_txt, f_st, (255, 255, 255))
+
+    # Crisp 12px white vertical & horizontal dividers
+    d.rectangle([LW, 0, LW + div_w, H], fill=(255, 255, 255))
+    d.rectangle([0, panel_top_h, LW, panel_top_h + div_w], fill=(255, 255, 255))
+    return c
 
 def t_diagonal_split(asset, base, S, H, right):
     """A photo panel with an angled colour wedge carrying the title.
@@ -726,33 +1309,133 @@ def t_center_band(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_corner_tabs(asset, base, S, H, right):
-    """Colour tabs in opposite corners frame a full-bleed photo.
+    """Architectural corner tabs over a full-bleed light grey wood showcase with scalloped Grade seal, child hand & clean bottom-right store+pages tab."""
+    from . import brand_layouts as BL
 
-    The tabs own the corners so the title has a guaranteed clean area; the photo
-    keeps the middle and is never overprinted outside the tabs. The subtitle sits
-    horizontally in the bottom-right tab, rotated only if it cannot fit — a rotated
-    subtitle is unreadable at thumbnail size, so wrapping wins over rotating.
-    """
     lines = _title_lines(asset, S)
-    c = Image.new("RGB", (W, H), S.bg)
-    c.paste(photo(asset, base, W, H - FH, S=S, pad=0.03), (0, 0))
-    d = ImageDraw.Draw(c); TW = int(W * 0.58); TH = 200
-    d.rectangle([0, 0, TW, TH], fill=S.primary)
-    d.rectangle([0, TH, TW, TH + 5], fill=S.accent)
-    draw_title(c, (44, 16, TW - 44, TH - 16), lines[:2], S, S.title_on_primary, align="left", start=150)
-    # bottom-right tab: subtitle wrapped to the tab's width, right-aligned
-    rows = _wrap_sub(S.case(asset["sub"]), S, TW - 90, rows=2)
-    size = 44
-    while size > 22 and max(S.bf(size).getlength(r) for r in rows) > TW - 90:
-        size -= 4
-    f = S.bf(size); lh = f.size * 1.18
-    tabh = int(max(TH, len(rows) * lh + 56))
-    d.rectangle([W - TW, H - FH - tabh, W, H - FH], fill=S.primary)
-    d.rectangle([W - TW, H - FH - tabh - 5, W, H - FH - tabh], fill=S.accent)
-    for i, r in enumerate(rows):
-        d.text((W - 44, H - FH - tabh + 28 + i * lh + lh / 2), r, font=f,
-               fill=S.title_on_primary, anchor="rm")
-    footer(c, H - FH, FH, S, right); return c
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages_lbl = BL._extract_pages_label(right)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Distinct, high-contrast Deep Slate-Charcoal + Terracotta-Coral + Sunny Gold palette (honors custom seller colors)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+
+    _ov = BL.resolve_brand_overrides(S, primary=(30, 36, 43), dark=(30, 36, 43), accent=(224, 90, 71), text=(255, 255, 255),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent)
+    slate, coral = _ov["primary"], _ov["accent"]
+    gold = _ov["accent"] if _ov["override"] else (245, 176, 65)
+    white = (255, 255, 255)
+    tab_ink = white if (0.299 * slate[0] + 0.587 * slate[1] + 0.114 * slate[2]) < 155 else (24, 28, 34)
+    coral_ink = white if (0.299 * coral[0] + 0.587 * coral[1] + 0.114 * coral[2]) < 165 else (24, 28, 34)
+
+    # Full-bleed clean light grey wood desk (no bottom footer bar, no floating bottom-left pill)
+    desk_h = H
+    TW = int(W * 0.69)
+    TH = int(H * 0.145)
+    BW = int(W * 0.58)
+    BH = int(H * 0.115)
+
+    # 1. Clean light grey wood desk + 2 large crisp worksheets + clean-gap ruler + natural child hand
+    desk = BL._clean_light_grey_wood(W, desk_h)
+    zone_y0 = TH + int(H * 0.014)
+    zone_y1 = desk_h - BH - int(H * 0.014)
+    zone_h = zone_y1 - zone_y0
+
+    if len(pages) >= 2:
+        pg_w = min(int(W * 0.39), int((zone_h * 0.78) / 1.294))
+        left_cy = zone_y0 + int(zone_h * 0.455)
+        right_cy = zone_y0 + int(zone_h * 0.475)
+        left_bot = left_cy + int(pg_w * 1.294 * 0.5)
+        right_bot = right_cy + int(pg_w * 1.294 * 0.5)
+
+        # Wooden ruler centered cleanly in the open wood band below the left worksheet
+        ruler_cy = int(left_bot + (desk_h - left_bot) * 0.48)
+        BL._paste_prop_sprite(
+            desk, "prop-ruler.png",
+            int(W * 0.21), ruler_cy,
+            int(pg_w * 0.52), angle=-4, shadow_alpha=52, desat=0.90,
+        )
+
+        BL._paste_page_card(
+            desk, pages[0], int(W * 0.285), left_cy,
+            pg_w, angle=-1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        BL._paste_page_card(
+            desk, pages[1], int(W * 0.715), right_cy,
+            pg_w, angle=1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+
+        tip = BL._page_content_point(int(W * 0.715), right_cy, pg_w, 1.8, fx=0.76, fy=0.78)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.70), angle=20.0, shadow_alpha=72, desat=0.93)
+    elif pages:
+        pg_w = min(int(W * 0.54), int((zone_h * 0.80) / 1.294))
+        pg_cy = zone_y0 + int(zone_h * 0.46)
+        pg_bot = pg_cy + int(pg_w * 1.294 * 0.5)
+        ruler_cy = int(pg_bot + (desk_h - pg_bot) * 0.48)
+        BL._paste_prop_sprite(desk, "prop-ruler.png", int(W * 0.21), ruler_cy, int(pg_w * 0.44), angle=-4, shadow_alpha=52, desat=0.90)
+        BL._paste_page_card(desk, pages[0], W // 2, pg_cy, pg_w, angle=-1.2, border_col=(244, 244, 244), border_w=4, shadow_alpha=118)
+        tip = BL._page_content_point(W // 2, pg_cy, pg_w, -1.2, fx=0.76, fy=0.78)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.60), angle=20.0, shadow_alpha=72, desat=0.93)
+
+    c = desk.convert("RGB")
+    d = ImageDraw.Draw(c)
+
+    # 2. Top-left architectural corner tab: bold one-line Title + terracotta-coral "NO PREP • JUST PRINT & GO!  •  ANSWER KEYS INCLUDED" strip
+    bar_h = int(TH * 0.28)
+    title_h = TH - bar_h
+    d.rectangle([0, 0, TW, title_h], fill=slate)
+    d.rectangle([0, title_h, TW, TH], fill=coral)
+    d.rectangle([TW, 0, TW + 6, TH + 6], fill=gold)
+    d.rectangle([0, TH, TW + 6, TH + 6], fill=gold)
+
+    full_title = " ".join(lines).strip()
+    f_title = BL._fit_single_line(
+        full_title,
+        lambda sz: font(S.s["title_font"], sz, 900, S.extra),
+        TW - 84,
+        int(title_h * 0.72),
+    )
+    BL._draw_left_text(d, 42, title_h / 2 + 2, full_title, f_title, tab_ink)
+
+    top_strip_txt = f"{hook_l}  •  {hook_r}" if hook_r else hook_l
+    f_hl = BL._fit_single_line(top_strip_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), TW - 84, int(bar_h * 0.56))
+    BL._draw_left_text(d, 42, title_h + bar_h / 2, top_strip_txt, f_hl, coral_ink)
+
+    # 3. Top-right 3x-supersampled scalloped Grade medallion seal (prominent ~28% larger, zero clipping/overlap)
+    seal_d = int(min(W * 0.21, TH * 1.28))
+    seal_cx = W - int((W - TW) / 2)
+    seal_cy = max(int(TH * 0.58), seal_d // 2 + 16)
+    BL.draw_grade_seal_or_variant(
+        c, d, S, seal_cx, seal_cy, seal_d, grade_badge,
+        gold=gold,
+        plum=coral,
+        ink=slate,
+        angle=7.0,
+    )
+
+    # 4. Bottom-right architectural corner tab flush to bottom-right: CENTERS... + "24 PAGES  •  SUNNY SPROUT STUDIO"
+    by0 = H - BH
+    bx0 = W - BW
+    d.rectangle([bx0, by0, W, H], fill=slate)
+    d.rectangle([bx0 - 6, by0 - 6, W, by0], fill=coral)
+    d.rectangle([bx0 - 6, by0 - 6, bx0, H], fill=coral)
+
+    uc_txt = S.case(use_cases)
+    f_uc = BL._fit_single_line(uc_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), BW - 72, int(BH * 0.23))
+    BL._draw_centered_text(d, bx0 + BW / 2, by0 + BH * 0.30, uc_txt, f_uc, gold)
+
+    store_txt = (S.store or "MY STORE").upper()
+    ak_h = int(BH * 0.34)
+    ak_y0 = int(by0 + BH * 0.52)
+    ak_txt = f"{pages_lbl.upper()}  •  {store_txt}"
+    f_ak = BL._fit_single_line(ak_txt, lambda sz: font(S.s["body_font"], sz, 800, S.extra), BW - 110, int(ak_h * 0.52))
+    ak_w = min(BW - 64, int(f_ak.getlength(ak_txt)) + 68)
+    ak_x0 = int(bx0 + (BW - ak_w) / 2)
+    d.rounded_rectangle([ak_x0, ak_y0, ak_x0 + ak_w, ak_y0 + ak_h], radius=BL.pill_radius(S, ak_h), fill=coral)
+    BL._draw_centered_text(d, bx0 + BW / 2, ak_y0 + ak_h / 2, ak_txt, f_ak, coral_ink)
+    return c
 
 def t_stacked_cards(asset, base, S, H, right):
     """Two real pages as overlapping cards on a colour field.
@@ -784,31 +1467,190 @@ def t_stacked_cards(asset, base, S, H, right):
     footer(c, H - FH, FH, S, right); return c
 
 def t_badge_hero(asset, base, S, H, right):
-    """One real page as the hero, on a colour field, capped by a title + badge strip.
+    """Vibrant Deep Indigo-Violet hero showcase with top marketing strip, gold pill subhead, 2 worksheets on light grey wood, top crayons, child hand & bottom-left ruler."""
+    from . import brand_layouts as BL
 
-    The single-page read: when a packet has one signature page worth showing, show
-    that one large rather than two small ones.
-    """
     lines = _title_lines(asset, S)
-    c = Image.new("RGB", (W, H), S.primary); d = ImageDraw.Draw(c)
-    TH = 380 if len(lines) > 1 else 300
-    ty = draw_title(c, (80, 38, W - 80, TH - 96), lines, S, S.title_on_primary)
-    y = badge(c, W / 2, ty + 62, S.case(asset["sub"]), S, W - 240, size=62, behind=S.primary)
-    d.rectangle([0, y + 34, W, y + 40], fill=S.accent)
-    top = int(y + 76); bh = H - FH - top - 24
-    pgs = [Image.open(base / p).convert("RGB") for p in asset["pages"]][:1]
-    p = pgs[0] if pgs else None
-    if p is not None:
-        h = bh * 0.94; w = h * p.width / p.height
-        if w > W * 0.72: w = W * 0.72; h = w * p.height / p.width
-        x, y0 = (W - w) / 2, top + (bh - h) / 2
-        sh = Image.new("L", c.size, 0)
-        ImageDraw.Draw(sh).rectangle([x + 16, y0 + 24, x + w + 16, y0 + h + 24], fill=125)
-        sh = sh.filter(ImageFilter.GaussianBlur(26))
-        sc = tuple(int(v * 0.55) for v in S.primary)
-        c = Image.composite(Image.new("RGB", c.size, sc), c, sh)
-        c.paste(p.resize((int(w), int(h)), Image.LANCZOS), (int(x), int(y0)))
-    footer(c, H - FH, FH, S, right); return c
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages = BL._collect_pages(asset, base, want=2)
+
+    # Distinct vibrant Deep Indigo-Violet + Warm Gold + Coral palette (honors custom seller colors)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+
+    _ov = BL.resolve_brand_overrides(S, primary=(46, 38, 109), dark=(28, 22, 71), accent=(247, 181, 56), text=(255, 255, 255),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent)
+    indigo, midnight, gold = _ov["primary"], _ov["dark"], _ov["accent"]
+    coral = gold if _ov["override"] else (238, 90, 82)
+    white = (255, 255, 255)
+    hdr_ink = white if (0.299 * indigo[0] + 0.587 * indigo[1] + 0.114 * indigo[2]) < 155 else (24, 24, 34)
+    mid_ink = white if (0.299 * midnight[0] + 0.587 * midnight[1] + 0.114 * midnight[2]) < 155 else (24, 24, 34)
+    gold_ink = (28, 22, 71) if (0.299 * gold[0] + 0.587 * gold[1] + 0.114 * gold[2]) > 140 else white
+    coral_ink = white if (0.299 * coral[0] + 0.587 * coral[1] + 0.114 * coral[2]) < 165 else (24, 24, 34)
+
+    c = Image.new("RGB", (W, H), indigo)
+    d = ImageDraw.Draw(c)
+
+    # 1. Header: Midnight top marketing strip + Big 1-line bold centered Title + Warm-Gold subhead pill
+    strip_h = int(H * 0.044)
+    hdr_h = int(H * 0.242)
+    d.rectangle([0, 0, W, strip_h], fill=midnight)
+    d.rectangle([0, strip_h, W, strip_h + 4], fill=coral)
+
+    top_strip_txt = f"{hook_l}  •  {hook_r}" if hook_r else hook_l
+    f_strip = BL._fit_single_line(
+        top_strip_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        W - 100,
+        int(strip_h * 0.54),
+    )
+    BL._draw_centered_text(d, W / 2, strip_h / 2, top_strip_txt, f_strip, mid_ink)
+
+    title_band_y0 = strip_h + 4
+    title_band_h = hdr_h - title_band_y0 - 6
+    full_title = " ".join(lines).strip()
+    f_title = BL._fit_single_line(
+        full_title,
+        lambda sz: font(S.s["title_font"], sz, 900, S.extra),
+        W - 120,
+        int(title_band_h * 0.48),
+    )
+    BL._draw_centered_text(d, W / 2, title_band_y0 + title_band_h * 0.34, full_title, f_title, hdr_ink)
+
+    # Warm-gold subhead pill (CENTERS • MORNING WORK • EARLY FINISHERS)
+    uc_txt = S.case(use_cases)
+    pill_h = int(title_band_h * 0.28)
+    pill_cy = int(title_band_y0 + title_band_h * 0.77)
+    pill_y0 = pill_cy - pill_h // 2
+    f_uc = BL._fit_single_line(
+        uc_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        W - 220,
+        int(pill_h * 0.54),
+    )
+    pill_w = min(W - 140, int(f_uc.getlength(uc_txt)) + 84)
+    pill_x0 = (W - pill_w) // 2
+    d.rounded_rectangle([pill_x0, pill_y0, pill_x0 + pill_w, pill_y0 + pill_h], radius=BL.pill_radius(S, pill_h), fill=gold)
+    BL._draw_centered_text(d, W / 2, pill_cy, uc_txt, f_uc, gold_ink)
+
+    d.rectangle([0, hdr_h - 6, W, hdr_h], fill=gold)
+
+    # 2. Framed clean light grey wood showcase with top crayons + 2 angled worksheets + child hand + clean-gap wooden ruler
+    foot_h = FH
+    pad_x = 34
+    pad_y = 24
+    desk_x0 = pad_x
+    desk_y0 = hdr_h + pad_y
+    desk_w = W - pad_x * 2
+    desk_h = (H - foot_h) - hdr_h - pad_y * 2
+
+    desk = BL._clean_light_grey_wood(desk_w, desk_h)
+
+    if len(pages) >= 2:
+        pg_w = min(int(desk_w * 0.395), int((desk_h * 0.70) / 1.294))
+        pg_h = int(pg_w * 1.294)
+        left_cx = int(desk_w * 0.295)
+        right_cx = int(desk_w * 0.705)
+        left_cy = int(desk_h * 0.535)
+        right_cy = int(desk_h * 0.520)
+        left_top = left_cy - pg_h // 2
+        right_top = right_cy - pg_h // 2
+        left_bot = left_cy + pg_h // 2
+        right_bot = right_cy + pg_h // 2
+
+        # Red/blue/yellow crayons entering cleanly from the top-left frame edge (flat butt ends tucked off-frame, crisp wood gap above left worksheet)
+        crayons_cy = int(left_top * 0.46)
+        crayons_w = min(int(pg_w * 0.27), int(left_top * 0.86))
+        BL._paste_prop_sprite(
+            desk, "prop-crayons-no-orange.png",
+            int(crayons_w * 0.48), crayons_cy,
+            crayons_w, angle=-72, shadow_alpha=54, desat=0.92,
+        )
+
+        # Tape roll tucked neatly in the top-right wood margin above the right worksheet (clear wood gap top & bottom)
+        tape_cy = int(right_top * 0.48)
+        tape_w = min(int(pg_w * 0.175), int(right_top * 0.68))
+        BL._paste_prop_sprite(
+            desk, "prop-tape.png",
+            int(desk_w * 0.875), tape_cy,
+            tape_w, angle=12, shadow_alpha=52, desat=0.90,
+        )
+
+        # Wooden ruler tucked cleanly in the bottom-left wood margin with a clear wood gap below left worksheet
+        ruler_cy = int(left_bot + (desk_h - left_bot) * 0.54)
+        BL._paste_prop_sprite(
+            desk, "prop-ruler.png",
+            int(desk_w * 0.20), ruler_cy,
+            int(pg_w * 0.47), angle=-3.5, shadow_alpha=52, desat=0.90,
+        )
+
+        BL._paste_page_card(
+            desk, pages[0], left_cx, left_cy,
+            pg_w, angle=-1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        BL._paste_page_card(
+            desk, pages[1], right_cx, right_cy,
+            pg_w, angle=1.8, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+
+        tip = BL._page_content_point(right_cx, right_cy, pg_w, 1.8, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.70), angle=20.0, shadow_alpha=72, desat=0.93)
+    elif pages:
+        pg_w = min(int(desk_w * 0.54), int((desk_h * 0.72) / 1.294))
+        pg_h = int(pg_w * 1.294)
+        pg_cy = int(desk_h * 0.53)
+        pg_top = pg_cy - pg_h // 2
+        pg_bot = pg_cy + pg_h // 2
+        crayons_w = min(int(pg_w * 0.24), int(pg_top * 0.86))
+        BL._paste_prop_sprite(desk, "prop-crayons-no-orange.png", int(crayons_w * 0.48), int(pg_top * 0.46), crayons_w, angle=-72, shadow_alpha=54, desat=0.92)
+        BL._paste_prop_sprite(desk, "prop-tape.png", int(desk_w * 0.875), int(pg_top * 0.48), min(int(pg_w * 0.155), int(pg_top * 0.68)), angle=12, shadow_alpha=52, desat=0.90)
+        ruler_cy = int(pg_bot + (desk_h - pg_bot) * 0.54)
+        BL._paste_prop_sprite(desk, "prop-ruler.png", int(desk_w * 0.20), ruler_cy, int(pg_w * 0.40), angle=-3.5, shadow_alpha=52, desat=0.90)
+        BL._paste_page_card(desk, pages[0], int(desk_w * 0.50), pg_cy, pg_w, angle=-1.2, border_col=(244, 244, 244), border_w=4, shadow_alpha=118)
+        tip = BL._page_content_point(int(desk_w * 0.50), pg_cy, pg_w, -1.2, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(desk, tip, int(pg_w * 0.60), angle=20.0, shadow_alpha=72, desat=0.93)
+
+    # Composite wood showcase with crisp rounded corners + subtle gold frame stroke
+    rad = 22
+    mask = Image.new("L", (desk_w, desk_h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, desk_w - 1, desk_h - 1], radius=rad, fill=255)
+    c.paste(desk.convert("RGB"), (desk_x0, desk_y0), mask)
+    d = ImageDraw.Draw(c)
+    d.rounded_rectangle([desk_x0, desk_y0, desk_x0 + desk_w - 1, desk_y0 + desk_h - 1], radius=rad, outline=gold, width=3)
+
+    # 3. Unified Midnight-Indigo bottom footer with gold top rule: Warm-Gold Store Name left + Crisp White Grade • Pages right
+    fy = H - foot_h
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, fy, W, H], fill=midnight)
+    d.rectangle([0, fy, W, fy + 4], fill=gold)
+
+    store_txt = (S.store or "MY STORE").upper()
+    f_st = BL._fit_single_line(
+        store_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        int(W * 0.46),
+        int(foot_h * 0.42),
+    )
+    BL._draw_left_text(d, 44, fy + foot_h / 2 + 2, store_txt, f_st, gold)
+
+    right_txt = BL.format_grade_pages(S, grade_badge, BL._extract_pages_label(right)).upper() if BL.grade_badge_style(S) == "off" else (right or "").upper()
+    f_rt = BL._fit_single_line(
+        right_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        int(W * 0.46),
+        int(foot_h * 0.42),
+    )
+    rt_w = f_rt.getlength(right_txt)
+    if BL.grade_badge_style(S) == "pill":
+        _gh = int(foot_h * 0.60); _gy0 = fy + (foot_h - _gh) // 2 + 2; _gw = min(int(W * 0.48), int(rt_w) + 48)
+        d.rounded_rectangle([W - 44 - _gw, _gy0, W - 44, _gy0 + _gh], radius=BL.pill_radius(S, _gh), fill=gold)
+        BL._draw_centered_text(d, W - 44 - _gw / 2, _gy0 + _gh / 2, right_txt, f_rt, gold_ink)
+    else:
+        BL._draw_left_text(d, W - 44 - rt_w, fy + foot_h / 2 + 2, right_txt, f_rt, mid_ink)
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=desk_x0 + 108, cy=desk_y0 + 108, diam=185, gold=gold, plum=indigo, ink=midnight)
+
+    return c
 
 def t_from_store(asset, base, S, H, right):
     """Render the layout measured from a seller's thumbnails, with OUR colours and art.
@@ -1376,66 +2218,201 @@ def _separators(c, q2, top, bot, H):
 
 
 def t_interior_3up(asset, base, S, H, right):
-    """The approved screenshot: one big real page left, two stacked right, on a real desk photo.
+    """Architectural 3-card showcase (large left hero + 2 stacked right cards) on clean light grey wood with crisp 12px white dividers, forest emerald palette & unified deep-pine footer."""
+    from . import brand_layouts as BL
 
-    The pages are warped onto the photographed sheets of `desk-3sheet.jpg`, so the classroom
-    props along its top edge (crayons, pencils, masking tape) stay photographed on top of the
-    paper instead of being re-pasted from a mask. White separators between the sheets, straight
-    edges, no frame — matching the reference.
-    """
     lines = _title_lines(asset, S)
-    d = ImageDraw.Draw
-    title_h = S.hb(int(H * 0.198))
-    SH = max(48, int(H * 0.071))
-    HB = title_h + SH
-    fh = max(48, int(H * 0.052 * float(S.s.get("footer_h_scale") or 1)))
-    line = max(3, int(H * 0.006))
-    top = HB + line
-    bot = H - fh
-
-    c = Image.new("RGB", (W, H), S.bg)
-    pages = [p for p in (asset.get("pages") or [])][:3]
+    grade_badge, use_cases, hook_l, hook_r, _count_cta = BL._editorial_marketing_copy(asset, right, S)
+    pages = BL._collect_pages(asset, base, want=3)
     asset["_hand"] = "off"
     asset["_hand_expected"] = False
-    q2 = []
-    # The photographed desk only makes sense with three pages: fewer pages would leave its unused
-    # blank sheets showing as empty white paper. Degrade to bare wood + true-aspect pages instead.
-    if len(pages) >= 3 and DESK_3SHEET.is_file():
-        panel, q2 = _desk3up_panel(pages, base, W, bot - top, top)
-        c.paste(panel, (0, top))
-    elif DESK_CLEAN.is_file():
-        # no photographed desk: bare wood, pages laid at true aspect. Never letterboxed.
-        raw = Image.open(DESK_CLEAN).convert("RGB")
-        sw, sh = raw.size
-        scale = max(W / sw, (bot - top) / sh)
-        nw, nh = max(1, int(sw * scale)), max(1, int(sh * scale))
-        resized = raw.resize((nw, nh), Image.LANCZOS)
-        c.paste(resized.crop(((nw - W) // 2, (nh - (bot - top)) // 2,
-                              (nw - W) // 2 + W, (nh - (bot - top)) // 2 + (bot - top))), (0, top))
-        for i, box in enumerate(_slot_boxes(top, bot, W, len(pages))):
-            if i < len(pages):
-                _lay_page_box(c, pages[i], base, box)
+    MC.composite.ghosts = [0.0] * len(pages)
 
-    d(c).rectangle([0, 0, W, title_h], fill=S.primary)
-    draw_title(c, (int(W * 0.06), int(title_h * 0.08), int(W * 0.94), int(title_h * 0.92)),
-               lines, S, S.title_on_primary)
-    if S.s.get("badge", "pill") != "none":
-        d(c).rectangle([0, title_h, W, HB], fill=S.accent)
-        sub = S.case(asset["sub"])
-        sz = int(SH * 0.46)
-        f = S.bf(sz)
-        while sz > 14 and f.getlength(sub) > W * 0.90:
-            sz -= 2
-            f = S.bf(sz)
-        d(c).text((W / 2, title_h + SH / 2), sub, font=f, fill=S.accent_text, anchor="mm")
-    d(c).rectangle([0, HB, W, top], fill=(255, 255, 255))
-    if q2:
-        _separators(c, q2, top, bot, H)
+    # Bold high-contrast Red & Yellow palette: Vibrant Crimson + Deep Ruby + Sunny Golden-Yellow (honors custom seller colors)
+    raw_sig = getattr(S, "raw", None) or {}
+    has_custom_primary = bool(raw_sig.get("primary")) and str(raw_sig.get("primary")).upper() not in ("#2A5B84", "#2B5B84")
+    has_custom_accent = bool(raw_sig.get("accent")) and str(raw_sig.get("accent")).upper() not in ("#F3C355", "#E8B949")
+
+    _ov = BL.resolve_brand_overrides(S, primary=(200, 35, 51), dark=(140, 22, 32), accent=(255, 199, 44), text=(255, 255, 255),
+                                      has_custom_primary=has_custom_primary, has_custom_accent=has_custom_accent)
+    emerald, pine, gold = _ov["primary"], _ov["dark"], _ov["accent"]
+    white = (255, 255, 255)
+    em_ink = white if (0.299 * emerald[0] + 0.587 * emerald[1] + 0.114 * emerald[2]) < 155 else (43, 9, 12)
+    pine_ink = white if (0.299 * pine[0] + 0.587 * pine[1] + 0.114 * pine[2]) < 155 else (43, 9, 12)
+    gold_ink = (43, 9, 12) if (0.299 * gold[0] + 0.587 * gold[1] + 0.114 * gold[2]) > 140 else white
+
+    c = Image.new("RGB", (W, H), white)
+    d = ImageDraw.Draw(c)
+
+    # 1. Header: Deep Pine top strip + Forest Emerald 1-line Title + Warm Butter-Gold marketing sub-banner
+    strip_h = int(H * 0.044)
+    title_h = int(H * 0.140)
+    sub_h = int(H * 0.056)
+    title_y0 = strip_h + 3
+    sub_y0 = title_y0 + title_h
+    hb = sub_y0 + sub_h
+    div = 12
+    top = hb + div
+    foot_h = FH
+    bot = H - foot_h
+    grid_h = bot - top
+
+    d.rectangle([0, 0, W, strip_h], fill=pine)
+    d.rectangle([0, strip_h, W, title_y0], fill=gold)
+    top_strip_txt = f"{hook_l}  •  {hook_r}" if hook_r else hook_l
+    f_strip = BL._fit_single_line(
+        top_strip_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        W - 100,
+        int(strip_h * 0.54),
+    )
+    BL._draw_centered_text(d, W / 2, strip_h / 2, top_strip_txt, f_strip, pine_ink)
+
+    d.rectangle([0, title_y0, W, sub_y0], fill=emerald)
+    full_title = " ".join(lines).strip()
+    f_title = BL._fit_single_line(
+        full_title,
+        lambda sz: font(S.s["title_font"], sz, 900, S.extra),
+        W - 110,
+        int(title_h * 0.66),
+    )
+    BL._draw_centered_text(d, W / 2, title_y0 + title_h / 2 + 2, full_title, f_title, em_ink)
+
+    d.rectangle([0, sub_y0, W, hb], fill=gold)
+    uc_txt = S.case(use_cases)
+    f_uc = BL._fit_single_line(
+        uc_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        W - 110,
+        int(sub_h * 0.52),
+    )
+    BL._draw_centered_text(d, W / 2, sub_y0 + sub_h / 2, uc_txt, f_uc, gold_ink)
+
+    # Crisp 12px white divider below header
+    d.rectangle([0, hb, W, top], fill=white)
+
+    # 2. 3-Card Architectural Grid on clean light grey wood with crisp 12px white dividers
+    if len(pages) >= 3:
+        left_w = int((W - div) * 0.62)
+        right_x0 = left_w + div
+        right_w = W - right_x0
+        tr_h = (grid_h - div) // 2
+        br_y0 = top + tr_h + div
+        br_h = bot - br_y0
+
+        # Left Hero Card (Page 1 + child hand lower-right + wooden ruler bottom-left with clear wood gap)
+        left_cell = BL._clean_light_grey_wood(left_w, grid_h)
+        pg1_w = min(int(left_w * 0.72), int((grid_h * 0.75) / 1.294))
+        pg1_h = int(pg1_w * 1.294)
+        pg1_cx = int(left_w * 0.49)
+        pg1_cy = int(grid_h * 0.46)
+        pg1_bot = pg1_cy + pg1_h // 2
+
+        ruler_cy = int(pg1_bot + (grid_h - pg1_bot) * 0.55)
+        BL._paste_prop_sprite(
+            left_cell, "prop-ruler.png",
+            int(left_w * 0.30), ruler_cy,
+            int(pg1_w * 0.48), angle=-3.0, shadow_alpha=52, desat=0.90,
+        )
+        BL._paste_page_card(
+            left_cell, pages[0], pg1_cx, pg1_cy,
+            pg1_w, angle=-1.2, border_col=(244, 244, 244), border_w=4, shadow_alpha=118,
+        )
+        tip = BL._page_content_point(pg1_cx, pg1_cy, pg1_w, -1.2, fx=0.78, fy=0.80)
+        BL._paste_hand_tip(left_cell, tip, int(pg1_w * 0.72), angle=20.0, shadow_alpha=72, desat=0.93)
+        c.paste(left_cell.convert("RGB"), (0, top))
+
+        # Top-Right Card (Page 2 + full 360° uncropped tape roll in top-right wood pocket with clear gap)
+        tr_cell = BL._clean_light_grey_wood(right_w, tr_h)
+        pg2_w = min(int(right_w * 0.60), int((tr_h * 0.78) / 1.294))
+        pg2_cx = int(right_w * 0.42)
+        pg2_cy = int(tr_h * 0.52)
+        pg2_right = pg2_cx + pg2_w // 2
+        avail_tr = right_w - pg2_right
+        if avail_tr >= 115:
+            tape_w = min(int(right_w * 0.18), int(avail_tr * 0.62), int(tr_h * 0.22))
+            tape_cx = pg2_right + int(avail_tr * 0.54)
+            tape_cy = max(tape_w // 2 + 22, int(tr_h * 0.19))
+            BL._paste_prop_sprite(
+                tr_cell, "prop-tape.png",
+                tape_cx, tape_cy,
+                tape_w, angle=10, shadow_alpha=50, desat=0.90,
+            )
+        BL._paste_page_card(
+            tr_cell, pages[1], pg2_cx, pg2_cy,
+            pg2_w, angle=1.4, border_col=(244, 244, 244), border_w=4, shadow_alpha=110,
+        )
+        c.paste(tr_cell.convert("RGB"), (right_x0, top))
+
+        # Bottom-Right Card (Page 3 + single pencil tucked cleanly in bottom-left wood margin with clear gap)
+        br_cell = BL._clean_light_grey_wood(right_w, br_h)
+        pg3_w = min(int(right_w * 0.60), int((br_h * 0.78) / 1.294))
+        pg3_cx = int(right_w * 0.58)
+        pg3_cy = int(br_h * 0.48)
+        pg3_left = pg3_cx - pg3_w // 2
+        if pg3_left >= 115:
+            pen_w = min(int(pg3_left * 0.26), int(br_h * 0.085))
+            BL._paste_prop_sprite(
+                br_cell, "prop-pencil-single.png",
+                int(pg3_left * 0.46), int(br_h * 0.72),
+                pen_w, angle=-12, shadow_alpha=50, desat=0.88,
+            )
+        BL._paste_page_card(
+            br_cell, pages[2], pg3_cx, pg3_cy,
+            pg3_w, angle=-1.4, border_col=(244, 244, 244), border_w=4, shadow_alpha=110,
+        )
+        c.paste(br_cell.convert("RGB"), (right_x0, br_y0))
+
+        # Crisp 12px white dividers (vertical + horizontal)
+        d = ImageDraw.Draw(c)
+        d.rectangle([left_w, top, right_x0, bot], fill=white)
+        d.rectangle([right_x0, top + tr_h, W, br_y0], fill=white)
+    elif len(pages) == 2:
+        half_w = (W - div) // 2
+        for idx, (x0, cw) in enumerate([(0, half_w), (half_w + div, W - half_w - div)]):
+            cell = BL._clean_light_grey_wood(cw, grid_h)
+            pg_w = min(int(cw * 0.78), int((grid_h * 0.78) / 1.294))
+            BL._paste_page_card(cell, pages[idx], cw // 2, grid_h // 2, pg_w, angle=(-1.4 if idx == 0 else 1.4), border_col=(244, 244, 244), border_w=4, shadow_alpha=115)
+            c.paste(cell.convert("RGB"), (x0, top))
+        d = ImageDraw.Draw(c)
+        d.rectangle([half_w, top, half_w + div, bot], fill=white)
+    elif pages:
+        cell = BL._clean_light_grey_wood(W, grid_h)
+        pg_w = min(int(W * 0.56), int((grid_h * 0.80) / 1.294))
+        BL._paste_page_card(cell, pages[0], W // 2, grid_h // 2, pg_w, angle=-1.0, border_col=(244, 244, 244), border_w=4, shadow_alpha=118)
+        c.paste(cell.convert("RGB"), (0, top))
+
+    # 3. Unified Deep-Pine Footer with crisp warm-gold top rule: Gold Store Name left + White Grade • Pages right
+    fy = H - foot_h
+    d = ImageDraw.Draw(c)
+    d.rectangle([0, fy, W, H], fill=pine)
+    d.rectangle([0, fy, W, fy + 4], fill=gold)
+
+    store_txt = (S.store or "MY STORE").upper()
+    f_st = BL._fit_single_line(
+        store_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        int(W * 0.46),
+        int(foot_h * 0.42),
+    )
+    BL._draw_left_text(d, 44, fy + foot_h / 2 + 2, store_txt, f_st, gold)
+
+    right_txt = BL.format_grade_pages(S, grade_badge, BL._extract_pages_label(right)).upper() if BL.grade_badge_style(S) == "off" else (right or "").upper()
+    f_rt = BL._fit_single_line(
+        right_txt,
+        lambda sz: font(S.s["body_font"], sz, 800, S.extra),
+        int(W * 0.46),
+        int(foot_h * 0.42),
+    )
+    rt_w = f_rt.getlength(right_txt)
+    if BL.grade_badge_style(S) == "pill":
+        _gh = int(foot_h * 0.60); _gy0 = fy + (foot_h - _gh) // 2 + 2; _gw = min(int(W * 0.48), int(rt_w) + 48)
+        d.rounded_rectangle([W - 44 - _gw, _gy0, W - 44, _gy0 + _gh], radius=BL.pill_radius(S, _gh), fill=gold)
+        BL._draw_centered_text(d, W - 44 - _gw / 2, _gy0 + _gh / 2, right_txt, f_rt, gold_ink)
     else:
-        # keep real ghost data from composite() when the desk ran; a clean layout has none
-        MC.composite.ghosts = [0.0] * len(pages)
+        BL._draw_left_text(d, W - 44 - rt_w, fy + foot_h / 2 + 2, right_txt, f_rt, pine_ink)
+    BL.maybe_overlay_scalloped_grade(c, S, grade_badge, cx=W - 120, cy=top + 108, diam=180, gold=gold, plum=emerald, ink=pine)
 
-    footer(c, H - fh, fh, S, right)
     return c
 
 
@@ -1443,7 +2420,7 @@ RENDER = {"band-top": t_band_top, "band-bottom": t_band_bottom, "split-side": t_
           "full-photo-overlay": t_full_photo_overlay, "frame-border": t_frame_border, "minimal-clean": t_minimal_clean,
           "split-right": t_split_right, "diagonal-split": t_diagonal_split, "center-band": t_center_band,
           "corner-tabs": t_corner_tabs, "stacked-cards": t_stacked_cards, "badge-hero": t_badge_hero,
-          "from-store": t_from_store, "interior-3up": t_interior_3up}
+          "from-store": t_from_store, "interior-3up": t_interior_3up, **BRAND_RENDERERS}
 
 def render(asset, base, S: Style, grade_label, pages, H=W, pdf_page=False):
     right = f"{grade_label} • {pages} PAGES"

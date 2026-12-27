@@ -1,0 +1,32 @@
+{
+  "id": "minimal-clean",
+  "order": 10,
+  "name": "10. Royal Sapphire Clean",
+  "short_name": "10. Royal Sapphire Clean",
+  "description": "Clean high-contrast royal sapphire and golden-amber editorial header above a crisp light grey wood showcase with 2 worksheets, child hand, ruler, and pencil.",
+  "layout": "minimal-clean",
+  "signature": {
+    "template": "minimal-clean",
+    "colors": {
+      "primary": "#1B3B6F",
+      "accent": "#F5A623",
+      "accent_text": "#122649",
+      "title_text": "#1B3B6F",
+      "background": "#FFFFFF",
+      "footer_bg": "#1B3B6F",
+      "footer_text": "#FFFFFF",
+      "ink": "#1B3B6F"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

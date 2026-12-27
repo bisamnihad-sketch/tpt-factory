@@ -1,0 +1,32 @@
+{
+  "id": "badge-hero",
+  "order": 13,
+  "name": "13. Indigo Hero Frame",
+  "short_name": "13. Indigo Hero Frame",
+  "description": "Vibrant deep indigo-violet and midnight-indigo hero frame with warm-gold marketing pill, light grey wood showcase, 2 worksheets, crayons, tape roll, ruler, and child hand.",
+  "layout": "badge-hero",
+  "signature": {
+    "template": "badge-hero",
+    "colors": {
+      "primary": "#2E266D",
+      "accent": "#F7B538",
+      "accent_text": "#1C1647",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#1C1647",
+      "footer_text": "#FFFFFF",
+      "ink": "#1C1647"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": true,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

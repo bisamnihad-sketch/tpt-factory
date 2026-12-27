@@ -1,0 +1,30 @@
+{
+  "id": "scalloped-ribbon",
+  "order": 5,
+  "name": "Scalloped Ribbon",
+  "short_name": "5. Scalloped Ribbon",
+  "description": "Scalloped wavy outer border, bubble title over a notched ribbon banner, boxed directions pill, and shaded-header table.",
+  "layout_mode": "single",
+  "frame": "scalloped",
+  "header_style": "bubble_ribbon",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Date"
+  ],
+  "work_box": {
+    "x": 60,
+    "y": 192,
+    "w": 696,
+    "h": 786
+  },
+  "container": {
+    "style": "rounded_table",
+    "header_fill": "#EAEAEA",
+    "radius": 14
+  },
+  "footer_style": "inside_clean",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

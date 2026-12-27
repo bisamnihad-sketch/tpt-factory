@@ -1,0 +1,32 @@
+{
+  "id": "split-side",
+  "order": 8,
+  "name": "8. Berry-Plum Split Left",
+  "short_name": "8. Berry-Plum Split Left",
+  "description": "Bold royal berry-plum left sidebar with sunny gold and coral-berry marketing accents paired with 2 stacked light grey wood worksheet panels and child hands.",
+  "layout": "split-side",
+  "signature": {
+    "template": "split-side",
+    "colors": {
+      "primary": "#4A1962",
+      "accent": "#FFB703",
+      "accent_text": "#2A0D3A",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#4A1962",
+      "footer_text": "#FFFFFF",
+      "ink": "#2A0D3A"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

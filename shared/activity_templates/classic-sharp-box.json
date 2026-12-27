@@ -1,0 +1,28 @@
+{
+  "id": "classic-sharp-box",
+  "order": 2,
+  "name": "Classic Sharp Box",
+  "short_name": "2. Classic Sharp Box",
+  "description": "Thick sharp-cornered outer frame, centered playful title, and crisp square-cornered boxed sections.",
+  "layout_mode": "single",
+  "frame": "sharp_thick",
+  "header_style": "centered_sharp",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name"
+  ],
+  "work_box": {
+    "x": 52,
+    "y": 194,
+    "w": 712,
+    "h": 790
+  },
+  "container": {
+    "style": "sharp_box",
+    "radius": 0
+  },
+  "footer_style": "inside_clean",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

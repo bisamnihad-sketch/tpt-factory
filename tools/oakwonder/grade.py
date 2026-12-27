@@ -93,7 +93,7 @@ def _grade_key(meta: dict) -> str:
 
 
 def _condense(a: dict) -> dict:
-    p = a.get("params") or {}
+    p = {"items": a.get("params")} if isinstance(a.get("params"), list) else (a.get("params") if isinstance(a.get("params"), dict) else {})
     keep = {}
     if a.get("type") == "color_by_code":
         # The legend (code) is a dict, which the generic path below dropped, and the regions list was
@@ -154,7 +154,7 @@ def check_limits(content: dict, meta: dict | None = None) -> list[str]:
     # Prefer whichever of meta/content actually names the grade.
     key = _grade_key(meta if _has_grade(meta) else content); out = []
     for i, a in enumerate(content.get("activities") or [], 1):
-        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        t = a.get("type") or ""; title = a.get("title") or t; p = {"items": a.get("params")} if isinstance(a.get("params"), list) else (a.get("params") if isinstance(a.get("params"), dict) else {})
         if key == "prek":
             if t in ("story_retell", "reading_comprehension", "read_and_match", "fill_in_the_blank", "word_search"):
                 out.append(f"PreK activity p{i} '{title}' requires sentence reading/writing ({t}); "
@@ -228,7 +228,7 @@ def check_bands(content: dict, meta: dict | None = None) -> list[str]:
     """
     key = _grade_key(meta if _has_grade(meta) else content); out = []
     for i, a in enumerate(content.get("activities") or [], 1):
-        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        t = a.get("type") or ""; title = a.get("title") or t; p = {"items": a.get("params")} if isinstance(a.get("params"), list) else (a.get("params") if isinstance(a.get("params"), dict) else {})
         if t == "maze":
             # The corridor prints one number per cell, so the grid size decides the counting range:
             # a 4x4 K maze runs to 16, past the 10 a K page may use. Ask the renderer for the exact
@@ -396,7 +396,7 @@ def check_reps(content: dict, meta: dict | None = None) -> list[str]:
     key = _grade_key((meta if _has_grade(meta) else content) or {})
     out = []
     for i, a in enumerate(content.get("activities") or [], 1):
-        t = a.get("type") or ""; title = a.get("title") or t; p = a.get("params") or {}
+        t = a.get("type") or ""; title = a.get("title") or t; p = {"items": a.get("params")} if isinstance(a.get("params"), list) else (a.get("params") if isinstance(a.get("params"), dict) else {})
         if t not in REPS:
             continue
         nominal, per = REPS[t]

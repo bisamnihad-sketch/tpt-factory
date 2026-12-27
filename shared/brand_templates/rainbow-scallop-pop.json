@@ -1,0 +1,32 @@
+{
+  "id": "rainbow-scallop-pop",
+  "order": 6,
+  "name": "6. Scallop Rainbow & Grade Badge",
+  "short_name": "6. Scallop Rainbow",
+  "description": "Bright lime scalloped top awning, multicolor rainbow rounded headline, hot-pink subtitle strip, airy white studio spread, and bold lime grade badge.",
+  "layout": "rainbow-scallop-pop",
+  "signature": {
+    "template": "rainbow-scallop-pop",
+    "colors": {
+      "primary": "#44CF2A",
+      "accent": "#F93F96",
+      "accent_text": "#FFFFFF",
+      "title_text": "#1F1F1F",
+      "background": "#FFFFFF",
+      "footer_bg": "#44CF2A",
+      "footer_text": "#FFFFFF",
+      "ink": "#222222"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Poppins",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 700,
+    "badge": "ribbon",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

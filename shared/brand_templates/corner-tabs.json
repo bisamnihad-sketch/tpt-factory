@@ -1,0 +1,32 @@
+{
+  "id": "corner-tabs",
+  "order": 12,
+  "name": "12. Slate & Coral Corner Tabs",
+  "short_name": "12. Slate & Coral Corner Tabs",
+  "description": "Full-bleed light grey wood showcase anchored by deep slate and terracotta-coral architectural corner tabs, large scalloped Grade seal, child hand, and wooden ruler.",
+  "layout": "corner-tabs",
+  "signature": {
+    "template": "corner-tabs",
+    "colors": {
+      "primary": "#1E242B",
+      "accent": "#E05A47",
+      "accent_text": "#FFFFFF",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#1E242B",
+      "footer_text": "#FFFFFF",
+      "ink": "#1E242B"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

@@ -15,7 +15,7 @@ import argparse, json, os, random, re, sys
 from collections import deque
 from pathlib import Path
 from .common import STUDIO, ANSWER, PAGE_W as W, PAGE_H as H, esc, data_uri, font_css, html_to_pdf
-from . import lineart
+from . import lineart, activity_templates as _ATPL
 
 F = "font-family='Andika'"
 
@@ -46,7 +46,11 @@ def normalise_params(p: dict) -> dict:
     then draws empty rows: activity #13 of b266cd89 shipped a blank key that way. Normalise
     once, at the boundary, so the renderer and the gate agree on one spelling.
     """
-    out = dict(p or {})
+    if isinstance(p, list):
+        p = {"items": p}
+    elif not isinstance(p, dict):
+        p = {}
+    out = dict(p)
     for key, alts in PARAM_ALIASES.items():
         if not out.get(key):
             for alt in alts:
@@ -798,7 +802,7 @@ def act_story_retell(art, p):
         for j, i in enumerate([1, 2, 0] if len(lines)==3 else [2, 0, 3, 1]):
             y = 542+j*115
             body += box(70, y, 65, 65) + T(158, y+42, lines[i], _fit_size(lines[i], 22, 580), 'start')
-            answers += T(102, y+44, str(i+1), 28)
+            answers += T(102, y+44, str(i+1), 28, bold=True, fill=ANSWER)
         return body, answers
     return draw
 
@@ -868,7 +872,7 @@ def act_read_and_match(art, p):
             y, h = slots[i]
             b += dot(574, y + h / 2) + box(596, y, 160, h) + art.img(608, y + 8, 136, h - 16, items[j]["art"])
         for i in range(n):
-            o += AL(502, slots[i][0] + slots[i][1] / 2, 574, slots[order.index(i)][0] + slots[order.index(i)][1] / 2)
+            o += AL(511, slots[i][0] + slots[i][1] / 2, 565, slots[order.index(i)][0] + slots[order.index(i)][1] / 2)
         return b, o
     return fn
 
@@ -1718,7 +1722,9 @@ def preflight(C: dict) -> list[str]:
 
 # ---------------------------------------------------------------- iTPT production page style
 def page_style(C: dict | None = None) -> str:
-    """iTPT production is classic-only, even for old orders or stored content overrides."""
+    """Use multisection when the user's assigned activity template uses multisection layout, else classic."""
+    if _ATPL.is_multisection_template():
+        return "multisection"
     return "legacy"
 
 
@@ -1746,13 +1752,13 @@ def _plan_ms_pages(C: dict, content_dir: Path, out: Path, check: bool = True) ->
     ContentError naming the page. Other brands keep the classic page as a last resort, logged in qa/notes.json."""
     from . import msplan as MSP, multisection as MS
     MS.add_art_dir(Path(content_dir) / C.get("art_dir", "art/clean"))
-    oak = True  # a validated multi-section plan never silently renders in another style
+    oak = False  # fall back to the active branded template frame if an activity cannot be planned as 4-section
     specs: dict[int, dict] = {}
     refused: list[str] = []
     sd = Path(out) / "pages"; qd = Path(out) / "qa" / "ms"
     for i, a in enumerate(C.get("activities") or []):
         spec, why = None, ""
-        for attempt in range(4 if oak else 1):
+        for attempt in range(4):
             try:
                 spec = MSP.plan(a, C, i, brand=STUDIO, salt=attempt)
             except Exception as e:                      # noqa: BLE001 - reported below
@@ -1826,6 +1832,9 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     art = Art(Path(content_path).parent / C.get("art_dir", "art/clean"))
     acts = C["activities"]; want = int(C.get("activity_pages", 20))
     if len(acts) != want: raise SystemExit(f"content has {len(acts)} activities but activity_pages={want}. Fix the content first.")
+    _resolved_oid = order or C.get("order_id") or (json.loads((out / "meta.json").read_text()).get("order_id") if (out / "meta.json").exists() else None)
+    active_tpl = _ATPL.resolve_active_template(order_id=_resolved_oid)
+    use_tpl = active_tpl.get("id", "classic-default") != "classic-default"
     style = page_style(C)
     ms_specs = plan_ms_pages(C, Path(content_path).parent, out) if style == "multisection" else {}
     if ms_specs:
@@ -1846,7 +1855,8 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         except Exception as e:      # a renderer refused this page's params: say which page
             raise ContentError(['activity #%d "%s" (%s): %s — fix this page\'s params and build again.'
                                 % (len(ACTS) + 1, a.get("title") or "", a["type"], e)]) from e
-        pages.append(svg(hdr(a["title"], a["instr"]) + b, n)); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
+        page_svg = (_ATPL.wrap_activity_svg(b, n, a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + b, n))
+        pages.append(page_svg); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
     LAST = len(pages)
     keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if isinstance(fn, tuple) or needs_answer_key(a["type"])]
     div_page = None
@@ -1863,7 +1873,9 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         for a, fn, _p in keyed:
             if isinstance(fn, tuple):                # multi-section page: the same spec drawn with its answers
                 pages.append(MS.fragment(fn[1], True, len(pages) + 1)); continue
-            b, ov = fn(True); pages.append(svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, len(pages) + 1))
+            b, ov = fn(True); kn = len(pages) + 1
+            key_svg = (_ATPL.wrap_activity_svg(b, kn, a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl, key_overlay=KEYTAG + ov) if use_tpl else svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, kn))
+            pages.append(key_svg)
     else:
         DIV = None; KEYMAP = {}; NPG = LAST
     assert len(pages) == NPG
@@ -1913,16 +1925,16 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
                     f"<image width='{W}' height='{H}' href='{data_uri(Path(cover_png))}'/></svg>")
     else:
         pages[0] = svg(_placeholder_cover(C), 1)
-    html = ("<html><head><meta charset='utf-8'><style>" + font_css() + (MS.page_css() if ms_specs else "") + "@page{size:8.5in 11in;margin:0}body{margin:0}"
+    html = ("<html><head><meta charset='utf-8'><style>" + font_css() + (_ATPL.extra_font_css() if use_tpl else "") + (MS.page_css() if ms_specs else "") + "@page{size:8.5in 11in;margin:0}body{margin:0}"
             "body>svg{display:block;page-break-after:always;width:8.5in;height:11in}</style></head><body>" + "".join(pages) + "</body></html>")
     (out / "packet.html").write_text(html, encoding="utf-8")
     # colored marketing samples: coloring activities rendered colored, WITHOUT the key tag/marks
-    samples = [svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0]) for i, (a, fn) in enumerate(ACTS)
+    samples = [(_ATPL.wrap_activity_svg(fn(True)[0], TOC[i][0], a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0])) for i, (a, fn) in enumerate(ACTS)
                if a["type"] == "color_by_code" and not isinstance(fn, tuple)]
     if samples:
         (out / "samples.html").write_text(html.split("<body>")[0] + "<body>" + "".join(samples) + "</body></html>", encoding="utf-8")
         html_to_pdf(out / "samples.html", out / "samples.pdf")
-    meta = {"slug": C["slug"], "NP": NPG, "activities": len(acts), "TOC": TOC, "KEYMAP": KEYMAP, "DIV": DIV}
+    meta = {"slug": C["slug"], "NP": NPG, "activities": len(acts), "TOC": TOC, "KEYMAP": KEYMAP, "DIV": DIV, "activity_template": active_tpl.get("id", "classic-default")}
     if style == "multisection":
         meta["page_style"] = style
         meta["ms_pages"] = [p for (a_, fn_), (p, *_) in zip(ACTS, TOC) if isinstance(fn_, tuple)]

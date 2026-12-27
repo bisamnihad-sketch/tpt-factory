@@ -50,7 +50,7 @@
     return `<span class="badge badge-warn mbadge" title="Missing: ${esc(m.join(", "))}">${all ? "Marketing missing" : "Marketing missing: " + m.length + " of 5"}</span>`;
   }
   function prodRow(p) {
-    const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 160) : purl(p, p.thumb)) : "";
+    const tsrc = p.thumb ? (SMALLABLE.test(p.thumb) ? aurl(p, p.thumb, 320) : purl(p, p.thumb)) : "";
     const img = p.thumb
       ? `<img class="pthumb" width="44" height="44" alt="" src="${tsrc}" data-img> `
       : `<div class="pthumb none">${p.empty ? "empty" : "no image"}</div>`;
@@ -127,6 +127,11 @@
     const rows = psorted(all.filter(p => (!st || p.status === st)
       && (!q || [p.title, p.id, p.built_by, p.status, (p.grades || []).join(" ")].join(" ").toLowerCase().includes(q))));
 
+    const setPk = (id, v) => { const el = $(id); if (el) el.textContent = String(v); };
+    setPk("#pkTotal", all.length);
+    setPk("#pkReady", all.filter(p => ["Ready to upload", "Uploaded (draft on TpT)", "Published"].includes(p.status)).length);
+    setPk("#pkQa", all.filter(p => p.qa_passed === true).length);
+    setPk("#pkWarn", all.filter(p => !p.empty && (p.qa_passed === false || (p.marketing_missing && p.marketing_missing.length))).length);
     $("#pcnt").textContent = rows.length + " of " + all.length;
     $("#pb").innerHTML = rows.length
       ? rows.map(prodRow).join("")
@@ -529,7 +534,28 @@
   }
 
   /* ------------------------------------------------------------ init */
+  function applyViewMode(mode) {
+    const m = mode === "list" ? "list" : "gallery";
+    const surf = $("#prodSurface");
+    if (surf) {
+      surf.classList.toggle("view-gallery", m === "gallery");
+      surf.classList.toggle("view-list", m === "list");
+    }
+    $$("#prodViewMode button").forEach(b => {
+      const on = b.dataset.pv === m;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    store.set("ow.prodView", m);
+  }
+
   function init() {
+    applyViewMode(store.get("ow.prodView", "gallery"));
+    const vm = $("#prodViewMode");
+    if (vm) vm.addEventListener("click", e => {
+      const b = e.target.closest("button[data-pv]");
+      if (b) applyViewMode(b.dataset.pv);
+    });
     $("#pq").addEventListener("input", OW.debounce(renderProducts, 120));
     $("#pstat").addEventListener("change", renderProducts);
 

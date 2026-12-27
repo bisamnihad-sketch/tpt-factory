@@ -1,0 +1,32 @@
+{
+  "id": "interior-3up",
+  "order": 14,
+  "name": "14. Crimson & Gold 3-Up Grid",
+  "short_name": "14. Crimson & Gold 3-Up Grid",
+  "description": "High-contrast crimson red, deep ruby, and sunny golden-yellow 3-card showcase with crisp 12px white dividers, clean light grey wood, child hand, ruler, tape roll, and pencil.",
+  "layout": "interior-3up",
+  "signature": {
+    "template": "interior-3up",
+    "colors": {
+      "primary": "#C82333",
+      "accent": "#FFC72C",
+      "accent_text": "#2B090C",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#8C1620",
+      "footer_text": "#FFFFFF",
+      "ink": "#2B090C"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

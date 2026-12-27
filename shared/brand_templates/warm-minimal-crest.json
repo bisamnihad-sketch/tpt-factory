@@ -1,0 +1,32 @@
+{
+  "id": "warm-minimal-crest",
+  "order": 4,
+  "name": "4. Warm Cream & Peach Crest",
+  "short_name": "4. Warm Peach Crest",
+  "description": "Soft warm cream header, rounded pale-wood photo card with floating lilac pill, apricot bottom banner, and circular seller crest badge.",
+  "layout": "warm-minimal-crest",
+  "signature": {
+    "template": "warm-minimal-crest",
+    "colors": {
+      "primary": "#F7A05B",
+      "accent": "#B993EC",
+      "accent_text": "#FFFFFF",
+      "title_text": "#4A4945",
+      "background": "#FAF8F4",
+      "footer_bg": "#F7A05B",
+      "footer_text": "#FFFFFF",
+      "ink": "#4A4945"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Montserrat",
+    "bold_font": "",
+    "title_case": "title",
+    "title_weight": 700,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": false,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

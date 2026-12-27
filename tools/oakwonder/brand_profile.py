@@ -49,6 +49,9 @@ DEFAULTS = {
     # set by the owner's Brand panel. The renderer keys off this to let the studio's own account
     # render a signature look; without it marketing_coral keeps the studio's coded band-top look.
     "signature_owner": False,
+    "brand_locked": False,
+    "brand_customized_at": "",
+    "brand_template_id": "",
 }
 
 HEX_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -58,6 +61,9 @@ LOOK_STYLES = ("band", "collage", "photo_led", "type_led")
 LOOK_ZONES = ("top", "middle", "bottom")
 _COLOR_KEYS = ("header_color", "strip_color", "strip_text_color", "ink_color",
                "coral_header", "coral_pill", "coral_cream", "coral_ink")
+LOCKED_IDENTITY_KEYS = ("store_name", "copyright", "tpt_url", "logo", "grades", "reference_image", "references")
+GRADE_BADGE_STYLES = ("default", "scalloped", "pill", "plain", "off")
+PILL_SHAPES = ("pill", "rounded", "sharp")
 
 
 def identity_palette(store: str) -> dict:
@@ -140,7 +146,9 @@ def clean_look(raw) -> dict:
 
 SIGNATURE_TEMPLATES = ("band-top", "band-bottom", "split-side", "full-photo-overlay", "frame-border",
                        "minimal-clean", "split-right", "diagonal-split", "center-band", "corner-tabs",
-                       "stacked-cards", "badge-hero", "from-store", "interior-3up")
+                       "stacked-cards", "badge-hero", "from-store", "interior-3up",
+                       "duo-band-mosaic", "neon-split-banner", "editorial-collage-grid",
+                       "warm-minimal-crest", "crimson-bookend-desk", "rainbow-scallop-pop")
 
 
 def _sig_templates() -> tuple:
@@ -280,6 +288,18 @@ def clean_signature(raw) -> dict:
     for k, n in (("prefs", 400), ("source", 40), ("notes", 600)):
         if isinstance(raw.get(k), str) and raw[k].strip():
             out[k] = raw[k].strip()[:n]
+    # Admin Brand Customizer overrides (all optional; defaults preserve existing renders byte-for-byte)
+    if isinstance(raw.get("palette_override"), bool):
+        out["palette_override"] = raw["palette_override"]
+    if raw.get("grade_badge_style") in GRADE_BADGE_STYLES:
+        out["grade_badge_style"] = raw["grade_badge_style"]
+    if raw.get("pill_shape") in PILL_SHAPES:
+        out["pill_shape"] = raw["pill_shape"]
+    if isinstance(raw.get("show_answer_keys"), bool):
+        out["show_answer_keys"] = raw["show_answer_keys"]
+    for k in ("marketing_top", "marketing_sub"):
+        if isinstance(raw.get(k), str) and raw[k].strip():
+            out[k] = raw[k].strip()[:100]
     return out if out.get("template") else {}
 
 
@@ -296,6 +316,9 @@ def normalise(raw: dict | None) -> dict:
             continue
         if k == "hand_with_pencil":
             out[k] = bool(v)
+            continue
+        if k == "brand_locked":
+            out[k] = v is True
             continue
         if k == "signature_owner":
             # must stay a real bool: the renderer tests `is True`, and normalise() stringifies

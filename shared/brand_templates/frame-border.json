@@ -1,0 +1,32 @@
+{
+  "id": "frame-border",
+  "order": 9,
+  "name": "9. Soft-Red Framed 2-Up",
+  "short_name": "9. Soft-Red Framed 2-Up",
+  "description": "Soft coral-red outer frame and muted crimson header framing 2 side-by-side light grey wood worksheet cards with child hand, crayons, wooden ruler, and single pencil.",
+  "layout": "frame-border",
+  "signature": {
+    "template": "frame-border",
+    "colors": {
+      "primary": "#CC4E4E",
+      "accent": "#F4B956",
+      "accent_text": "#4D1717",
+      "title_text": "#FFFFFF",
+      "background": "#FFFFFF",
+      "footer_bg": "#962E2E",
+      "footer_text": "#FFFFFF",
+      "ink": "#4D1717"
+    },
+    "title_font": "Fredoka",
+    "body_font": "Nunito",
+    "bold_font": "",
+    "title_case": "upper",
+    "title_weight": 900,
+    "badge": "pill",
+    "footer": "solid",
+    "footer_pos": "bottom",
+    "frame": true,
+    "hand": false,
+    "source": "brand-template"
+  }
+}

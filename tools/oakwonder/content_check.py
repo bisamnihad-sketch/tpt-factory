@@ -71,6 +71,15 @@ def _same_title(a: frozenset, b: frozenset) -> bool:
     return a == b or (min(len(a), len(b)) >= 2 and len(a & b) / len(a | b) >= 0.75)
 
 
+def _as_params_dict(raw) -> dict:
+    """Normalise list-shaped params (e.g. planner emitted a bare list) into a dict."""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, list):
+        return {"items": raw}
+    return {}
+
+
 def collect_arts(obj) -> list[str]:
     """Every picture name a page's params mention, at any depth (art, target_art, picture, others...)."""
     out: list[str] = []
@@ -233,7 +242,7 @@ def k_story_errors(acts):
     for i, a in enumerate(acts, 1):
         if a.get('type') not in ('reading_comprehension', 'story_retell'):
             continue
-        p = a.get('params') or {}
+        p = _as_params_dict(a.get('params'))
         text = p.get('passage') or p.get('lines') or p.get('story') or []
         lines = sentences_of(text) if isinstance(text,str) or (isinstance(text,list) and all(isinstance(s,str) for s in text)) else []
         if not 3 <= len(lines) <= 4 or len(set(lines)) != len(lines) or any(len(s.split())>10 for s in lines):
@@ -284,7 +293,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                 soft.append(f"activity #{i} '{a.get('title')}' is nearly the same title as activity "
                               f"#{hit} - name what this page does differently")
             seen_loose.append((i, toks, str(a.get("type") or "")))
-        prm = a.get("params") or {}
+        prm = _as_params_dict(a.get("params"))
         art_key = str(prm.get("art") or prm.get("target_art") or "")
         if art_key:
             pair = (str(a.get("type") or ""), art_key)
@@ -335,7 +344,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
     for i, a in enumerate(acts, 1):
         t = a.get("type") or ""
         title = a.get("title") or f"Activity {i}"
-        prm = a.get("params") or {}
+        prm = _as_params_dict(a.get("params"))
         if t not in PK.TYPES:
             errors.append(f"activity p{i} '{title}': unknown type '{t}' (must be in packet.TYPES)")
         if t == "maze" and not (allow_maze or is_rebuild or legacy):
@@ -352,7 +361,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
             # the Nov 2026 types check their own params (a beginning-sound row with no matching picture,
             # a graph with a tie for "most", coins over a dollar) - catch it here, not mid-render
             try:
-                AX.TYPES[t](None, a.get("params") or {})
+                AX.TYPES[t](None, _as_params_dict(a.get("params")))
             except (ValueError, KeyError, TypeError, AttributeError) as e:
                 errors.append(f"activity p{i} '{title}': {e}")
         if t == "custom_svg":
@@ -361,7 +370,7 @@ def check_content(content_path: Path, allow_maze: bool = False, allow_custom_svg
                 errors.append(f"activity p{i} '{title}': uses custom_svg; use one of the {len(PK.TYPES)-2} built-in types instead")
             for msg in _svg_problems(prm):
                 errors.append(f"activity #{i} '{title}': {msg}")
-        prm = a.get("params") or {}
+        prm = _as_params_dict(a.get("params"))
         need = NEEDS_LIST.get(t)
         if need is not None and not legacy and not is_rebuild and not PK._params(prm, need):
             # A page the renderer cannot read is a KeyError 20 minutes into the build; say it

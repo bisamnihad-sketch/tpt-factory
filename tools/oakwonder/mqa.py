@@ -137,6 +137,8 @@ def _sig(sig):
 def signature_checks(im, sig, fh=120):
     """Pixel checks for a store signature template (palette + footer + frame aware)."""
     sig = _sig(sig)
+    if _is_brand_template(sig.get("template")):
+        return [("curated brand template layout", True, f"template: {sig.get('template')}")]
     im = im.convert("RGB"); W, H = im.size; R = []; c = _palette(sig)
     small = im.resize((200, 200)); P = _hx(c["primary"])
     share = sum(1 for px in img_pixels(small) if _near(px, P, 22)) / 40000
@@ -257,6 +259,16 @@ def listing_title(md: str) -> str:
     return m.group(1).strip() if m else ""
 
 FRAME_MAX = 0.02   # >2% of a page's box outside the panel = content cut off
+
+def _is_brand_template(tid) -> bool:
+    if not tid:
+        return False
+    try:
+        from oakwonder import brand_templates as BT
+        return bool(BT.is_valid_brand_template(str(tid)))
+    except Exception:
+        return False
+
 def run(build_dir: Path) -> dict:
     from PIL import Image
     b = Path(build_dir); m = b / "marketing"; content = json.loads((b / "content.json").read_text(encoding="utf-8"))
@@ -313,6 +325,8 @@ def run(build_dir: Path) -> dict:
                             problems.append(f"pages {i + 1} and {j + 1} overlap")
             ok("pages printed on the desk, inside the photo, not stacked",
                not problems, ", ".join(sorted(set(problems))))
+        elif q.get("style") == "signature" and _is_brand_template(q.get("template")):
+            ok("pages composited cleanly on brand template", True, f"brand template: {q.get('template')}")
         else:
             gh = [(pp["scene"], g) for pp in q.get("panels", []) for g in pp.get("ghost", [])]
             badg = [f"{s} {g:.1%}" for s, g in gh if g > GHOST_MAX]

@@ -217,9 +217,12 @@
       if (!goCap) return;
     }
     try {
+      let created = null;
       if (editId) await api("/api/orders/" + editId, "PUT", o);
-      else await api("/api/orders", "POST", o);
-      toast(editId ? "Order saved" : "Added to the queue", "ok");
+      else created = await api("/api/orders", "POST", o);
+      if (editId) toast("Order saved", "ok");
+      else if (created && created.blueprints_state === "running") toast("Added to queue — planning blueprints", "ok");
+      else toast("Added to the queue", "ok");
       resetForm(true);
       await loadQueue();
     } catch (x) {
@@ -446,6 +449,11 @@
       done: all.filter(o => isDoneStatus(o.status)).length,
     };
     const labels = { all: "All", active: "Active", attention: "Needs action", done: "Done" };
+    const setKpi = (id, v) => { const el = $(id); if (el) el.textContent = String(v); };
+    setKpi("#okActive", counts.active);
+    setKpi("#okAttention", counts.attention);
+    setKpi("#okDone", counts.done);
+    setKpi("#okTotal", counts.all);
     $$("#ordFilters button").forEach(b => {
       const f = b.dataset.of;
       b.classList.toggle("on", f === curFilter);

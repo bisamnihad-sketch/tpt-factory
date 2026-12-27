@@ -1,0 +1,25 @@
+{
+  "id": "classic-default",
+  "order": 0,
+  "name": "Classic Default",
+  "short_name": "Classic Default",
+  "description": "Original Oak & Wonder clean black-and-white worksheet layout (default for unassigned users).",
+  "layout_mode": "single",
+  "frame": "none",
+  "header_style": "classic",
+  "title_font": "Andika",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Date"
+  ],
+  "work_box": {
+    "x": 50,
+    "y": 182,
+    "w": 716,
+    "h": 808
+  },
+  "footer_style": "classic",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

@@ -1,0 +1,30 @@
+{
+  "id": "clean-classroom-rows",
+  "order": 6,
+  "name": "Clean Classroom Rows",
+  "short_name": "6. Clean Classroom Rows",
+  "description": "Clean single rounded outer frame, centered title with Name/Class/No. metadata, and numbered full-width rounded row cards.",
+  "layout_mode": "single",
+  "frame": "single_rounded",
+  "header_style": "classroom_meta",
+  "title_font": "Fredoka",
+  "body_font": "Andika",
+  "name_fields": [
+    "Name",
+    "Class",
+    "No."
+  ],
+  "work_box": {
+    "x": 52,
+    "y": 194,
+    "w": 712,
+    "h": 790
+  },
+  "container": {
+    "style": "numbered_cards",
+    "radius": 12
+  },
+  "footer_style": "inside_clean",
+  "supports_brand_logo": false,
+  "supports_brand_badge": false
+}

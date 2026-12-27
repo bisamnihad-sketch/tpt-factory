@@ -458,6 +458,18 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     C = json.loads(cpath.read_text(encoding="utf-8"))
     slug = C["slug"]
     oid = order_id or C.get("order_id")
+    try:
+        from . import activity_templates as _ATPL
+        import os as _os
+        if oid and not (_os.environ.get("OAK_ACTIVITY_TEMPLATES") or "").strip():
+            _snap = _ATPL.find_order_snapshot(oid, CM.ROOT)
+            if _snap:
+                _os.environ["OAK_ACTIVITY_TEMPLATES"] = str(_snap)
+        _resolved_tpl = _ATPL.resolve_active_template(order_id=oid)
+        if _resolved_tpl and _resolved_tpl.get("id"):
+            _os.environ["OAK_ACTIVITY_TEMPLATE"] = str(_resolved_tpl["id"])
+    except Exception:
+        pass
 
     (b / "qa" / "layout_refused.json").unlink(missing_ok=True)
     # 1. Step 3b: deterministic content_check + grade review

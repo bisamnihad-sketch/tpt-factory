@@ -13,6 +13,8 @@ def test_threshold_and_ranking():
     def plan(key,score):
         return dict(key=key,smart={'score':score},competitiveness=10 if key=='A' else 1)
     assert smart.pick([plan('A',7.9)]) is None
+    assert smart.pick([plan('A',7.1),plan('B',7.9)], allow_below=True)['key']=='B'
+    assert smart.pick([plan('A',7.9),plan('B',8)], allow_below=True)['key']=='B'
     assert smart.pick([plan('A',7.9),plan('B',8)])['key']=='B'
     assert smart.pick([plan('A',8.1),plan('C',9)])['key']=='C'
 

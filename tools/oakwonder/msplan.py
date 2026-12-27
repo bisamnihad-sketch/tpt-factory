@@ -767,12 +767,13 @@ def page_title(activity: dict, family: str, theme: str) -> str:
     generic = f"{TH.LABEL.get(theme, '')} {FAMILY_TITLE[family]}".strip()
     if re.search(r"^trac(e|ing)\b", t, re.I) and family == "sentences":       # "Trace the Mitten Sentence" -> the page builds it
         t = re.sub(r"^trac(e|ing)( and \w+)?", "Build", t, flags=re.I)
-    if not t or re.search(r"\btrac", t, re.I) or len(t) > 38:
+    if not t or re.search(r"\btrac", t, re.I) or len(t) > 60:
         return generic
-    if re.search(FAMILY_RX[family], t, re.I):
-        return t
-    other = [f for f, rx in FAMILY_RX.items() if f != family and re.search(SKILL_WORDS, t, re.I) and re.search(rx, t, re.I)]
-    return generic if (other and re.search(SKILL_WORDS, t, re.I)) else t
+    # The activity's own specific title is the name the seller approved in the blueprint ("Fish Sentence-to-Picture
+    # Match", "Teddy Bear Story Order: Read and Retell"). Keep it even when it is a little over 38 characters or does
+    # not repeat the family's skill word; replacing it made the delivered pages differ from the approved plan
+    # (d17298d9). Only empty, tracing or very long names fall back to the generic theme + skill title.
+    return t
 
 
 def _focus(atype: str, rng, band, P, secs: list[dict]) -> list[dict]:
@@ -986,7 +987,9 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
     side = TH.SIDE_ICON.get(theme, "star")
     if not any((Path(d) / f"{side}.png").is_file() for d in MS.CLIP_DIRS): side = "star"
     title = page_title(activity, family, theme)
-    if band == 'k' and activity.get('type') in ('story_retell', 'reading_comprehension'):
+    if (band == 'k' and activity.get('type') in ('story_retell', 'reading_comprehension')
+            and title == f"{TH.LABEL.get(theme, '')} {FAMILY_TITLE[family]}".strip()):
+        # only a page without a usable title of its own gets the K skill title; an approved activity title is kept
         title = 'First, Next, Last' if activity['type']=='story_retell' else 'Read and Answer'
     pool = set(P.pool)
     drawn = {p for _, p in TH.spec_pictures({"rows": _rows_preview(secs)})}

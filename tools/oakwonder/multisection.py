@@ -980,6 +980,8 @@ def _validate_reading(s: dict, t: str, tag: str, story: str, bad: list[str], the
             elif it["answer"] == "no":
                 from . import mspassages as _PS
                 why = _PS.false_problem(it["s"], sentences_of(story), theme)
+                if why and it.get("own_false") and _PS.story_false_ok(it["s"], sentences_of(story)):
+                    why = None      # the activity author's own false statement, accepted by msplan._falses too
                 if why: bad.append(f"{tag}: false sentence '{it['s']}' {why}")
     elif t == "story_order":
         sent, order = s["sentences"], s["order"]

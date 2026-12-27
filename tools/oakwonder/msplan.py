@@ -719,7 +719,9 @@ def r_reading(rng, band, P, activity: dict, theme: str):
     yes = sorted(short[:2])
     no = falses
     n_yes = rng.choice((1, 2)) if len(no) >= 2 else 2     # three sentences fit a half-width box; one or two of them are true
-    yn = [{"s": lines[i], "answer": "yes"} for i in yes[:n_yes]] + [{"s": f, "answer": "no"} for f in no[:3 - n_yes]]
+    own_false = set(ps.get("false") or []) if ps.get("own_false") else set()
+    yn = [{"s": lines[i], "answer": "yes"} for i in yes[:n_yes]] + [dict({"s": f, "answer": "no"}, **({"own_false": True} if f in own_false else {}))
+                                                                     for f in no[:3 - n_yes]]
     rng.shuffle(yn)
     secs.append({"type": "yes_no", "title": "<b>Read</b> it. Circle <b>Yes</b> or <b>No</b>.", "items": yn})
     pick = [0, len(lines) // 2, len(lines) - 1]
@@ -906,6 +908,20 @@ def _theme_fit(n: str, theme: str) -> bool:
     return n not in _GENERIC_ART
 
 
+def section_override(sections) -> list | None:
+    """The activity's own section list when it is a real override, else None.
+
+    Blueprints store a page plan on each activity as "sections": a list of section TYPE NAMES (strings) shown to the
+    seller before the build. Drafts sometimes copy that list into content.json. Those names are a preview, not an
+    override: build_sections expects dicts ({"block": ...} or a complete section with "type"), and dict("match_pairs")
+    crashed every such page with "dictionary update sequence element #0 has length 1". A list of names therefore means
+    "use the preset"; only a list holding dicts is passed on as the activity's own sections."""
+    if not isinstance(sections, list) or not sections:
+        return None
+    dicts = [s for s in sections if isinstance(s, dict)]
+    return dicts or None
+
+
 def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, brand: str = "Oak & Wonder Studio") -> dict:
     band = band_of(content.get("grade") or content.get("grades"))
     theme = TH.detect(content.get("title", ""), content.get("term", ""), content.get("slug", ""), content.get("theme", ""))
@@ -930,6 +946,7 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
     P.theme_sents = _ThemeSents(theme, band, random.Random(seed ^ 0x5E47)) or None
     if family == "custom":
         return _custom_spec(activity, theme, brand, product)
+    own_sections = section_override(activity.get("sections"))
     if family == "reading":
         secs = r_reading(rng, band, P, activity, theme)
         if activity.get('type') == 'story_retell':
@@ -938,7 +955,7 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
             order['title'] = '<b>Number</b> the events 1, 2, 3. Tell the story.'
             secs = [secs[0], order, secs[1], secs[2], dict(secs[-1], sample=secs[0]['lines'][-1],
                     title='<b>Draw</b> the last event. <b>Write</b> about it.')]
-    elif family in RECIPES and not activity.get("sections"):
+    elif family in RECIPES and not own_sections:
         at = str(activity.get("type") or "")
         secs = RECIPES[family](rng, band, P)
         if band == 'k' and at == 'read_and_match':
@@ -957,7 +974,7 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
         if FAMILY.get(at) == family or (FAMILY.get(at) == "addition" and family == "subtraction"):
             secs = _focus(at, rng, band, P, secs)     # the type's own lead block (only inside its own family)
     else:
-        secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), activity.get("sections"))
+        secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), own_sections)
     tag, bl, br, line, motto = META[family]
     if band == 'k' and activity.get('type') == 'read_and_match':
         tag, bl, br, line, motto = META['reading']

@@ -266,6 +266,11 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
     # The order owns these numbers; a model that returns a list or a string here must not
     # be able to shift the page count the graders compare against.
     content["activity_pages"] = int(order.get("activity_pages") or len(content.get("activities") or []))
+    # Blueprint page plans ("sections": ["match_pairs", ...]) are preview labels for the seller. A draft that copies
+    # them into content.json must not turn them into a section override for the multi-section planner.
+    for a in content.get("activities") or []:
+        if isinstance(a, dict) and isinstance(a.get("sections"), list) and not any(isinstance(x, dict) for x in a["sections"]):
+            a.pop("sections", None)
     content["page_style"] = "legacy"
 
     names = [a.get("name") for a in art if a.get("name")]

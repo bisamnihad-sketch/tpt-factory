@@ -3928,6 +3928,31 @@ class H(BaseHTTPRequestHandler):
             return self.send(*style_view(t))
         if p in ("/", "/index.html"):
             with open(os.path.join(BASE, "index.html"), "rb") as f: return self.send(200, f.read(), "text/html")
+        if p == "/api/discover/blue-ocean":
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            from oakwonder import discover_intel as DI
+            return self.send(200, DI.blue_ocean_feed(u))
+        if p == "/api/discover/heatmap":
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            from oakwonder import discover_intel as DI
+            return self.send(200, DI.evergreen_heatmap(u))
+        if p == "/api/discover/roadmap":
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            from oakwonder import discover_intel as DI
+            return self.send(200, DI.store_roadmap(u))
+        if p == "/api/discover/calendar":
+            u = AW.session_user(self)
+            if not u: return self.send(401, {"error": "login required"})
+            from oakwonder import discover_intel as DI
+            q = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            try:
+                yr = int((q.get("year") or ["2027"])[0])
+            except Exception:
+                yr = 2027
+            return self.send(200, DI.events_calendar(u, year=yr))
         if p == "/api/terms": return self.send(200, terms())
         if p == "/api/explore/history": return self.send(200, explore_history(user=user))
         if p == "/api/terms/queue": return self.send(200, queue_public())
@@ -4189,6 +4214,25 @@ class H(BaseHTTPRequestHandler):
             if m:
                 if not is_local(self): return self.send(403, {"error": "owner only"})
                 code, out = queue_cmd(m.group(1), d); return self.send(code, out)
+            if p == "/api/discover/scan-gaps":
+                u = AW.session_user(self)
+                if not u: return self.send(401, {"error": "login required"})
+                from oakwonder import discover_intel as DI
+                term = str((d or {}).get("term") or "").strip()
+                grade = str((d or {}).get("grade") or "K").strip() or "K"
+                if not term: return self.send(400, {"error": "term required"})
+                if not seed_ok(u.get("id")):
+                    return self.send(429, {"error": "Too many live TpT scans this hour. Try again later."})
+                try:
+                    item = DI.scan_term_gaps(term, grade)
+                except TimeoutError:
+                    return self.send(429, {"error": "another check is still running"})
+                except ValueError as e:
+                    return self.send(400, {"error": str(e)})
+                except Exception as e:
+                    return self.send(502, {"error": "TpT scan failed: " + str(e)[:240]})
+                item["already_built"] = DI.already_built(item.get("term"), item.get("grade"), DI.built_index(u))
+                return self.send(200, item)
             if p == "/api/terms/check":
                 if not is_local(self): return self.send(403, {"error": "owner only"})
                 code, out = check_term(d.get("term")); return self.send(code, out)

@@ -37,6 +37,7 @@ import base64
 import datetime as _dt
 import json
 import os
+import re
 import random
 import time
 import uuid
@@ -449,8 +450,11 @@ def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: 
 
 
 _CC_URL = os.environ.get("TPT_QA_URL", "").strip() or "https://opencode.ai/zen/go/v1/chat/completions"
-_CC_MODEL = "deepseek-v4.1-flash"
+_CC_MODEL = "gpt-6.2-sol"
+_CC_PROVIDER = "openai-codex"
 _CC_REASONING = "low"
+_CC_HERMES_BIN = os.environ.get("TPT_HERMES_BIN", "").strip() or "/usr/local/lib/hermes-agent/.hermes/bin/hermes"
+_CC_TIMEOUT_S = 240
 _CC_ENV_FILES = ("/etc/tpt-cc-opencode.env", os.path.expanduser("~/.hermes/.env"))
 # OpenCode Go first (current lane), CommandCode second so an old key still works.
 _CC_KEY_NAMES = ("OPENCODE_GO_API_KEY", "COMMANDCODE_API_KEY")
@@ -508,80 +512,143 @@ def _cc_key() -> str:
     raise GenerationError("OPENCODE_GO_API_KEY is not set. Vision and QA cannot run.")
 
 
+def _cc_suffix(mime: str) -> str:
+    m = (mime or "").lower()
+    if "jpeg" in m or "jpg" in m:
+        return ".jpg"
+    if "webp" in m:
+        return ".webp"
+    if "gif" in m:
+        return ".gif"
+    return ".png"
+
+
+def _cc_contact_sheet(paths: list[str], out_path: str) -> str:
+    """Hermes attaches only ONE --image per call (a repeated --image keeps the last one),
+    so several QA images are tiled into one labelled contact sheet."""
+    from PIL import Image, ImageDraw
+
+    tiles = []
+    for p in paths:
+        im = Image.open(p).convert("RGB")
+        im.thumbnail((1000, 1300))
+        tiles.append(im)
+    cols = 2 if len(tiles) <= 4 else 3
+    rows = (len(tiles) + cols - 1) // cols
+    label_h = 36
+    cw = max(t.width for t in tiles)
+    ch = max(t.height for t in tiles) + label_h
+    sheet = Image.new("RGB", (cols * cw, rows * ch), (255, 255, 255))
+    draw = ImageDraw.Draw(sheet)
+    for i, t in enumerate(tiles):
+        x = (i % cols) * cw
+        y = (i // cols) * ch
+        draw.rectangle((x, y, x + cw - 1, y + label_h - 1), fill=(20, 20, 20))
+        draw.text((x + 10, y + 10), f"IMAGE {i + 1} of {len(tiles)}", fill=(255, 255, 255))
+        sheet.paste(t, (x, y + label_h))
+    sheet.save(out_path, "PNG")
+    return out_path
+
+
+def _cc_clean(text: str) -> str:
+    t = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]", "", text or "")
+    t = t.replace("\r", "")
+    return "\n".join(ln for ln in t.split("\n") if not re.match(r"^\s*session_id:\s*\S+\s*$", ln)).strip()
+
+
+_CC_REFUSAL_RE = re.compile(
+    r"rejected the request|HTTP 4\d\d|HTTP 5\d\d|unauthorized|invalid credential|"
+    r"couldn't start the model connection|could not start the model connection|"
+    r"not supported when using|refresh token|not logged in|no credentials",
+    re.IGNORECASE,
+)
+
+
+def _cc_hermes(prompt: str, image_paths: list[str] | None = None, reasoning: str = _CC_REASONING,
+               timeout: int = _CC_TIMEOUT_S) -> str:
+    """One Hermes oneshot turn on openai-codex / gpt-6.2-sol. Returns the reply text only."""
+    import subprocess
+    import tempfile
+
+    fd, qpath = tempfile.mkstemp(prefix="hermes-qa-", suffix=".txt")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(prompt)
+        cmd = [_CC_HERMES_BIN, "chat", "-m", _CC_MODEL, "--provider", _CC_PROVIDER,
+               "--reasoning", reasoning or _CC_REASONING, "--oneshot", "-Q", "-t", "",
+               "--source", "tool"]
+        for img in image_paths or []:
+            cmd += ["--image", img]
+        cmd += ["--query-file", qpath]
+        try:
+            proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=timeout, cwd=tempfile.gettempdir())
+        except subprocess.TimeoutExpired as exc:
+            raise GenerationError(f"QA lane timed out after {timeout}s ({_CC_PROVIDER}/{_CC_MODEL})") from exc
+        except OSError as exc:
+            raise GenerationError(f"QA lane could not start Hermes CLI: {exc}") from exc
+        out = _cc_clean(proc.stdout.decode("utf-8", "replace"))
+        err = _cc_clean(proc.stderr.decode("utf-8", "replace"))
+        if proc.returncode != 0:
+            raise GenerationError(f"QA lane Hermes exited {proc.returncode}: {(out or err or 'no output')[:400]}")
+        if out and len(out) < 1200 and _CC_REFUSAL_RE.search(out) and not out.lstrip().startswith(("{", "[", "```")):
+            raise GenerationError(f"QA lane refused: {out[:400]}")
+        return out
+    finally:
+        try:
+            os.unlink(qpath)
+        except OSError:
+            pass
+
+
 def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: str = _CC_MODEL,
             fallback_model: str = "grok-4.3") -> str:
-    """Vision and QA. OpenCode Go DeepSeek V4.1 Flash at low reasoning, with a second lane.
+    """Vision and QA through the Hermes CLI on the ChatGPT/Codex subscription.
 
-    The lane is OpenCode Go (https://opencode.ai/zen/go/v1) via OPENCODE_GO_API_KEY; it
-    needs an x-opencode-session header or it 400s with MissingSessionID. Reasoning is
-    pinned to "low": DeepSeek is a reasoning model, and on long, structured prompts
-    (grade reviews, 4-page contact sheets, 45-index JSON) a higher effort can spend the
-    entire token budget on reasoning_tokens and return `finish_reason=length` with
-    `content=""`. Because that surfaces as an empty string rather than an HTTP error,
-    callers used to treat it as "the model said nothing" and every QA/grade step died
-    after three retries.
+    Since 2026-12-27 this lane is openai-codex / gpt-6.2-sol at low reasoning (the
+    OpenCode Go credential is rejected with HTTP 401). The model argument is kept
+    for caller compatibility (call sites still pass legacy names such as
+    deepseek-v4.1-flash) but the lane is pinned, so it is not forwarded.
 
-    Two defences, in order:
-      1. A budget large enough for reasoning plus a real answer (the old 2048 was the
-         whole cause: 2048 reasoning tokens, 0 text tokens).
-      2. When the answer is still empty/truncated, fall back to Grok through the same
-         prompt. The xAI lane answers these prompts first try, so a reasoning
-         spike degrades to a slower answer instead of a failed build.
+    Images arrive as (bytes, mime) and are written to temporary files passed with
+    --image; several images become one labelled contact sheet because Hermes keeps
+    only the last --image. Temp files are removed in finally. If the Codex lane
+    errors or answers empty, the previous second lane (xAI Grok) is tried once.
     """
-    import urllib.error
-    import urllib.request
+    import shutil
+    import tempfile
 
-    content: list[dict] = []
-    for data, mime in images or []:
-        content.append({
-            "type": "image_url",
-            "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"},
-        })
-    content.append({"type": "text", "text": prompt})
-
+    tmpdir = None
     last = ""
-    for budget in (8192, 16384):
-        body = json.dumps({
-            "model": _normalize_model(model),
-            "messages": [{"role": "user", "content": content}],
-            "max_tokens": budget,
-            "reasoning_effort": _CC_REASONING,
-        }).encode()
-        req = urllib.request.Request(
-            _CC_URL, data=body,
-            headers={
-                "Authorization": "Bearer " + _cc_key(),
-                "Content-Type": "application/json",
-                "User-Agent": "hermes-agent",
-                # OpenCode Go rejects session-less calls: 400 MissingSessionID.
-                "x-opencode-session": str(uuid.uuid4()),
-            },
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=240) as resp:
-                payload = json.loads(resp.read().decode())
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode()[:300]
-            last = f"QA lane HTTP {exc.code}: {detail}"
-            break
-        except Exception as exc:  # noqa: BLE001
-            last = f"QA lane call failed: {exc}"
-            break
-        choice = (payload.get("choices") or [{}])[0]
-        text = ((choice.get("message") or {}).get("content") or "").strip()
-        truncated = str(choice.get("finish_reason") or "").lower() == "length"
-        if text and not truncated:
-            return text
-        usage = payload.get("usage") or {}
-        last = ("QA lane answer %s (finish_reason=%s, reasoning_tokens=%s, chars=%d)"
-                % ("was truncated" if truncated else "was empty",
-                   choice.get("finish_reason"),
-                   (usage.get("completion_tokens_details") or {}).get("reasoning_tokens"),
-                   len(text)))
-        # A truncated answer is partial JSON: never hand it to a parser. Retry on the
-        # next (larger) budget, then fall through to the second lane.
+    try:
+        image_paths: list[str] = []
+        if images:
+            tmpdir = tempfile.mkdtemp(prefix="hermes-qa-img-")
+            for i, (data, mime) in enumerate(images):
+                p = os.path.join(tmpdir, f"img{i + 1}{_cc_suffix(mime)}")
+                with open(p, "wb") as fh:
+                    fh.write(data)
+                image_paths.append(p)
+            if len(image_paths) > 1:
+                sheet = _cc_contact_sheet(image_paths, os.path.join(tmpdir, "contact_sheet.png"))
+                image_paths = [sheet]
+                prompt = (f"The attached image is a contact sheet of {len(images)} images, labelled "
+                          f"IMAGE 1 of {len(images)} ... in order.\n\n" + prompt)
+        full_prompt = "Do not use tools. Answer the request directly.\n\n" + prompt
+        for attempt in range(2):
+            try:
+                text = _cc_hermes(full_prompt, image_paths).strip()
+                if text:
+                    return text
+                last = f"QA lane ({_CC_PROVIDER}/{_CC_MODEL}) returned an empty answer"
+            except GenerationError as exc:
+                last = str(exc)
+                break
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
-    # Second lane: same prompt, a model that answers instead of over-thinking.
+    # Second lane: same prompt, the previous xAI fallback.
     try:
         text = _xai_ask(prompt, images, model=fallback_model).strip()
         if text:

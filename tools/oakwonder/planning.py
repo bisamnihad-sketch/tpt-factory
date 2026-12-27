@@ -7,7 +7,7 @@ reasoning tokens returns no usable JSON, so the next attempt asks the same model
 reasoning before the lane is called dead.
 
 Since 2026-12-27 the lane runs through the Hermes CLI on the ChatGPT/Codex subscription
-(openai-codex, gpt-6-luna, low reasoning) instead of OpenCode Go HTTP, because the
+(openai-codex, gpt-6.2-sol, low reasoning) instead of OpenCode Go HTTP, because the
 OpenCode Go credential is rejected (HTTP 401).
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ import tempfile
 
 from . import common as CM
 
-MODEL = "gpt-6-luna"
+MODEL = "gpt-6.2-sol"
 PROVIDER = "openai-codex"
 REASONING = "low"
 

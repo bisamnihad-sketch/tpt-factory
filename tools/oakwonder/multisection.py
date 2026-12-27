@@ -1227,6 +1227,10 @@ body{font-family:'Andika',sans-serif;color:var(--ink);-webkit-print-color-adjust
 .sd{display:flex;align-items:stretch;gap:16px;height:100%}
 .sd-box{flex:0 0 40%}
 .sd .ps-lines{justify-content:center}
+/* the key's sample sentence sits on the first writing line without growing it: an in-flow answer made the line taller,
+   recentred the lines, and the key no longer matched its activity (d17298d9 p19: 3.5% of the print "missing") */
+.sd .ps-line{position:relative}
+.sd .ps-line>.ans{position:absolute;left:4px;bottom:0;white-space:nowrap}
 """
 
 

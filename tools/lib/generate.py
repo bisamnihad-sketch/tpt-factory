@@ -450,7 +450,7 @@ def _xai_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: 
 
 
 _CC_URL = os.environ.get("TPT_QA_URL", "").strip() or "https://opencode.ai/zen/go/v1/chat/completions"
-_CC_MODEL = "gpt-6.2-sol"
+_CC_MODEL = "gpt-6-luna"
 _CC_PROVIDER = "openai-codex"
 _CC_REASONING = "low"
 _CC_HERMES_BIN = os.environ.get("TPT_HERMES_BIN", "").strip() or "/usr/local/lib/hermes-agent/.hermes/bin/hermes"
@@ -566,7 +566,7 @@ _CC_REFUSAL_RE = re.compile(
 
 def _cc_hermes(prompt: str, image_paths: list[str] | None = None, reasoning: str = _CC_REASONING,
                timeout: int = _CC_TIMEOUT_S) -> str:
-    """One Hermes oneshot turn on openai-codex / gpt-6.2-sol. Returns the reply text only."""
+    """One Hermes oneshot turn on openai-codex / gpt-6-luna. Returns the reply text only."""
     import subprocess
     import tempfile
 
@@ -605,7 +605,7 @@ def _cc_ask(prompt: str, images: list[tuple[bytes, str]] | None = None, model: s
             fallback_model: str = "grok-4.3") -> str:
     """Vision and QA through the Hermes CLI on the ChatGPT/Codex subscription.
 
-    Since 2026-12-27 this lane is openai-codex / gpt-6.2-sol at low reasoning (the
+    Since 2026-12-27 this lane is openai-codex / gpt-6-luna at low reasoning (the
     OpenCode Go credential is rejected with HTTP 401). The model argument is kept
     for caller compatibility (call sites still pass legacy names such as
     deepseek-v4.1-flash) but the lane is pinned, so it is not forwarded.

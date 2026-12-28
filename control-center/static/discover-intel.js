@@ -37,8 +37,7 @@
   bar.innerHTML =
     '<button type="button" class="di-tab on" role="tab" data-di="roadmap" aria-selected="true">Store Roadmap</button>' +
     '<button type="button" class="di-tab" role="tab" data-di="calendar" aria-selected="false">2027 Calendar <span class="di-tab-badge" id="diCalBadge" hidden></span></button>' +
-    '<button type="button" class="di-tab" role="tab" data-di="gaps" aria-selected="false">Untapped Gaps</button>' +
-    '<button type="button" class="di-tab" role="tab" data-di="niches" aria-selected="false">All Niches</button>';
+    '<button type="button" class="di-tab" role="tab" data-di="gaps" aria-selected="false">Untapped Gaps</button>';
   if (head && head.nextSibling) panel.insertBefore(bar, head.nextSibling);
   else panel.appendChild(bar);
 
@@ -106,6 +105,7 @@
   }
 
   function showTab(name) {
+    if (name === "niches") name = "roadmap";
     state.tab = name;
     bar.querySelectorAll(".di-tab").forEach(b => {
       const on = b.dataset.di === name;

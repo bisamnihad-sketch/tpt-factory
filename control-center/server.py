@@ -1284,7 +1284,8 @@ def _bp_start(user, o, refresh, auto, preferred, retry):
             with BP_SEM:
                 g = BPL.generate(o["term"], grade, int(o.get("pages") or 12), o.get("notes") or "",
                                  refresh=refresh, fetch=fetch, retry=retry,
-                                 store=brand_get(user).get("store_name") if user else None)
+                                 store=brand_get(user).get("store_name") if user else None,
+                                 store_id=(user or {}).get("id") or None)
             out = dict(g, state="ready", order_id=o["id"], smart_retry=retry)
             if pref == 'smart':
                 SMART.evaluate(out)
@@ -4343,6 +4344,7 @@ class H(BaseHTTPRequestHandler):
                 o = {"id": uuid.uuid4().hex[:8], "term": term, "grades": grades,
                      "pages": pages, "notes": str(d.get("notes", ""))[:1000], "status": "New",
                      "blueprint_only": bool(d.get("blueprint_only")),
+                     "bp_auto": not bool(d.get("blueprint_only") or bundle), "bp_preferred": "smart",
                      "created": datetime.now().isoformat(timespec="seconds")}
                 if bundle:
                     o["bundle"] = bundle
@@ -4355,7 +4357,7 @@ class H(BaseHTTPRequestHandler):
                     os_ = orders_of(user)
                     os_.append(o); save_orders(user, os_)
                 if not bundle and not o.get("capacity_warning"):
-                    bp_code, bp_out = bp_start(user, o, auto=False)
+                    bp_code, bp_out = bp_start(user, o)
                     if bp_code == 200:
                         o["blueprints_state"] = "running"
                     else:

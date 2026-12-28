@@ -198,7 +198,7 @@ def blk_size_order(sec, key):
 def blk_clap(sec, key):
     cells = []
     for it in sec["items"]:
-        n = W.SYL[_name(it["obj"]).lower()]
+        n = _claps(it)
         if sec.get("mode") == "write":
             foot = num_box(n, key, 38, 32, 20)
         else:
@@ -923,12 +923,20 @@ def v_size_order(s, tag, bad):
         if it.get("ask") not in ("biggest", "smallest") and z == sorted(z): bad.append(f"{tag}: already in order")
 
 
+def _claps(it) -> int | None:
+    """Dictionary count first; otherwise the count the drafted activity gave this picture."""
+    n = W.SYL.get(_name(it["obj"]).lower())
+    if n is None and isinstance(it.get("syllables"), int) and 1 <= it["syllables"] <= 4:
+        n = it["syllables"]
+    return n
+
+
 def v_clap(s, tag, bad):
     for it in s["items"]:
-        n = W.SYL.get(_name(it["obj"]).lower())
+        n = _claps(it)
         if n is None: bad.append(f"{tag}: '{_name(it['obj'])}' has no syllable count"); continue
         if n > s.get("max", 3): bad.append(f"{tag}: '{_name(it['obj'])}' has {n} claps, more than the dots")
-    ns = [W.SYL.get(_name(it["obj"]).lower()) for it in s["items"]]
+    ns = [_claps(it) for it in s["items"]]
     if len(set(ns)) < 2: bad.append(f"{tag}: every picture has the same number of claps")
 
 

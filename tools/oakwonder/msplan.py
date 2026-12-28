@@ -1024,10 +1024,22 @@ def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
             idx = next((i for i, s in enumerate(secs) if s.get("type") == "clap"), None)
             pics = [x["art"] for x in items if _pic_ok(x.get("art"))]
             pics = list(dict.fromkeys(pics))
+            syl_of = {}
+            for x in items:
+                n_ = x.get("syllables", x.get("count", x.get("claps")))
+                if isinstance(n_, int) and 1 <= n_ <= 4 and x.get("art"):
+                    syl_of[x["art"]] = n_
             if idx is not None and len(pics) >= 3 and isinstance(secs[idx].get("items"), list):
                 old = secs[idx]["items"]
                 if old and isinstance(old[0], dict) and "obj" in old[0]:
-                    secs[idx] = dict(secs[idx], items=[dict(old[i % len(old)], obj=p) for i, p in enumerate(pics[:len(old)])])
+                    new_items = []
+                    for i, p in enumerate(pics[:len(old)]):
+                        it_ = dict(old[i % len(old)], obj=p)
+                        it_.pop("syllables", None)
+                        if p in syl_of:
+                            it_["syllables"] = syl_of[p]
+                        new_items.append(it_)
+                    secs[idx] = dict(secs[idx], items=new_items)
                     return True
     except (KeyError, TypeError, ValueError):
         return False

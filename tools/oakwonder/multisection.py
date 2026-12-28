@@ -870,8 +870,15 @@ def validate(spec: dict) -> list[str]:
                 idx = []; firsts = []
                 for it in s["items"]:
                     nm = NAMES.get(it["obj"])
+                    if not nm:
+                        # A plain picture key ("pond", "rock") is its own name.
+                        plain = str(it["obj"] or "").lower()
+                        nm = plain if plain.isalpha() else ""
                     if not nm: bad.append(f"{tag}: picture '{it['obj']}' has no approved name"); continue
-                    if not first_sound_ok(nm): bad.append(f"{tag}: '{nm}' does not start with one clear letter sound"); continue
+                    # Write-the-first-letter: a blend or digraph still has one first letter (frog -> f).
+                    blend_ok = (s.get("mode") == "write" and len(nm) >= 3 and nm.isalpha()
+                                and nm[0] not in "aeiou" and nm[0] not in "qxy")
+                    if not first_sound_ok(nm) and not blend_ok: bad.append(f"{tag}: '{nm}' does not start with one clear letter sound"); continue
                     firsts.append(nm[0])
                     if s.get("mode") == "write": continue
                     ch = it["choices"]

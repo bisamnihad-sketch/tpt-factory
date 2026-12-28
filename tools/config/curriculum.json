@@ -151,6 +151,12 @@
       "mechanics": ["beginning_sound", "letter_sound_write"],
       "standards": {"prek": "PK.RF.3", "k": "RF.K.3a"}
     },
+    "phonics.initial_letter_grade1": {
+      "label": "Isolate the first sound of a spoken word and write its letter",
+      "strand": "phonics", "grades": ["1"], "levels": ["identify", "apply"],
+      "mechanics": ["letter_sound_write"],
+      "standards": {"1": "RF.1.2c"}
+    },
     "phonics.cvc": {
       "label": "Decode and write CVC words",
       "strand": "phonics", "grades": ["k", "1"], "levels": ["apply"],

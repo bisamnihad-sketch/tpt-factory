@@ -189,6 +189,26 @@ def infer_code(activity: dict, grade: str | None = None) -> str | None:
                     break
         if rank > best_rank:
             best, best_rank = code, rank
+    if g and best and g not in ((skill(best) or {}).get("grades") or []):
+        # A standard copied from another grade must not hide a skill this grade can teach
+        # with the same renderer (1st grade letter_sound_write carrying RF.K.3a).
+        on_grade, on_rank = None, -1
+        for code, row in skills().items():
+            mech = row.get("mechanics") or []
+            if t not in mech and t != FLEX:
+                continue
+            if g not in (row.get("grades") or []):
+                continue
+            rank = 1
+            if std:
+                for sg, sc in (row.get("standards") or {}).items():
+                    if normalise_standard(sc) == std:
+                        rank += 4
+                        break
+            if rank > on_rank:
+                on_grade, on_rank = code, rank
+        if on_grade:
+            return on_grade
     return best
 
 

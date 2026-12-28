@@ -440,6 +440,9 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bo
             continue
         t = str((v or {}).get("type") or "") if isinstance(v, dict) else ""
         if i + 1 in nums and isinstance(v, dict) and t in PK.TYPES and t != "custom_svg":
+            if isinstance(v.get("params"), list):
+                # A repair sometimes returns the items list itself; the gates and renderers need an object.
+                v = dict(v, params={"items": v["params"]})
             fixed["activities"][i] = v
             changed = True
     return fixed if changed else None

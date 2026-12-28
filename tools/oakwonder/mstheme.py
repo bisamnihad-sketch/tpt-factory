@@ -117,7 +117,7 @@ _RX = [("valentines", r"valentine|cupid|\bsweetheart"),
        ("fall", r"\bfall\b|autumn|october|september|pumpkin|harvest|apple|leaf|leaves|acorn|scarecrow")]
 
 # Picture -> the word a young child says for it (beginning sounds, picture sentences). Single nouns only.
-NAMES = {"snowman": "snowman", "mitten": "mitten", "sled": "sled", "penguin": "penguin", "polar_bear": "bear", "igloo": "igloo",
+NAMES = {"seed": "seed", "stem": "stem", "sprout": "sprout", "rock": "rock", "feather": "feather", "key": "key", "spoon": "spoon", "coin": "coin", "chair": "chair", "snow": "snow", "ice": "ice", "pond": "pond", "wave": "wave", "sunglasses": "sunglasses", "jacket": "jacket", "sandals": "sandals", "pumpkin_seed": "seed", "pumpkin_sprout": "sprout", "sunflower": "sunflower", "snowman": "snowman", "mitten": "mitten", "sled": "sled", "penguin": "penguin", "polar_bear": "bear", "igloo": "igloo",
          "snowflake": "snowflake", "scarf": "scarf", "winter_hat": "hat", "winter_hat_red": "hat", "boot": "boot", "hot_cocoa": "cocoa", "snowball": "snowball",
          "seal": "seal", "walrus": "walrus", "fox": "fox", "log": "log", "owl": "owl", "pinecone": "pinecone", "reindeer": "reindeer",
          "coat": "coat", "sock": "sock", "gift": "gift", "bell": "bell", "candy_cane": "candy cane", "ornament": "ornament",

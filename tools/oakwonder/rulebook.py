@@ -50,6 +50,8 @@ GRADE_LABEL = {"prek": "PreK", "k": "K", "1": "1st", "2": "2nd"}
 # circling, tracing, coloring or matching (grade.PREK_NOT_ON_GRADE); the rest follow ANCHORS.
 # Types that do not exist in packet.TYPES yet are filtered out at run time, so new renderers become
 # available to blueprints the moment they are registered.
+SCIENCE_TYPES = ("living_nonliving", "weather_seasons", "five_senses", "animal_habitats", "plant_parts", "sink_float", "plant_life_cycle")
+
 BAND_TYPES = {
     "prek": ["count_and_circle", "trace_numbers", "pattern_ab", "color_by_code", "match_same",
              "category_sort", "trace_words", "trace_shapes", "bigger_smaller", "dot_to_dot",
@@ -90,6 +92,9 @@ BAND_TYPES = {
           "sudoku", "crossword", "word_scramble", "secret_code", "hidden_picture", "spot_the_difference",
           "logic_grid"],
 }
+
+for _b in BAND_TYPES:
+    BAND_TYPES[_b] = list(BAND_TYPES[_b]) + [t for t in SCIENCE_TYPES if t not in BAND_TYPES[_b]]
 
 # Puzzle balance (Dec 2026): the one-big-puzzle types. A packet keeps at most about a quarter of its pages as
 # puzzles, and never puts two puzzles of the same type on neighbouring pages. Names include the aliases the
@@ -246,6 +251,13 @@ def allowed_types(band: str, term: str = "") -> list[str]:
     # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
     # build dies at the gate with a plan the owner already approved (7f05d1b8).
     base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]
+    from .blueprints import unsupported_subject as _uns, science_subject as _sci
+    if _sci(term):
+        sci = [t for t in base if t in SCIENCE_TYPES]
+        if sci:
+            return sci
+    elif term:
+        base = [t for t in base if t not in SCIENCE_TYPES] or base
     mode = _subject_mode(term)
     if mode == "ela":
         filtered = [t for t in base if t not in _ELA_EXCLUDED]
@@ -489,6 +501,20 @@ STANDARDS = {
           "sequence_123": "RL.2.2", "spot_the_difference": "MP6", "subtraction_crossout": "2.OA.B.2", "sudoku": "MP1",
           "vowel_teams": "RF.2.3b", "word_problem": "2.OA.A.1", "word_scramble": "L.2.2", "word_search": "RF.2.3"},
 }
+
+
+# Step 3: default standards for the PreK-2nd science page types
+for _t, _std in {
+    "living_nonliving": {"prek": "PK.SCI.LIFE", "k": "K-LS1-1", "1": "1-LS1-1", "2": "2-LS4-1"},
+    "weather_seasons": {"prek": "PK.SCI.EARTH", "k": "K-ESS2-1", "1": "1-ESS1-2", "2": "2-ESS2-3"},
+    "five_senses": {"prek": "PK.SCI.SENSES", "k": "K-LS1-1", "1": "1-LS1-1", "2": "2-LS4-1"},
+    "animal_habitats": {"prek": "PK.SCI.LIFE", "k": "K-ESS3-1", "1": "1-LS1-1", "2": "2-LS4-1"},
+    "plant_parts": {"prek": "PK.SCI.LIFE", "k": "K-LS1-1", "1": "1-LS1-1", "2": "2-LS2-1"},
+    "sink_float": {"prek": "PK.SCI.PHYS", "k": "K-PS2-1", "1": "1-PS4-1", "2": "2-PS1-1"},
+    "plant_life_cycle": {"prek": "PK.SCI.LIFE", "k": "K-LS1-1", "1": "1-LS1-2", "2": "2-LS2-1"},
+}.items():
+    for _b, _code in _std.items():
+        STANDARDS.setdefault(_b, {}).setdefault(_t, _code)
 
 
 def standard_for(t: str, band: str) -> str:

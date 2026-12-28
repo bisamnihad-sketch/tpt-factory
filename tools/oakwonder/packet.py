@@ -1550,6 +1550,14 @@ MS_ONLY_TYPES = ("sudoku", "crossword", "word_scramble", "secret_code", "hidden_
 for _n in MS_ONLY_TYPES:
     TYPES.setdefault(_n, _ms_only_puzzle(_n))
 
+# Step 3: PreK-2nd science pages are drawn by the multi-section renderer (msscience). They are registered so the
+# blueprint catalog and content_check know them. A classic-layout packet still gets the multi-section science page.
+SCIENCE_PAGE_TYPES = ("living_nonliving", "weather_seasons", "five_senses", "animal_habitats", "plant_parts",
+                     "sink_float", "plant_life_cycle")
+for _n in SCIENCE_PAGE_TYPES:
+    TYPES.setdefault(_n, _ms_only_puzzle(_n))
+
+
 def needs_answer_key(activity_type: str) -> bool:
     # ponytail: trace_* already prints the model. A red key reprints it. Prefix so a new trace type inherits this.
     return not str(activity_type or "").startswith("trace_")
@@ -1793,6 +1801,9 @@ def _plan_ms_pages(C: dict, content_dir: Path, out: Path, check: bool = True) ->
         specs[i] = spec
     if refused:
         raise ContentError(["multi-section page could not be planned (Oak & Wonder has no classic fallback): " + r for r in refused])
+    _mis = MSP.skill_alignment_problems(C, specs)
+    if _mis:
+        raise ContentError(["skill-vs-blueprint: " + m for m in _mis])
     # packet-level titles: no generic "<Picture> Rhyme Page" / "<Theme> <Skill>" titles, no near-duplicate titles
     before = {i: sp.get("title") for i, sp in specs.items()}
     for note in MSP.retitle_packet(specs):
@@ -1918,6 +1929,11 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     use_tpl = active_tpl.get("id", "classic-default") != "classic-default"
     style = page_style(C)
     ms_specs = plan_ms_pages(C, Path(content_path).parent, out) if style == "multisection" else {}
+    if style != "multisection" and any((a.get("type") in SCIENCE_PAGE_TYPES) for a in (C.get("activities") or []) if isinstance(a, dict)):
+        # classic-layout packets have no classic drawing for science: those pages use their multi-section science layout
+        ms_specs = {i: sp for i, sp in plan_ms_pages(C, Path(content_path).parent, out).items()
+                    if (C.get("activities") or [])[i].get("type") in SCIENCE_PAGE_TYPES}
+
     if style != "multisection":
         _rendered_repeat_gate(C, Path(content_path).parent, {})
     if ms_specs:

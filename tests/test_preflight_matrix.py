@@ -148,8 +148,8 @@ def test_single_subject_term_with_off_subject_pages_is_reported_not_hidden():
     assert [a["type"] for a in content["activities"]].count("trace_numbers") == 2   # pages are never changed
 
 
-@pytest.mark.parametrize("term,grade", [("winter break activities science 1st grade", "1st"),
-                                        ("social studies kindergarten", "K")])
+@pytest.mark.parametrize("term,grade", [("social studies kindergarten", "K"),
+                                        ("community helpers kindergarten", "K")])
 def test_unsupported_subject_guard(term, grade):
     assert BPL.capacity_for(term, [grade], 12)["ok"] is False
     content = {"slug": "s", "title": "Pack", "term": term, "grade": grade, "grades": [grade],

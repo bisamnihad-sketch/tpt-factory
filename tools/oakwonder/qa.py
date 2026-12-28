@@ -109,6 +109,20 @@ def run(d: Path) -> int:
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
     tr = title_rule(C, [C.get("title", ""), C.get("term", ""), listing_title(listing)])
     soft(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))
+    # Step 3: every rendered multi-section page must lead with the skill its activity type promises
+    try:
+        from . import msplan as _MSP
+        _specs = {}
+        for _i in range(len(C.get("activities") or [])):
+            _f = d / "pages" / f"a{_i + 1:02d}.json"
+            if _f.is_file():
+                _specs[_i] = json.loads(_f.read_text(encoding="utf-8"))
+        _mis = _MSP.skill_alignment_problems(C, _specs) if _specs else []
+        if _specs:
+            ok(not _mis, "every rendered page delivers the skill its activity type promises (skill-vs-blueprint)"
+               + (": " + " | ".join(_mis[:4]) if _mis else ""))
+    except Exception as _e:  # noqa: BLE001
+        ok(False, f"skill-vs-blueprint check could not run: {_e}")
     # ---- grade fit: difficulty is the planner's judgement, but it has to be written down and reviewed
     from . import grade as GR
     legacy = GR.is_legacy(d)

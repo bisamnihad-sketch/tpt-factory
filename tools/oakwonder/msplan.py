@@ -28,9 +28,12 @@ from . import mspassages as PS
 from . import msengine as E
 
 # activity type -> skill family. Anything missing keeps the classic one-activity renderer.
+SCIENCE_TYPES = ("living_nonliving", "weather_seasons", "five_senses", "animal_habitats", "plant_parts",
+                 "sink_float", "plant_life_cycle")
+
 FAMILY = {
     "count_and_circle": "counting", "count_and_write": "counting", "ten_frames": "counting", "compare_quantities": "counting",
-    "missing_numbers": "counting", "bigger_smaller": "counting",
+    "missing_numbers": "counting", "bigger_smaller": "counting", "number_order": "counting",
     "addition_pictures": "addition", "number_bonds": "addition", "number_line_jumps": "addition",
     "subtraction_crossout": "subtraction",
     "tens_ones": "place_value",
@@ -50,6 +53,7 @@ BAND_FAMILIES = {"prek": {"counting"},
                  "2": {"addition", "subtraction", "place_value", "time", "sentences", "sight_words", "reading"}}
 
 META = {
+    "science": (["Look", "Sort", "Match", "Grow"], "Let's explore!", "Observe like a scientist!", "You are a science superstar!", "Little hoots … Big scientists"),
     "counting": (["Count", "Compare", "Match", "Grow"], "Let's count!", "How many?", "You are a counting superstar!", "Little hoots … Big counters"),
     "addition": (["Count", "Add", "Solve", "Grow"], "Let's add!", "Put them together!", "You are an adding superstar!", "Little hoots … Big thinkers"),
     "subtraction": (["Count", "Take Away", "Solve", "Grow"], "Let's take away!", "How many are left?", "You are a subtraction superstar!", "Little hoots … Big thinkers"),
@@ -79,6 +83,8 @@ def band_of(grade) -> str:
 
 
 def family_for(activity: dict, band: str) -> str | None:
+    if str(activity.get("type") or "") in SCIENCE_TYPES:
+        return "science"
     """The skill preset for this activity: the engine's table first (it also holds per-band choices, e.g. PreK word pages),
     then the recipe families. Every catalog type has one for every band; None only for an unknown type."""
     sk = E.skill_for(activity, band)
@@ -91,6 +97,8 @@ def family_for(activity: dict, band: str) -> str | None:
     from .blueprints import BAND_TYPES
     # a recipe family plans any type the band's catalog lists; off-catalog combinations keep the old band rule
     # (PreK writes no clock times or sentences)
+    if t == "number_order" and fam == "counting":
+        return fam                                   # Step 3: number order is an early-number skill in every band
     if fam is not None and fam not in BAND_FAMILIES.get(band, set()) and t not in BAND_TYPES.get(band, []):
         return None
     return fam
@@ -756,11 +764,11 @@ def r_reading(rng, band, P, activity: dict, theme: str):
     return secs
 
 
-FAMILY_TITLE = {"counting": "Count and Compare", "addition": "Addition", "subtraction": "Subtraction", "place_value": "Tens and Ones",
+FAMILY_TITLE = {"science": "Science", "counting": "Count and Compare", "addition": "Addition", "subtraction": "Subtraction", "place_value": "Tens and Ones",
                 "time": "Telling Time", "beginning_sounds": "Beginning Sounds", "cvc": "CVC Words", "sight_words": "Sight Words",
                 "sentences": "Sentence Building", "reading": "Reading Comprehension"}
 # a page keeps the activity's own title only when that title names what the page practices
-FAMILY_RX = {"counting": r"count|number|compare|more|fewer|ten.?frame|how many", "addition": r"add|sum|plus|bond|in all|total|together",
+FAMILY_RX = {"science": r"science|living|weather|season|sense|habitat|plant|sink|float|life cycle", "counting": r"count|number|compare|more|fewer|ten.?frame|how many", "addition": r"add|sum|plus|bond|in all|total|together",
              "subtraction": r"subtract|take away|minus|left|cross", "place_value": r"tens|ones|place value", "time": r"time|clock|o.clock|hour",
              "beginning_sounds": r"sound|letter|phonics|first", "cvc": r"cvc|word|read|blend|vowel", "sight_words": r"sight|word|read",
              "sentences": r"sentence|write|writing|build", "reading": r"read|story|passage|comprehension"}
@@ -938,6 +946,135 @@ def _pic_ok(n) -> bool:
     return bool(n) and _exists(str(n))
 
 
+
+# ---------------------------------------------------------------- Step 3: dedicated counting / early-number layouts
+# Six early-number types used to share one counting recipe (and, on PreK and grade 2, even the same lead block).
+# Each type now leads with, and gives most of the page to, the block that practices ITS skill.
+COUNTING_SKILL_TYPES = ("trace_numbers", "count_and_circle", "count_and_write", "ten_frames", "compare_quantities",
+                        "missing_numbers", "number_order", "bigger_smaller")
+
+
+def _cc_items(rng, P, k, lo, hi, top):
+    its = [{"obj": o, "n": n} for o, n in zip(P.compact(k), rng.sample(range(lo, hi + 1), k))]
+    for it in its:
+        it["choices"] = _choices(rng, it["n"], 1, top)
+    _vary_positions(rng, its, lambda it: it["n"])
+    return its
+
+
+def _cw_items(rng, P, k, lo, hi, avoid=()):
+    pool = [n for n in range(lo, hi + 1) if n not in avoid] or list(range(lo, hi + 1))
+    return [{"obj": o, "n": n} for o, n in zip(P.compact(k), rng.sample(pool, min(k, len(pool))))]
+
+
+def _mn_rows(rng, step, lo, hi, rows=2, n=5):
+    out = []
+    for _ in range(rows):
+        span = (n - 1) * step
+        start = rng.randint(lo, max(lo, hi - span))
+        if step == 1:
+            start = max(start, 1)
+        out.append({"start": start, "step": step, "n": n, "blanks": sorted(rng.sample([1, 2, 3, 4][:n - 1], 2))})
+    return out
+
+
+def _cmp_pairs(rng, lo, hi, k=4):
+    prs = []
+    while len(prs) < k:
+        a, b = _gap_pair(rng, lo, hi)
+        if [a, b] not in prs and [b, a] not in prs:
+            prs.append([a, b])
+    if sum(a > b for a, b in prs) in (0, k):
+        prs[0].reverse()
+    return prs
+
+
+def _more_pairs(rng, P, hi):
+    pairs = []
+    for o, ask in zip(P.compact(2), rng.sample(["more", "fewer"], 2)):
+        a, b = _gap_pair(rng, 1, hi)
+        pairs.append({"obj": o, "left": a, "right": b, "ask": ask})
+    return pairs
+
+
+def _match_sets(rng, P, lo, hi):
+    nums = rng.sample(range(lo, hi), 3)
+    sets = [{"obj": o, "n": n} for o, n in zip(P.compact(3), nums)]
+    while [x["n"] for x in sets] == nums:
+        rng.shuffle(sets)
+    return {"type": "match_sets", "title": "<b>Draw a line</b> from each number to its set.", "numbers": nums, "sets": sets,
+            "size": 27, "row_h": 60, "right_w": 176, "cap": 5}
+
+
+def skill_true_counting(atype: str, secs: list[dict], rng, band: str, P) -> list[dict]:
+    """Rebuild a counting-family page around the activity type's own skill (Step 3)."""
+    if atype not in COUNTING_SKILL_TYPES:
+        return secs
+    prek = band == "prek"
+    top = 5 if prek else 10
+    hi = 5 if prek else 8
+    if atype == "trace_numbers":
+        return secs                                   # number_writing already leads with number tracing (trace_big)
+    if atype == "count_and_circle":
+        return [
+            {"type": "count_circle", "title": "<b>Count.</b> Circle the number.", "items": _cc_items(rng, P, 2, 2, hi, top + 2), "size": 30, "cap": 5},
+            {"type": "count_circle", "title": "<b>Count</b> again. Circle how many.", "items": _cc_items(rng, P, 2, 1, hi, top + 2), "size": 30, "cap": 5},
+            _match_sets(rng, P, 2, hi),
+            {"type": "ten_frame", "title": "<b>Count</b> the dots. Circle the number that tells how many.", "rows": [{"n": n, "mode": "read"} for n in rng.sample(range(2, top + 1), 2)]},
+            {"type": "circle_more", "title": "<b>Circle</b> the group that matches the word.", "size": 27, "pairs": _more_pairs(rng, P, hi)},
+            secs[-1] if secs and secs[-1]["type"] == "draw_n" else {"type": "draw_n", "title": "<b>Challenge!</b> Draw 4.", "obj": P.compact(1)[0], "n": 4},
+        ]
+    if atype == "count_and_write":
+        first = _cw_items(rng, P, 3, 2, hi)
+        second = _cw_items(rng, P, 3, 1, hi, avoid=[x["n"] for x in first])
+        return [
+            {"type": "count_write", "title": "<b>Count</b> the objects. <b>Write</b> how many.", "size": 30, "cap": 3, "items": first},
+            {"type": "count_write", "title": "<b>Count</b> each group. <b>Write</b> the number.", "size": 30, "cap": 3, "items": second},
+            _match_sets(rng, P, 2, hi),
+            {"type": "ten_frame", "title": "<b>Count</b> the dots. <b>Write</b> how many.", "rows": [{"n": n, "mode": "read"} for n in rng.sample(range(2, top + 1), 3)]},
+            {"type": "count_write", "title": "<b>How many?</b> Write the number.", "size": 30, "cap": 3, "items": _cw_items(rng, P, 2, 3, hi)},
+            secs[-1] if secs and secs[-1]["type"] == "draw_n" else {"type": "count_write", "title": "<b>Count</b> and write.", "size": 30, "cap": 3, "items": _cw_items(rng, P, 2, 1, hi)},
+        ]
+    if atype == "ten_frames":
+        a, b, c = rng.sample(range(2, top + 1), 3)
+        d, e = rng.sample(range(1, top + 1), 2)
+        return [
+            {"type": "ten_frame", "title": "<b>How many?</b> Count the dots on the ten frame. Write the number.",
+             "rows": [{"n": a, "mode": "read"}, {"n": b, "mode": "read"}]},
+            {"type": "ten_frame", "title": "<b>Color</b> the ten frame to show the number.",
+             "rows": [{"n": c, "mode": "fill"}, {"n": d, "mode": "fill"}]},
+            {"type": "ten_frame", "title": "<b>Ten frames.</b> Count, then color.",
+             "rows": [{"n": e, "mode": "read"}, {"n": rng.choice([n for n in range(1, top + 1) if n != e]), "mode": "fill"}]},
+            {"type": "count_write", "title": "<b>Count</b> the objects. <b>Write</b> the number.", "size": 30, "cap": 3,
+             "items": _cw_items(rng, P, 2, 2, hi)} if not prek else
+            {"type": "count_circle", "title": "<b>Count.</b> Circle the number.", "items": _cc_items(rng, P, 2, 2, hi, top + 2), "size": 30, "cap": 5},
+            {"type": "ten_frame", "title": "<b>Show</b> the number on the ten frame.", "rows": [{"n": n, "mode": "fill"} for n in rng.sample(range(3, top + 1), 2)]},
+            {"type": "ten_frame", "title": "<b>Count</b> the dots on the ten frame.", "rows": [{"n": n, "mode": "read"} for n in rng.sample(range(1, top + 1), 2)]},
+        ]
+    if atype in ("compare_quantities", "bigger_smaller"):
+        word = "bigger" if atype == "bigger_smaller" else "more"
+        return [
+            {"type": "circle_more", "title": "<b>Circle</b> the group that has more. <b>Circle</b> the group that has fewer."
+             if atype == "compare_quantities" else "<b>Circle</b> the bigger group.", "size": 27, "pairs": _more_pairs(rng, P, hi)},
+            {"type": "compare_numbers", "title": f"<b>Circle</b> the {word} number.", "pairs": _cmp_pairs(rng, 1, top), "max": top},
+            {"type": "circle_more", "title": "<b>Compare</b> the groups. Circle the one that matches the word.", "size": 27,
+             "pairs": _more_pairs(rng, P, hi)},
+            {"type": "compare_numbers", "title": "<b>Which is more?</b> Circle the bigger number.", "pairs": _cmp_pairs(rng, 1, top), "max": top},
+            _match_sets(rng, P, 2, hi),
+            {"type": "circle_more", "title": "<b>Challenge!</b> Compare again.", "size": 27, "pairs": _more_pairs(rng, P, hi)},
+        ]
+    if atype in ("missing_numbers", "number_order"):
+        step2 = "<b>Count on.</b> Fill in the missing numbers."
+        return [
+            {"type": "missing_number", "title": "<b>Fill in</b> the missing numbers.", "rows": _mn_rows(rng, 1, 1, top), "max": 20},
+            {"type": "missing_number", "title": "<b>What comes next?</b> Write the missing numbers in order.", "rows": _mn_rows(rng, 1, 1, top), "max": 20},
+            {"type": "missing_number", "title": step2, "rows": _mn_rows(rng, 1, 0, top, rows=2), "max": 20},
+            {"type": "missing_number", "title": "<b>Number order.</b> Fill in the missing numbers.", "rows": _mn_rows(rng, 1, 1, top), "max": 20},
+            _match_sets(rng, P, 2, hi),
+            {"type": "missing_number", "title": "<b>Challenge!</b> Fill in the missing numbers.", "rows": _mn_rows(rng, 1, 1, top, rows=2), "max": 20},
+        ]
+    return secs
+
 def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
     """Put the drafted params into the page's lead section, so the content the draft wrote is what prints.
 
@@ -1080,8 +1217,13 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
     P.theme_sents = _ThemeSents(theme, band, StoreRandom(random.Random(seed ^ 0x5E47), "sentences")) or None
     if family == "custom":
         return _custom_spec(activity, theme, brand, product)
+    science_pics: list[str] = []
     own_sections = section_override(activity.get("sections"))
-    if family == "reading":
+    if family == "science":
+        from . import msscience as SCI
+        secs = SCI.sections_for(activity, rng, band)
+        science_pics = SCI.pictures_in(secs)
+    elif family == "reading":
         secs = r_reading(rng, band, P, activity, theme)
         if activity.get('type') == 'story_retell':
             order = secs.pop(3)
@@ -1107,6 +1249,8 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
             secs[0],secs[1] = secs[1],secs[0]
         if FAMILY.get(at) == family or (FAMILY.get(at) == "addition" and family == "subtraction"):
             secs = _focus(at, rng, band, P, secs)     # the type's own lead block (only inside its own family)
+        if at in COUNTING_SKILL_TYPES and family in ("counting", "number_writing"):
+            secs = skill_true_counting(at, secs, rng, band, P)   # Step 3: each early-number type gets its own layout
     else:
         secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), own_sections)
     if not own_sections:
@@ -1126,6 +1270,9 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
             and title == f"{TH.LABEL.get(theme, '')} {FAMILY_TITLE[family]}".strip()):
         # only a page without a usable title of its own gets the K skill title; an approved activity title is kept
         title = 'First, Next, Last' if activity['type']=='story_retell' else 'Read and Answer'
+    if science_pics:
+        # science content pictures are chosen for the science skill, so they belong to this product's art
+        product = list(dict.fromkeys(list(product) + science_pics))
     pool = set(P.pool)
     drawn = {p for _, p in TH.spec_pictures({"rows": _rows_preview(secs)})}
     used = set(P.used_neutral) | {p for p in drawn if p not in pool and p not in TH.BRAND_ART and p not in TH.sequence_frames(theme)}
@@ -1396,3 +1543,74 @@ def retitle_packet(specs: dict, theme_of=None) -> list[str]:
                     sp["header"]["title"] = new
         kept.append(sp.get("title", ""))
     return notes
+
+
+# ---------------------------------------------------------------- Step 3: skill-vs-blueprint alignment
+# Each planned activity type -> the section type(s) that prove the page delivers that skill. The lead section (section 1)
+# must be one of them; a page that silently fell back to an unrelated generic layout is reported before rendering.
+SKILL_SECTIONS = {
+    "trace_numbers": {"trace_big"},
+    "count_and_circle": {"count_circle"},
+    "count_and_write": {"count_write"},
+    "ten_frames": {"ten_frame"},
+    "compare_quantities": {"circle_more", "compare_numbers"},
+    "bigger_smaller": {"circle_more", "compare_numbers"},
+    "missing_numbers": {"missing_number"},
+    "number_order": {"missing_number"},
+    "addition_pictures": {"add_pictures"},
+    "number_bonds": {"number_bond"},
+    "subtraction_crossout": {"take_away"},
+    "tens_ones": {"place_value"},
+    "clock_time": {"clock_read", "clock_draw"},
+    "label_picture": {"label_pics"},
+    "read_and_match": {"match_pairs", "sentence_pick"},
+    "syllable_clap": {"clap"},
+    "letter_sound_write": {"beginning_sound"},
+    "beginning_sound": {"beginning_sound"},
+    "category_sort": {"sort_cols"},
+    "reading_comprehension": {"read_passage"},
+    "story_retell": {"read_passage", "story_order"},
+    "sequence_123": {"order_steps"},
+    "pattern_ab": {"pattern"},
+    "living_nonliving": {"sort_cols"},
+    "weather_seasons": {"match_pairs"},
+    "five_senses": {"match_pairs"},
+    "animal_habitats": {"match_pairs"},
+    "plant_parts": {"label_pics"},
+    "sink_float": {"sort_cols"},
+    "plant_life_cycle": {"order_steps"},
+}
+
+
+def section_types(spec: dict) -> list[str]:
+    return [s.get("type") for r in spec.get("rows") or [] for s in r.get("sections") or [] if "num" in s]
+
+
+def skill_alignment_problem(activity: dict, spec: dict | None, band: str = "k") -> str:
+    """'' when the rendered page leads with the skill its activity type promises, else the reason."""
+    t = str((activity or {}).get("type") or "")
+    need = SKILL_SECTIONS.get(t)
+    if not need or not spec:
+        return ""
+    # PreK label_picture is a tracing/label page that still leads with label_pics; read_and_match is K/1st only.
+    got = section_types(spec)
+    if not got:
+        return f"{t}: the page has no sections"
+    if got[0] not in need:
+        return (f"skill mismatch: {t} promises {', '.join(sorted(need))} but the page leads with '{got[0]}' "
+                f"(sections: {', '.join(got)})")
+    if not (set(got) & need):
+        return f"skill mismatch: {t} has no {', '.join(sorted(need))} section"
+    return ""
+
+
+def skill_alignment_problems(content: dict, specs: dict) -> list[str]:
+    acts = content.get("activities") or []
+    out = []
+    for i, sp in sorted((specs or {}).items()):
+        if i >= len(acts) or not isinstance(acts[i], dict):
+            continue
+        why = skill_alignment_problem(acts[i], sp)
+        if why:
+            out.append(f"activity #{i + 1} '{acts[i].get('title', '')}': {why}")
+    return out

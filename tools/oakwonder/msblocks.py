@@ -859,6 +859,16 @@ def v_odd_one(s, tag, bad):
 
 def v_yes_no2(s, tag, bad):
     kind = s["kind"]
+    if kind == "science":
+        ans = [it.get("answer") for it in s["items"]]
+        if any(not isinstance(a, bool) for a in ans):
+            bad.append(f"{tag}: science yes/no answers must be true or false")
+        if len(ans) > 2 and len(set(ans)) == 1:
+            bad.append(f"{tag}: every answer is the same")
+        for it in s["items"]:
+            if not str(it.get("text") or "").strip():
+                bad.append(f"{tag}: a science yes/no item has no statement")
+        return
     for it in s["items"]:
         if kind == "position":
             m = re.search(r"\b(on|under|beside|above)\b", it["text"])
@@ -886,6 +896,22 @@ def _sentence_names(a, b) -> bool:
 
 def v_match_pairs(s, tag, bad):
     kind, L, R, pairs = s["kind"], s["left"], s["right"], s["pairs"]
+    if kind == "science":
+        if sorted(pairs) != list(range(len(R))) or len(L) != len(R):
+            bad.append(f"{tag}: pairs must be one-to-one"); return
+        if pairs == list(range(len(R))):
+            bad.append(f"{tag}: the pairs sit straight across (lines would not cross)")
+        keys = s.get("science_keys") or {}
+        lk, rk = keys.get("left") or [], keys.get("right") or []
+        if len(lk) != len(L) or len(rk) != len(R):
+            bad.append(f"{tag}: science match needs a key for every token"); return
+        for i, j in enumerate(pairs):
+            if lk[i] != rk[j]:
+                bad.append(f"{tag}: '{_word(L[i])}' and '{_word(R[j])}' do not match (science)")
+            for k, other in enumerate(R):
+                if k != j and lk[i] == rk[k]:
+                    bad.append(f"{tag}: '{_word(L[i])}' also matches another science picture")
+        return
     if sorted(pairs) != list(range(len(R))) or len(L) != len(R): bad.append(f"{tag}: pairs must be one-to-one"); return
     if pairs == list(range(len(R))): bad.append(f"{tag}: the pairs sit straight across (lines would not cross)")
     fixed = {"sentence": _sentence_names,
@@ -899,7 +925,25 @@ def v_match_pairs(s, tag, bad):
             if k != j and ok(L[i], other): bad.append(f"{tag}: '{_word(L[i])}' also matches '{_word(other)}'")
 
 
+def _science_obj(tok):
+    return tok["obj"] if isinstance(tok, dict) and tok.get("obj") else str(tok)
+
+
 def v_sort_cols(s, tag, bad):
+    if s.get("kind") == "science":
+        groups = s.get("science_groups") or []
+        if len(groups) != len(s["heads"]):
+            bad.append(f"{tag}: science sort needs one picture group per heading"); return
+        for tok, m in zip(s["bank"], s["members"]):
+            hits = [j for j, g in enumerate(groups) if _science_obj(tok) in g]
+            if hits != [m]:
+                bad.append(f"{tag}: '{_science_obj(tok)}' fits science groups {hits}, not just {m}")
+        if any(s["members"].count(k) < 1 for k in range(len(groups))):
+            bad.append(f"{tag}: a group is empty")
+        seq = s["members"]
+        if len(seq) > 3 and all(seq[i] <= seq[i + 1] for i in range(len(seq) - 1)):
+            bad.append(f"{tag}: the bank is already sorted")
+        return
     kind, groups = s["kind"], s["groups"]
     for tok, m in zip(s["bank"], s["members"]):
         hits = [j for j, g in enumerate(groups) if _in_group(kind, tok, g)]
@@ -911,6 +955,14 @@ def v_sort_cols(s, tag, bad):
 
 def v_pic_find(s, tag, bad):
     kind = s["kind"]
+    if kind == "science":
+        grp = set(s.get("science_group") or [])
+        t = [i for i, p in enumerate(s["pics"]) if p in grp]
+        if sorted(s["targets"]) != t:
+            bad.append(f"{tag}: targets {s['targets']} but the science group picks {t}")
+        if not 2 <= len(t) <= len(s["pics"]) - 2:
+            bad.append(f"{tag}: need 2+ pictures to color and 2+ to leave")
+        return
     t = [i for i, p in enumerate(s["pics"]) if (p == s.get("obj") if kind == "same" else _in_group(kind, p, s["group"]))]
     if sorted(s["targets"]) != t: bad.append(f"{tag}: targets {s['targets']} but the rule picks {t}")
     if not 2 <= len(t) <= len(s["pics"]) - 2: bad.append(f"{tag}: need 2+ pictures to color and 2+ to leave")
@@ -1028,6 +1080,16 @@ def v_pattern(s, tag, bad):
 
 
 def v_order_steps(s, tag, bad):
+    if s.get("kind") == "science":
+        orders = [it["order"] for it in s["items"]]
+        if sorted(orders) != list(range(1, len(orders) + 1)):
+            bad.append(f"{tag}: orders must be 1..{len(orders)}")
+        if orders == sorted(orders):
+            bad.append(f"{tag}: the steps are already in order")
+        seq = s.get("science_order") or []
+        if any(it.get("obj") not in seq or seq.index(it["obj"]) + 1 != it["order"] for it in s["items"]):
+            bad.append(f"{tag}: picture order does not match the science sequence")
+        return
     orders = [it["order"] for it in s["items"]]
     if sorted(orders) != list(range(1, len(orders) + 1)): bad.append(f"{tag}: orders must be 1..{len(orders)}")
     if orders == sorted(orders): bad.append(f"{tag}: the steps are already in order")

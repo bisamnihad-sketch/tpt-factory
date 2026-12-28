@@ -163,13 +163,13 @@ def test_raw_picture_names_are_cleaned_from_titles():
 
 
 def test_science_term_is_refused_with_a_clear_warning():
+    # Step 3: science is supported; social studies is still refused with a clear warning.
     cap = BPL.capacity_for("winter break activities science 1st grade", ["1st"], 12)
-    assert cap["ok"] is False and "science" in cap["warning"] and "no science page types" in cap["warning"]
-    assert BPL.capacity_for("social studies kindergarten", ["K"], 12)["ok"] is False
+    assert cap["ok"] is True and not cap.get("unsupported_subject")
+    soc = BPL.capacity_for("social studies kindergarten", ["K"], 12)
+    assert soc["ok"] is False and "social studies" in soc["warning"]
     assert BPL.capacity_for("science of reading kindergarten", ["K"], 12).get("unsupported_subject") is None
     assert BPL.capacity_for("winter math kindergarten", ["K"], 12)["ok"] is True
-    with pytest.raises(ValueError):
-        BPL.generate("winter break activities science 1st grade", "1st", 12)
 
 def test_listing_title_drops_writing_when_writing_is_under_half():
     from oakwonder import listing_copy as LC

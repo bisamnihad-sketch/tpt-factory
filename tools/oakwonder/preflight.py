@@ -253,6 +253,11 @@ def preflight_check(content: dict, listing_title: str | None = None, specs: dict
                 v = [f"validate raised {type(exc).__name__}: {exc}"]
             for x in v:
                 problems.append(f"activity #{i + 1} multi-section: {x}")
+        try:
+            from . import msplan as MSP
+            problems += MSP.skill_alignment_problems(content, specs)
+        except Exception as exc:  # noqa: BLE001
+            warnings.append(f"skill alignment check could not run: {exc}")
         for i, sp in sorted(specs.items()):
             if i >= len(acts):
                 continue

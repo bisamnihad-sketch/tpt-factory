@@ -1242,7 +1242,8 @@ TYPE_SKILL = {
     "label_picture": {"prek": "prek_words", "k": "labels", "1": "labels", "2": "labels"},
     # K/1st read_and_match used to fall into the CVC family (missing vowels, sound boxes); it is sentence-to-picture matching
     "read_and_match": {"k": "read_match", "1": "read_match"},
-    "missing_numbers": {"2": "place_value"}, "compare_quantities": {"2": "place_value"},
+    # Step 3: grade 2 missing_numbers / compare_quantities keep their own counting-skill layout (not place value)
+    "number_order": "counting",
     # puzzle types: the one-big-puzzle layout. Types a band cannot read or reason out are left out of that band (no PreK crossword).
     "sudoku": "sudoku", "picture_sudoku": "sudoku", "number_sudoku": "sudoku",
     "crossword": _B("crossword", "k12"), "crossword_puzzle": _B("crossword", "k12"),

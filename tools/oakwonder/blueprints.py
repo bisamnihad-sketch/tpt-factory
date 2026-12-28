@@ -119,8 +119,9 @@ Your previous JSON:
 
 
 def unsupported_subject(term: str, notes: str = "") -> str:
-    """The subject a term asks for that no page type teaches (science, social studies), else "".
-    'science of reading' is reading, not science. A term that also names math or ELA keeps that subject."""
+    """The subject a term asks for that no page type teaches (social studies), else "".
+    Step 3: science is supported (PreK-2nd science page types). 'science of reading' is reading, not science.
+    A term that also names math or ELA keeps that subject."""
     t = f"{term or ''} {notes or ''}".lower()
     t = re.sub(r"science of reading|reading science", " reading ", t)
     hit = re.search(r"\b(science|scientific|stem|biology|life cycles?|habitats?|animals? habitats?|"
@@ -130,7 +131,20 @@ def unsupported_subject(term: str, notes: str = "") -> str:
     if re.search(MQA.ELA_WORDS_RX + "|" + MQA.MATH_WORDS_RX, str(term or ""), re.I):
         return ""
     word = hit.group(1)
-    return "social studies" if word in ("social studies", "community helpers", "geography", "civics") else "science"
+    if word in ("social studies", "community helpers", "geography", "civics"):
+        return "social studies"
+    return ""                                   # Step 3: science has its own page types
+
+
+def science_subject(term: str, notes: str = "") -> bool:
+    """True when the order asks for science (and not also math or ELA)."""
+    t = f"{term or ''} {notes or ''}".lower()
+    t = re.sub(r"science of reading|reading science", " reading ", t)
+    if not re.search(r"\b(science|scientific|stem|biology|life cycles?|habitats?|five senses|senses|weather|plants?|sink or float|living (and|or) nonliving|nonliving)\b", t):
+        return False
+    if re.search(MQA.ELA_WORDS_RX + "|" + MQA.MATH_WORDS_RX, str(term or ""), re.I):
+        return False
+    return True
 
 
 def clean_picture_titles(bp: dict) -> None:
@@ -590,6 +604,8 @@ def repair(bp: dict, band: str, pages: int, term: str = "") -> list[str]:
 # Mechanical, no model call. Anything it cannot fix stays in validate's problems, never hidden.
 
 def kind_of(t: str) -> str:
+    if t in getattr(RB, "SCIENCE_TYPES", ()):
+        return "science"
     c = RB.packet_class(t)
     return {"writing": "writing", "reading": "reading", "syllable": "literacy", "math": "math"}.get(c) or (
         "literacy" if t in _LIT else "readiness")

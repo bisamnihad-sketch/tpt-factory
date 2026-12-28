@@ -44,6 +44,8 @@ def _theme(term: str, notes: str = "") -> tuple[str, list[str]]:
 
 
 def _subject_of(t: str) -> str:
+    if t in getattr(RB, "SCIENCE_TYPES", ()):
+        return "science"
     c = RB.packet_class(t)
     return "math" if c == "math" else ("ela" if c else "readiness")
 
@@ -177,7 +179,7 @@ def _name(term: str, focus: str, theme_label: str, subject: str) -> str:
                     for k, w in enumerate(words)) or theme_label or "Seasonal"
     tail = {"primary": "Practice Pack", "second": "Skills Pack", "gaps": "Skill Builders"}[focus]
     if not re.search(MQA.ELA_WORDS_RX + "|" + MQA.MATH_WORDS_RX, base, re.I):
-        tail = {"math": "Math " + tail, "ela": "Literacy " + tail}.get(subject, tail)
+        tail = {"math": "Math " + tail, "ela": "Literacy " + tail, "science": "Science " + tail}.get(subject, tail)
     return f"{base} {tail}"
 
 
@@ -205,7 +207,7 @@ def skeletons(term: str, grade: str, pages: int, notes: str = "", retry=False) -
     for k, focus in enumerate(FOCI):
         types = plan_mix(term, grade, pages, focus, avoid, catalogue, retry=retry)
         avoid.append(set(types))
-        subj = max(("math", "ela", "readiness"), key=lambda s: sum(1 for t in types if _subject_of(t) == s))
+        subj = max(("math", "ela", "readiness", "science"), key=lambda s: sum(1 for t in types if _subject_of(t) == s))
         from .common import store_prefer
         # Step 2: this store's own primary slice of the theme pictures leads; the rest is the fallback.
         pics = store_prefer(pics, salt=f"pictures|{theme}") if pics else pics
@@ -238,6 +240,15 @@ def skeletons(term: str, grade: str, pages: int, notes: str = "", retry=False) -
               "activities": acts, "planner": "code"}
         for a in acts:
             BPL._retitle(a, taken)
+            if a.get("type") in getattr(RB, "SCIENCE_TYPES", ()):
+                from . import msscience as SCI
+                a["kind"] = "science"
+                a["skill"] = SCI.SCIENCE_SKILL.get(a["type"], a.get("skill") or "")
+                a["standard"] = SCI.SCIENCE_STANDARDS.get(a["type"], {}).get(band, a.get("standard") or "")
+                title = SCI.SCIENCE_TITLE.get(a["type"], a.get("title") or "Science")
+                if label and label.lower() not in title.lower():
+                    title = f"{label} {title}"
+                a["title"] = title[:60]
         out.append(bp)
     return out
 

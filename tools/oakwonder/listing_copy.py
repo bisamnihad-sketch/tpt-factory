@@ -115,7 +115,13 @@ def _bucket(a: dict) -> str:
     return "Skill Practice"
 
 
+SCIENCE_TYPES = ("living_nonliving", "weather_seasons", "five_senses", "animal_habitats", "plant_parts",
+                 "sink_float", "plant_life_cycle")
+
+
 def subject_word(acts: list[dict], hay: str = "") -> str:
+    if acts and sum(1 for a in acts if str(a.get("type") or "") in SCIENCE_TYPES or str(a.get("kind") or "").lower() == "science") * 2 >= len(acts):
+        return "Science"
     b = [_bucket(a) for a in acts]
     if not b or all(x == "Skill Practice" for x in b):
         h = (hay or "").lower()
@@ -158,11 +164,19 @@ def seo_title(content: dict, grades: list[str], acts: list[dict], slug: str = ""
     th = theme_info(content, slug)
     topic = th["name"] or (content.get("title") or slug.replace("-", " ")).split(" for ")[0].strip()
     subj = subject_word(acts, f"{content.get('title', '')} {content.get('term', '')} {slug}")
+    if subj == "Science":
+        # "1st grade science" -> "Science": the grade is already in the title, and "Science" is the format word
+        topic = re.sub(r"\b(prek|pre-k|preschool|kindergarten|k|1st|2nd|first|second|grade|science|activities|activity)\b", " ", topic, flags=re.I)
+        topic = " ".join(w[:1].upper() + w[1:] for w in topic.split())
+        if not topic:
+            topic = "Science"
     g = grades[0] if grades else "Kindergarten"
     season = th["season"]
     if season and season.lower() in topic.lower():
         season = ""
     fmt = f"{subj} Activities" if "Math" not in subj or "Literacy" in subj else f"{subj} Worksheets"
+    if subj == "Science" and topic == "Science":
+        fmt = "Activities"
     variants = [
         f"{topic} {fmt} | {g} {season} No Prep",
         f"{topic} {fmt} | {g} {season}",

@@ -381,6 +381,10 @@ def validate(bp: dict, term: str, grade: str, pages: int) -> list[str]:
         errs.append(f"pictures on more than {RB.MAX_PICTURE_PAGES} pages: {', '.join(over)}")
     # a plan has no clock times yet (the build writes them), so the five-minute rule is the build's check, not the plan's
     errs += [e for e in GR.check_bands(c) if "only reads hours/half hours" not in e]
+    from . import curriculum as CU
+    errs += [f"curriculum {e}" for e in CU.grade_errors(dict(c, activities=[
+        dict(x, **({"skill_code": y["skill_code"]} if y.get("skill_code") else {}))
+        for x, y in zip(acts, bp.get("activities") or [])]))]
     errs += GR.check_limits(c)
     errs += MQA.title_rule(c, [term, bp.get("name") or ""])
     v = VY.audit(c, VY.peers(Path("/nonexistent") / c["slug"], c))
@@ -839,6 +843,8 @@ def settle(bp: dict, term: str, grade: str, pages: int, rounds: int = 6) -> list
                     break
         if json.dumps(acts, sort_keys=True) == before:
             break
+    from . import curriculum as CU
+    notes += CU.fix_skill_codes({"grade": band, "activities": acts})
     return notes
 
 

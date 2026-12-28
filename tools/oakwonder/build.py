@@ -246,6 +246,11 @@ def _run_blueprint_gate(oid: str, order: dict) -> int:
     PRG.init(oid, n_acts, slug)
 
     rc = DR.draft(oid, force=True)
+    _moved = DR._slug_for(_rj(CM.ROOT / "orders" / f"{oid}.json", {}) or order)
+    if _moved != slug:
+        slug = _moved
+        b = CM.ROOT / "build" / slug
+        PRG.init(oid, n_acts, slug)
     if rc != 0:
         _write_failed(oid, "draft failed content_check during blueprint gate", "3 Content & Grade Check", slug=slug)
         return rc
@@ -423,14 +428,22 @@ def run_order(
             cpath = b / "content.json"
             apath = b / "art_plan.json"
             existing = _rj(cpath, {}) or {}
+            from . import slugs as SLG
             approved_gate = bool(
                 cpath.is_file()
                 and apath.is_file()
                 and existing.get("order_id") == order_id
+                and not SLG.conflict(CM.ROOT, slug, order_id, DR._chosen_blueprint(order_id, order))
                 and CC.check_content(cpath).get("ok")
             )
             if not approved_gate:
                 rc = DR.draft(order_id, force=True)
+                _moved = DR._slug_for(_rj(CM.ROOT / "orders" / f"{order_id}.json", {}) or order)
+                if _moved != slug:
+                    slug = _moved
+                    b = CM.ROOT / "build" / slug
+                    cpath, apath = b / "content.json", b / "art_plan.json"
+                    PRG.init(order_id, n_acts, slug)
                 if rc != 0:
                     _write_failed(order_id, "draft failed content_check after retries", "3 Content & Grade Check", slug=slug)
                     return rc

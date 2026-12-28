@@ -808,11 +808,13 @@ def act_story_retell(art, p):
 
 
 def act_reading_comprehension(art, p):
-    """Short decodable passage + optional illustration + up to 3 multiple-choice questions."""
+    """Short decodable passage + optional illustration + up to 3 questions.
+    params: passage [str], art?, questions [{q, choices: [a, b, c], answer: one of the choices} or {q, yes: true|false}]."""
+    from . import answerability as ANS
     passage = p.get("passage") or p.get("lines") or []
     if isinstance(passage, str): passage = [s.strip() for s in passage.splitlines() if s.strip()]
     passage = passage[:5]
-    qs = (p.get("questions") or [])[:3]         # [{q, choices:[a,b,c], answer:"b"}]
+    qs = ANS.reading_questions(p)
     has_art = bool(p.get("art"))
     def fn(k):
         b = box(60, 182, 696, 250)
@@ -823,13 +825,21 @@ def act_reading_comprehension(art, p):
         o = ""
         for qi, q in enumerate(qs):
             y = 452 + qi * 172; b += box(60, y, 696, 156)
-            b += T(84, y + 48, f"{qi + 1}. {q['q']}", 24, "start", True)
-            choices = (q.get("choices") or [])[:3]
-            ans = q.get("answer")
+            head = f"{qi + 1}. {q['q']}"
+            b += T(84, y + 48, head, _fit_size(head, 24, 650, 14), "start", True)
+            choices = q["choices"]
+            if q["kind"] == "yes_no":
+                cy = y + 116
+                for ci, ch in enumerate(choices):
+                    cx = 288 + ci * 240
+                    b += box(cx - 80, cy - 38, 160, 54, 27, 2.5) + T(cx, cy - 2, ch, 26, bold=True)
+                    if ci == q["answer"]:
+                        o += AO(cx, cy - 11, 90, 33)
+                continue
             for ci, ch in enumerate(choices):
                 cx = 175 + ci * 225; cy = y + 116
                 b += box(cx - 95, cy - 38, 190, 54, 10, 2) + T(cx, cy - 2, str(ch), _fit_size(str(ch), 24, 172), bold=True)
-                if ch == ans or (isinstance(ans, int) and ci == ans):
+                if ci == q["answer"]:
                     o += AO(cx, cy - 11, 92, 30)
         return b, o
     return fn
@@ -1605,6 +1615,9 @@ def preflight(C: dict) -> list[str]:
     render-vision-regenerate loop.
     """
     out: list[str] = []
+    if not C.get("rebuild_of") and page_style(C) != "multisection":
+        from . import answerability as ANS
+        out.extend(ANS.content_problems(C))
     for i, a in enumerate(C.get("activities") or [], 1):
         p = normalise_params(a.get("params") or a)
         kind = a.get("type") or ""
@@ -1658,6 +1671,8 @@ def preflight(C: dict) -> list[str]:
                            "params.lines to %d (max 6)." % (where, asked, lines, min(asked, 6)))
         elif kind == "reading_comprehension":
             for q in (p.get("questions") or [])[:3]:
+                if not isinstance(q, dict):
+                    continue
                 for ch in (q.get("choices") or [])[:3]:
                     # the renderer shrinks a choice into its box; only flag what cannot be read
                     if _tw(str(ch), 14) > CHOICE_W:
@@ -1913,6 +1928,68 @@ def _repair_rendered_repeats(C: dict, content_dir: Path, specs: dict, reps: list
     return reps
 
 
+def _toc_wrap(text, px, size):
+    """Wrap a table cell at word boundaries inside px; never drops or clips words."""
+    t = " ".join(str(text or "").split())
+    return wrap_free_text(t, max(4, int(px / (size * 0.55)))) if t else [""]
+
+
+def toc_layout(TOC):
+    """Font sizes and wrapped rows for What's Included, sized so every title and skill prints in full."""
+    n = len(TOC)
+    for size in (17, 16, 15, 14, 13, 12, 11, 10, 9):
+        ssz = max(8, size - 2) if size > 12 else size
+        lead = size + 3
+        pad = 10 if size >= 15 else 7 if size >= 12 else 5
+        rows = []
+        for (p_, a_, s_, _) in TOC:
+            al, sl = _toc_wrap(a_, 300, size), _toc_wrap(s_, 262, ssz)
+            k = max(len(al), len(sl))
+            rows.append((al, sl, size + (k - 1) * lead + pad))
+        total = sum(r[2] for r in rows)
+        compact = total > 560
+        avail = (990 - 176) - (150 if compact else 250)
+        if total <= avail or size == 9:
+            return {"size": size, "skill_size": ssz, "lead": lead, "pad": pad, "rows": rows,
+                    "compact": compact, "total": total, "avail": avail}
+
+
+def toc_page(title, NPG, TOC, KEYMAP, LAST, div_page, all_keyed):
+    sub = f"{title} • {NPG} pages"
+    b = T(408, 92, "What's Included", 36, bold=True) + T(408, 126, sub, _fit_size(sub, 19, 720, 11))
+    L = toc_layout(TOC)
+    size, ssz, lead = L["size"], L["skill_size"], L["lead"]
+    b += T(70, 166, "Page", 17, "start", True) + T(124, 166, "Activity", 17, "start", True) + T(440, 166, "Skill", 17, "start", True) + T(746, 166, "Key", 17, "end", True)
+    b += "<line x1='70' y1='174' x2='746' y2='174' stroke='#000' stroke-width='1.5'/>"
+    y = 176
+    for (p_, a_, s_, _), (al, sl, h) in zip(TOC, L["rows"]):
+        key_cell = str(KEYMAP[p_]) if p_ in KEYMAP else "—"
+        base = y + size + L["pad"] / 2
+        b += T(70, f"{base:.1f}", str(p_), size, "start") + T(746, f"{base:.1f}", key_cell, size, "end")
+        b += "".join(T(124, f"{base + i * lead:.1f}", ln, size, "start") for i, ln in enumerate(al))
+        b += "".join(T(440, f"{base + i * lead:.1f}", ln, ssz, "start") for i, ln in enumerate(sl))
+        y += h
+        b += f"<line x1='70' y1='{y:.1f}' x2='746' y2='{y:.1f}' stroke='#bbb' stroke-width='1'/>"
+    summary = [("1", "Cover"), ("2", "What's Included (this page)"), ("3", "Thank You & Terms of Use"), (f"4–{LAST}", "Activity pages")]
+    if div_page is not None:
+        key_label = "Page-by-page answer keys (coloring keys shown in color)" if all_keyed else "Answer keys (tracing pages have none)"
+        summary += [(str(div_page), "Answer Keys divider"), (f"{div_page + 1}–{NPG}", key_label)]
+    if L["compact"]:
+        y += 22
+        half = (len(summary) + 1) // 2
+        for i, (a_, b_) in enumerate(summary):
+            x0 = 70 if i < half else 420
+            yy = y + (i % half) * 19
+            b += T(x0, f"{yy:.1f}", a_, 13, "start") + T(x0 + 58, f"{yy:.1f}", b_, _fit_size(b_, 13, 270, 9), "start")
+        y += half * 19 - 10
+    else:
+        y += 30
+        for a_, b_ in summary:
+            b += T(70, f"{y:.1f}", a_, 17, "start") + T(150, f"{y:.1f}", b_, 17, "start"); y += 24
+    y = round(y, 1)
+    b += box(70, y + 6, 676, 70, 14, sw=2) + T(408, y + 34, "Print and go! Pencil and crayons are all you need.", 17) + T(408, y + 60, "No cutting, no gluing. Great for centers, morning work and home practice.", 16)
+    return b
+
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:
     """Lays out every page, renders a DRAFT, runs the page check (oakwonder.pagecheck) and only
     then writes <slug>-packet.pdf. gate=False is for the offline self-test only."""
@@ -1954,7 +2031,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         except Exception as e:      # a renderer refused this page's params: say which page
             raise ContentError(['activity #%d "%s" (%s): %s — fix this page\'s params and build again.'
                                 % (len(ACTS) + 1, a.get("title") or "", a["type"], e)]) from e
-        page_svg = (_ATPL.wrap_activity_svg(b, n, a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + b, n))
+        page_svg = (_ATPL.wrap_activity_svg(b, n, a["title"], a["instr"], skill=a.get("skill", ""), atype=a.get("type", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + b, n))
         pages.append(page_svg); TOC.append((n, a["title"], a["skill"], a.get("kind", ""))); ACTS.append((a, fn))
     LAST = len(pages)
     keyed = [(a, fn, p) for (a, fn), (p, *_) in zip(ACTS, TOC) if isinstance(fn, tuple) or needs_answer_key(a["type"])]
@@ -1973,32 +2050,13 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
             if isinstance(fn, tuple):                # multi-section page: the same spec drawn with its answers
                 pages.append(MS.fragment(fn[1], True, len(pages) + 1)); continue
             b, ov = fn(True); kn = len(pages) + 1
-            key_svg = (_ATPL.wrap_activity_svg(b, kn, a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl, key_overlay=KEYTAG + ov) if use_tpl else svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, kn))
+            key_svg = (_ATPL.wrap_activity_svg(b, kn, a["title"], a["instr"], skill=a.get("skill", ""), atype=a.get("type", ""), subtitle=C.get("title", ""), template=active_tpl, key_overlay=KEYTAG + ov) if use_tpl else svg(hdr(a["title"], a["instr"]) + b + KEYTAG + ov, kn))
             pages.append(key_svg)
     else:
         DIV = None; KEYMAP = {}; NPG = LAST
     assert len(pages) == NPG
     # What's Included
-    b = T(408, 92, "What's Included", 36, bold=True) + T(408, 126, f"{C['title']} • {NPG} pages", 19)
-    b += T(70, 166, "Page", 17, "start", True) + T(124, 166, "Activity", 17, "start", True) + T(430, 166, "Skill", 17, "start", True) + T(746, 166, "Key", 17, "end", True)
-    def _clip(text, px, size):
-        """Keep a table cell inside its column: a long skill used to run into the Key column
-        and fail QA as a text collision (build bf1f5fa3)."""
-        n = max(4, int(px / (size * 0.55)))
-        t = " ".join(str(text or "").split())
-        return t if len(t) <= n else t[:n - 1].rstrip() + "\u2026"
-    y = 170; rh = 27 if len(TOC) <= 20 else 22
-    for (p_, a_, s_, _) in TOC:
-        y += rh; key_cell = str(KEYMAP[p_]) if p_ in KEYMAP else "—"
-        b += T(70, y, str(p_), 17, "start") + T(124, y, _clip(a_, 296, 17), 17, "start") + T(430, y, _clip(s_, 268, 15), 15, "start") + T(746, y, key_cell, 17, "end") + f"<line x1='70' y1='{y+9}' x2='746' y2='{y+9}' stroke='#bbb' stroke-width='1'/>"
-    y += 30
-    summary = [("1", "Cover"), ("2", "What's Included (this page)"), ("3", "Thank You & Terms of Use"), (f"4–{LAST}", "Activity pages")]
-    if div_page is not None:
-        key_label = "Page-by-page answer keys (coloring keys shown in color)" if len(keyed) == len(acts) else "Answer keys (tracing pages have none)"
-        summary += [(str(div_page), "Answer Keys divider"), (f"{div_page + 1}–{NPG}", key_label)]
-    for a_, b_ in summary:
-        b += T(70, y, a_, 17, "start") + T(150, y, b_, 17, "start"); y += 24
-    b += box(70, y + 6, 676, 70, 14, sw=2) + T(408, y + 34, "Print and go! Pencil and crayons are all you need.", 17) + T(408, y + 60, "No cutting, no gluing. Great for centers, morning work and home practice.", 16)
+    b = toc_page(C["title"], NPG, TOC, KEYMAP, LAST, div_page, len(keyed) == len(acts))
     pages[1] = svg(b, 2)
     # The thanks line is free text from the planner. It used to be printed as ONE line, so a
     # sentence over ~64 characters ran off the page and failed the margin check (order d3a14dba).
@@ -2028,7 +2086,7 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
             "body>svg{display:block;page-break-after:always;width:8.5in;height:11in}</style></head><body>" + "".join(pages) + "</body></html>")
     (out / "packet.html").write_text(html, encoding="utf-8")
     # colored marketing samples: coloring activities rendered colored, WITHOUT the key tag/marks
-    samples = [(_ATPL.wrap_activity_svg(fn(True)[0], TOC[i][0], a["title"], a["instr"], skill=a.get("skill", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0])) for i, (a, fn) in enumerate(ACTS)
+    samples = [(_ATPL.wrap_activity_svg(fn(True)[0], TOC[i][0], a["title"], a["instr"], skill=a.get("skill", ""), atype=a.get("type", ""), subtitle=C.get("title", ""), template=active_tpl) if use_tpl else svg(hdr(a["title"], a["instr"]) + fn(True)[0], TOC[i][0])) for i, (a, fn) in enumerate(ACTS)
                if a["type"] == "color_by_code" and not isinstance(fn, tuple)]
     if samples:
         (out / "samples.html").write_text(html.split("<body>")[0] + "<body>" + "".join(samples) + "</body></html>", encoding="utf-8")

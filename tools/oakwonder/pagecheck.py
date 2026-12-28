@@ -256,6 +256,51 @@ def page_kind(n, meta):
     if n > div: return "key"
     return "activity"
 
+ANSWERABLE_CHECK = "every question answerable and keyed"
+LABEL_CHECK = "labels and table text complete"
+
+
+def layout_text_checks(n, svg, meta, acts_by_page):
+    """Deterministic checks on the drawn page: choice questions and complete labels."""
+    from . import answerability as ANS
+    from . import skill_labels as SL
+    kind = page_kind(n, meta)
+    out = []
+    if not svg:
+        return out
+    if kind in ("activity", "key"):
+        ap = n if kind == "activity" else next((int(p) for p, k in (meta.get("KEYMAP") or {}).items() if int(k) == n), None)
+        a = acts_by_page.get(ap) or {}
+        if a.get("type") in ANS.CHOICE_TYPES:
+            bad = ANS.page_problems(svg, a, kind == "key")
+            out.append({"check": ANSWERABLE_CHECK, "ok": not bad, "detail": "; ".join(bad[:4])})
+        badges = re.findall(r"<g class='skill-badge'>(.*?)</g>", svg, re.S)
+        if badges:
+            bad = []
+            for g in badges:
+                label = " ".join(t["s"] for t in ANS.svg_texts(g))
+                if not SL.is_complete(label):
+                    bad.append(f"skill badge '{label}' is cut off")
+            out.append({"check": LABEL_CHECK, "ok": not bad, "detail": "; ".join(bad)})
+    if n == 2:
+        bad = toc_problems(svg, meta.get("TOC") or [])
+        out.append({"check": LABEL_CHECK, "ok": not bad, "detail": "; ".join(bad[:4])})
+    return out
+
+
+def toc_problems(svg, toc):
+    from . import answerability as ANS
+    texts = [t["s"] for t in ANS.svg_texts(svg)]
+    flat = re.sub(r"\s+", "", " ".join(texts))
+    bad = []
+    for row in toc:
+        for cell in list(row[1:3]):
+            c = " ".join(str(cell or "").split())
+            if c and re.sub(r"\s+", "", c) not in flat:
+                bad.append(f"What's Included does not print '{c[:50]}' in full")
+    return bad
+
+
 def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png):
     from PIL import Image
     im = Image.open(png).convert("RGB"); W, H = im.size; kind = page_kind(n, meta); R = []
@@ -317,6 +362,7 @@ def auto_checks(n, png: Path, svg: str, text: str, meta, acts_by_page, pages_png
             ci = cbc_issues(a, Path(png).parents[2] / "art" / "clean", svg, im, is_key=True)
             ok("every region is filled with its numeral's key color", not ci, "; ".join(ci[:3]))
             holes = uncolored_holes(im, box); ok("coloring key fully colored", len(holes) == 0, f"{len(holes)} uncolored area(s) inside the picture, largest {max(holes) if holes else 0} px")
+    R.extend(layout_text_checks(n, svg, meta, acts_by_page))
     return kind, R
 
 VISION_HINT = {

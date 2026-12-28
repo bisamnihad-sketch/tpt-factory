@@ -1063,7 +1063,8 @@
       "grades": [
         "prek",
         "k",
-        "1"
+        "1",
+        "2"
       ],
       "levels": [
         "identify",
@@ -1075,7 +1076,8 @@
       "standards": {
         "prek": "PK.SCI.SENSES",
         "k": "K-LS1-1",
-        "1": "1-LS1-1"
+        "1": "1-LS1-1",
+        "2": "2-LS4-1"
       }
     },
     "science.animal_habitats": {
@@ -1105,6 +1107,7 @@
       "label": "Identify the parts of a plant",
       "strand": "science",
       "grades": [
+        "prek",
         "k",
         "1",
         "2"
@@ -1117,6 +1120,7 @@
         "plant_parts"
       ],
       "standards": {
+        "prek": "PK.SCI.LIFE",
         "k": "K-LS1-1",
         "1": "1-LS1-1",
         "2": "2-LS2-1"
@@ -1149,6 +1153,7 @@
       "label": "Order the stages of a plant life cycle",
       "strand": "science",
       "grades": [
+        "prek",
         "k",
         "1",
         "2"
@@ -1161,9 +1166,112 @@
         "plant_life_cycle"
       ],
       "standards": {
+        "prek": "PK.SCI.LIFE",
         "k": "K-LS1-1",
         "1": "1-LS1-2",
         "2": "2-LS2-1"
+      }
+    },
+    "readiness.picture_sequence": {
+      "label": "Put three pictures in first, next, last order",
+      "strand": "readiness",
+      "grades": [
+        "prek"
+      ],
+      "levels": [
+        "identify",
+        "apply"
+      ],
+      "mechanics": [
+        "sequence_123"
+      ],
+      "standards": {
+        "prek": "PK.RL.2"
+      }
+    },
+    "writing.prek_sentence_trace": {
+      "label": "Trace a short sentence over a dotted model",
+      "strand": "writing",
+      "grades": [
+        "prek"
+      ],
+      "levels": [
+        "apply"
+      ],
+      "mechanics": [
+        "trace_sentences"
+      ],
+      "standards": {
+        "prek": "PK.W.3"
+      }
+    },
+    "number.skip_counting": {
+      "label": "Count on and skip count along a number path or row",
+      "strand": "number",
+      "grades": [
+        "1",
+        "2"
+      ],
+      "levels": [
+        "apply"
+      ],
+      "mechanics": [
+        "maze",
+        "missing_numbers"
+      ],
+      "standards": {
+        "1": "1.NBT.A.1",
+        "2": "2.NBT.A.2"
+      }
+    },
+    "number.compare_numbers": {
+      "label": "Compare two numbers with <, > and =",
+      "strand": "number",
+      "grades": [
+        "1",
+        "2"
+      ],
+      "levels": [
+        "apply"
+      ],
+      "mechanics": [
+        "compare_quantities"
+      ],
+      "standards": {
+        "1": "1.NBT.B.3",
+        "2": "2.OA.C.3"
+      }
+    },
+    "comp.categories": {
+      "label": "Sort words and pictures into categories",
+      "strand": "comprehension",
+      "grades": [
+        "1"
+      ],
+      "levels": [
+        "apply"
+      ],
+      "mechanics": [
+        "category_sort"
+      ],
+      "standards": {
+        "1": "L.1.5a"
+      }
+    },
+    "writing.handwriting_grade1": {
+      "label": "Write words neatly with correct letter formation",
+      "strand": "writing",
+      "grades": [
+        "1"
+      ],
+      "levels": [
+        "apply"
+      ],
+      "mechanics": [
+        "trace_and_copy_words"
+      ],
+      "standards": {
+        "1": "L.1.1a"
       }
     }
   },

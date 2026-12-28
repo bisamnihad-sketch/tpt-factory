@@ -278,7 +278,22 @@ def _simple_candidates(key: str) -> list[dict]:
                       "instr": "Trace each word.", "skill": "tracing and writing words", "kind": "writing",
                       "standard": {"k": "K.L.1", "1": "1.L.1", "2": "2.L.1"}.get(key, "K.L.1"),
                       "why_this_level": "Short dotted words give handwriting practice with no picture to generate"})
-    return cands
+    if key == "2":
+        # Numeral tracing is a PreK-1 skill (curriculum: number.write_numerals covers prek, k, 1), and so is
+        # tracing words, so in 2nd grade the tracing pages trip the curriculum grade check they are meant to
+        # cure. Number bonds are numerals only too (no picture to generate, no reading) and are a 2nd grade skill.
+        cands = [{"type": "number_bonds", "title": "Number Bonds",
+                  "params": {"items": [{"whole": 10, "part1": 6, "part2": 4, "missing": "part2"},
+                                       {"whole": 12, "part1": 5, "part2": 7, "missing": "part1"},
+                                       {"whole": 15, "part1": 8, "part2": 7, "missing": "whole"},
+                                       {"whole": 9, "part1": 3, "part2": 6, "missing": "part2"},
+                                       {"whole": 14, "part1": 6, "part2": 8, "missing": "part1"},
+                                       {"whole": 11, "part1": 4, "part2": 7, "missing": "whole"}]},
+                  "instr": "Fill in the missing number in each number bond.", "skill": "addition and subtraction facts within 20",
+                  "kind": "math", "standard": "2.OA.B.2",
+                  "why_this_level": "Number bonds use only numerals, so no picture or reading is needed"}]
+    from . import curriculum as CU
+    return [c for c in cands if CU.type_on_grade(c["type"], key)] or cands
 
 
 def simple_page(content: dict, idx: int) -> str:

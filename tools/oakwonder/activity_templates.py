@@ -714,37 +714,41 @@ def render_header(
     skill: str = "",
     subtitle: str = "",
     brand: dict | None = None,
+    atype: str = "",
 ) -> str:
+    from . import skill_labels as SL
     style = tpl.get("header_style") or "classic"
     t = " ".join(str(title or "Worksheet").split())
     ins = " ".join(str(instr or "").split())
     sk = " ".join(str(skill or subtitle or "").split())
 
     if style == "left_badge":
-        if sk:
-            words = sk.split()
-            badge_txt = sk
-            while len(badge_txt) > 24 and len(words) > 1:
-                words.pop()
-                badge_txt = " ".join(words)
-            if len(badge_txt) > 24:
-                badge_txt = badge_txt[:24].rstrip()
-        else:
-            badge_txt = "Practice"
-        badge_w = max(140, min(252, int(len(badge_txt) * 11.5 + 36)))
+        label, bsize, blines = SL.badge(sk, 236, 19, 12, 2, 0.58, atype=atype)
+        widest = max(len(x) for x in blines) * bsize * 0.58
+        badge_w = max(140, min(264, int(widest + 32)))
         badge_x = 756 - badge_w
         tsize = _fit_text_size(t, badge_x - 78, 38, 18, 0.58)
-        bsize = _fit_text_size(badge_txt, badge_w - 24, 19, 11, 0.58)
         isize, ilines = _fit_wrapped(ins, 690, 18, 11, max_lines=2, char_em=0.50) if ins else (18, [""])
         iy = [157, 175] if len(ilines) > 1 else [168]
+        if len(blines) == 1:
+            by, bh = 94, 42
+            ys = [by + bh / 2 + bsize * 0.36]
+        else:
+            lead = bsize + 3
+            bh = 2 * lead + 8
+            by = 115 - bh / 2
+            ys = [by + 4 + bsize * 0.95, by + 4 + bsize * 0.95 + lead]
+        badge_svg = ("<g class='skill-badge'>"
+                     + f"<rect x='{badge_x}' y='{by:.1f}' width='{badge_w}' height='{bh:.1f}' rx='14' fill='#E8E8E8' stroke='#111' stroke-width='2.2'/>"
+                     + "".join(_txt(badge_x + badge_w / 2, y, ln, bsize, "middle", "Fredoka", "700", "#111") for y, ln in zip(ys, blines))
+                     + "</g>")
         return (
             _txt(58, 68, "Name", 17, "start", "Andika", "400", "#111")
             + "<line x1='116' y1='70' x2='470' y2='70' stroke='#111' stroke-width='1.8'/>"
             + _txt(494, 68, "Date", 17, "start", "Andika", "400", "#111")
             + "<line x1='544' y1='70' x2='756' y2='70' stroke='#111' stroke-width='1.8'/>"
             + _txt(58, 130, t, tsize, "start", "Fredoka", "700", "#111")
-            + f"<rect x='{badge_x}' y='94' width='{badge_w}' height='42' rx='14' fill='#E8E8E8' stroke='#111' stroke-width='2.2'/>"
-            + _txt(badge_x + badge_w / 2, 122, badge_txt, bsize, "middle", "Fredoka", "700", "#111")
+            + badge_svg
             + "".join(_txt(58, y, ln, isize, "start", "Andika", "400", "#111") for y, ln in zip(iy, ilines) if ln)
         )
 
@@ -805,8 +809,7 @@ def render_header(
 
     if style == "bubble_ribbon":
         tsize = _fit_text_size(t, 440, 38, 20, 0.60)
-        rib = sk if sk else "See It, Trace It, Write It!"
-        rsize = _fit_text_size(rib, 300, 19, 11, 0.58)
+        rib, rsize, _rl = SL.badge(sk or "See It, Trace It, Write It!", 330, 19, 11, 1, 0.58, atype=atype)
         isize, ilines = _fit_wrapped(ins, 490, 14, 10, max_lines=2, char_em=0.54) if ins else (14, [""])
         iy = [155, 171] if len(ilines) > 1 else [164]
         return (
@@ -820,7 +823,7 @@ def render_header(
             + _doodle_mini_calendar(720, 156, 7)
             + _bubble_title(408, 96, t, tsize, 6.5)
             + "<path d='M220,108 Q408,98 596,108 L584,121 L596,134 Q408,124 220,134 L232,121 Z' fill='#fff' stroke='#111' stroke-width='2.2' stroke-linejoin='round'/>"
-            + _txt(408, 125, rib, rsize, "middle", "Fredoka", "700", "#111")
+            + "<g class='skill-badge'>" + _txt(408, 121 + rsize * 0.36, rib, rsize, "middle", "Fredoka", "700", "#111") + "</g>"
             + _doodle_star(196, 121, 10, "#fff")
             + _doodle_star(620, 121, 10, "#fff")
             + "<rect x='146' y='140' width='524' height='38' rx='12' fill='#fff' stroke='#111' stroke-width='2.1'/>"
@@ -845,13 +848,12 @@ def render_header(
     if style == "branded_ribbon_dashed":
         tu = t.upper()
         tsize = _fit_text_size(tu, 330, 42, 18, 0.60)
-        rib = (sk or "PRACTICE WORKSHEET").upper()
-        rsize = _fit_text_size(rib, 300, 16, 10, 0.60)
+        rib, rsize, _rl = SL.badge(sk or "PRACTICE WORKSHEET", 310, 16, 10, 1, 0.62, atype=atype, upper=True)
         return (
             _seller_logo_block(42, 42, 134, 88, brand)
             + _txt(386, 86, tu, tsize, "middle", "Fredoka", "700", "#111")
             + "<path d='M212,96 L560,96 L548,113 L560,130 L212,130 L224,113 Z' fill='#fff' stroke='#111' stroke-width='2.2' stroke-linejoin='round'/>"
-            + _txt(386, 119, rib, rsize, "middle", "Fredoka", "700", "#111")
+            + "<g class='skill-badge'>" + _txt(386, 113 + rsize * 0.36, rib, rsize, "middle", "Fredoka", "700", "#111") + "</g>"
             + "<rect x='580' y='48' width='192' height='78' rx='12' fill='#fff' stroke='#111' stroke-width='1.6' stroke-dasharray='5 4'/>"
             + _txt(594, 78, "Name:", 14, "start", "Fredoka", "600", "#111")
             + "<line x1='644' y1='80' x2='758' y2='80' stroke='#111' stroke-width='1.4'/>"
@@ -909,6 +911,7 @@ def wrap_activity_svg(
     template: dict | None = None,
     brand: dict | None = None,
     key_overlay: str = "",
+    atype: str = "",
 ) -> str:
     """Wrap an existing packet.py activity body inside the active template frame/header/footer."""
     tpl = template or resolve_active_template()
@@ -921,7 +924,7 @@ def wrap_activity_svg(
     ty = wb["y"] + (wb["h"] - dst_h) / 2.0 - src_y * scale
 
     frame_svg = render_page_frame(tpl, brand)
-    header_svg = render_header(tpl, title, instr, skill=skill, subtitle=subtitle, brand=brand)
+    header_svg = render_header(tpl, title, instr, skill=skill, subtitle=subtitle, brand=brand, atype=atype)
     bonus_svg = render_bottom_bonus(tpl, skill=skill)
     footer_svg = render_footer(tpl, n, brand)
 

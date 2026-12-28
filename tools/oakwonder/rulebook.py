@@ -256,6 +256,9 @@ def allowed_types(band: str, term: str = "") -> list[str]:
     # One table (gradeband): a blueprint must never offer a page type the grade gate bans, or the
     # build dies at the gate with a plan the owner already approved (7f05d1b8).
     base = [t for t in GB.filter_allowed(band, BAND_TYPES.get(band, BAND_TYPES["k"])) if t in have]
+    # The curriculum gate (content_check) refuses a page type with no skill at this grade; never plan one.
+    from . import curriculum as CU
+    base = [t for t in base if CU.type_on_grade(t, band if band in BANDS else "k")]
     from .blueprints import unsupported_subject as _uns, science_subject as _sci
     if _sci(term):
         sci = [t for t in base if t in SCIENCE_TYPES]
@@ -425,6 +428,11 @@ def audit() -> list[tuple[str, str, str]]:
         for t in BAND_TYPES.get(b, []):
             if t in GB.banned_types(b):
                 out.append(("listed_but_gate_banned", t, f"BAND_TYPES[{b}] lists it, gradeband bans it: {GB.banned_types(b)[t]}"))
+    from . import curriculum as CU
+    for b in BANDS:
+        for t in BAND_TYPES.get(b, []):
+            if t in PK.TYPES and not CU.type_on_grade(t, b):
+                out.append(("listed_but_curriculum_off_grade", t, f"BAND_TYPES[{b}] lists it, curriculum.json has no {b} skill for it"))
     for t in all_types():
         bs, cls = title_subject(t), packet_class(t)
         if t in PUZZLE_TITLE_SUBJECT and not cls:

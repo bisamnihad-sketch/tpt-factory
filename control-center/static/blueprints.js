@@ -9,7 +9,7 @@
   // the same rule the server applies (bp_required): rebuilds and bundles keep their own plan,
   // and orders created before the flow shipped are not forced through it
   const REQUIRED_FROM = "2026-11-17T01:00";
-  const exempt = o => Boolean(o.output_slug) || /BUNDLE ORDER:/.test(o.notes || "");
+  const exempt = o => (Boolean(o.output_slug) && !o.slug_allocated) || /BUNDLE ORDER:/.test(o.notes || "");
   const required = o => !exempt(o) && String(o.created || "") >= REQUIRED_FROM && !o.chosen_blueprint;
 
   function marketHtml(m) {

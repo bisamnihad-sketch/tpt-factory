@@ -220,6 +220,48 @@ def code_of(activity: dict, grade: str | None = None) -> tuple[str | None, bool]
     return infer_code(activity, grade), True
 
 
+def type_on_grade(t: str, grade) -> bool:
+    """False when the curriculum gate would reject page type t at this grade.
+
+    A renderer the map does not list is only a warning in audit(), so it stays allowed.
+    """
+    g = normalise_grade(grade)
+    if not g or t == FLEX:
+        return True
+    code = infer_code({"type": t}, g)
+    return not code or g in grades_for(code)
+
+
+def grade_code(activity: dict, grade) -> str | None:
+    """The curriculum code this activity teaches at this grade, or None."""
+    g = normalise_grade(grade)
+    explicit = str(activity.get("skill_code") or "").strip()
+    t = str(activity.get("type") or "")
+    if explicit and skill(explicit) and (not g or g in grades_for(explicit)) and (t == FLEX or t in mechanics_for(explicit)):
+        return explicit
+    code = infer_code({k: v for k, v in activity.items() if k != "skill_code"}, g)
+    return code if code and (not g or g in grades_for(code)) else None
+
+
+def fix_skill_codes(content: dict) -> list[str]:
+    """Replace an explicit skill_code that is off-grade or wrong for its renderer with the on-grade one."""
+    g = normalise_grade(content.get("grade") or content.get("grades"))
+    notes = []
+    for i, a in enumerate(content.get("activities") or [], 1):
+        if not isinstance(a, dict) or not a.get("skill_code"):
+            continue
+        want = grade_code(a, g)
+        if want and want != a["skill_code"]:
+            notes.append(f"activity #{i}: skill_code {a['skill_code']} -> {want}")
+            a["skill_code"] = want
+    return notes
+
+
+def grade_errors(content: dict) -> list[str]:
+    """Per-activity curriculum errors (the objective part of audit)."""
+    return [e for e in audit(content).get("errors") or [] if re.match(r"p\d+:", e)]
+
+
 # --------------------------------------------------------------------- coverage
 def coverage(activities: list[dict], grade: str | None = None) -> dict:
     strand_pages: dict[str, int] = {}

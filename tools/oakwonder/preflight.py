@@ -223,6 +223,14 @@ def preflight_check(content: dict, listing_title: str | None = None, specs: dict
         if isinstance(s, list) and s and not any(isinstance(x, dict) for x in s):
             problems.append(f"activity #{i + 1}: sections is a list of preview names, not section objects")
 
+    if acts and not content.get("rebuild_of"):
+        from . import curriculum as CU
+        problems += [f"curriculum: {e}" for e in CU.grade_errors(content)]
+        from . import packet as PK
+        if PK.page_style(content) != "multisection":
+            from . import answerability as ANS
+            problems += [f"answerability: {e}" for e in ANS.content_problems(content, drafted_only=True)]
+
     lt = listing_title
     if lt is None and acts:
         try:
@@ -307,6 +315,10 @@ def sanitize_and_validate(content: dict, listing_title: str | None = None, specs
             if new and new != t:
                 fixes.append(f"activity #{i + 1} title shortened to {ACTIVITY_TITLE_MAX} characters: '{t}' -> '{new}'")
                 a["title"] = new
+
+    if acts and not content.get("rebuild_of"):
+        from . import curriculum as CU
+        fixes += CU.fix_skill_codes(content)
 
     for a in acts:
         s = a.get("sections")

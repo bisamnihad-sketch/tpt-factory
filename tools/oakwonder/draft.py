@@ -38,11 +38,25 @@ Every art name used inside activities.params must appear exactly once in "art"."
 
 
 def _slug_for(order: dict) -> str:
+    from . import slugs as SLG
     if order.get("output_slug"):
         return order["output_slug"]
-    grade = (order.get("grades") or ["k"])[0].lower().replace(" ", "")
-    term = re.sub(r"[^a-z0-9]+", "-", (order.get("term") or "untitled").lower()).strip("-")
-    return f"{term}-{grade}"
+    return SLG.default_slug(order)
+
+
+def _chosen_blueprint(order_id: str, order: dict) -> dict | None:
+    for cand in (CM.ROOT.parent / "data" / "blueprints" / f"{order_id}.json",
+                 CM.ROOT / "control-center" / "data" / "blueprints" / f"{order_id}.json"):
+        if cand.is_file():
+            try:
+                d = json.loads(cand.read_text(encoding="utf-8"))
+                key = order.get("chosen_blueprint") or d.get("chosen")
+                bp = next((x for x in d.get("blueprints") or [] if x.get("key") == key), None) if key else None
+                if bp:
+                    return bp
+            except Exception:
+                pass
+    return None
 
 
 def _blueprint(order_id: str, order: dict) -> str:
@@ -214,7 +228,8 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 - activity_pages = {n}. One activity object per page, in the blueprint's order.
 - For kindergarten reading_comprehension and story_retell, give each page a DIFFERENT
   params.passage of 3-4 short, ordered sentences (max 10 words each) with distinct concrete nouns.
-  Include two params.questions (q, three short choices, answer copied from the passage).
+  Include two params.questions (q, three short choices, answer exactly equal to the one choice
+  that is copied from the passage).
   Add a false statement about the story as a third question with q and yes=false.
   For story_retell use a clear first, next and last event. Never reuse the same story.
 - "type" MUST be one of these exact renderer names - anything else is rejected:
@@ -258,8 +273,12 @@ def _extract_json(text: str) -> dict:
 def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dict, dict]:
     content = dict(payload.get("content") or {})
     art = payload.get("art") or []
-    content.setdefault("slug", slug)
+    content["slug"] = slug
     content["order_id"] = order_id
+    from . import slugs as SLG
+    _sig = SLG.plan_signature(_chosen_blueprint(order_id, order))
+    if _sig:
+        content["blueprint_sig"] = _sig
     content["term"] = order.get("term") or content.get("term")
     content["grades"] = order.get("grades") or ["K"]
     content["grade"] = content["grades"][0]
@@ -283,6 +302,8 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
         items.append({"name": n, "subject": str(a.get("subject") or n).strip(), "kind": "object"})
     # thumbs derives marketing from the approved scene bank, so generating desk1/desk2
     # here spends credits on photos the full-packet runner never uses.
+    from . import curriculum as CU
+    CU.fix_skill_codes(content)
     plan = {"slug": slug, "image_size": None, "items": items, "scenes": []}
     return content, plan
 
@@ -454,6 +475,20 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
     order_path = ORDER_DIR / f"{order_id}.json"
     order = json.loads(order_path.read_text(encoding="utf-8"))
     slug = _slug_for(order)
+    from . import slugs as SLG
+    if not SLG.is_rebuild(order) and not order.get("bundle"):
+        _root = BUILD_DIR.parent
+        _bp = _chosen_blueprint(order_id, order)
+        _why = SLG.conflict(_root, slug, order_id, _bp)
+        if _why and not dry:
+            _al = SLG.allocate(_root, {k: v for k, v in order.items() if k not in ("output_slug", "slug_allocated")}, order_id, _bp)
+            if _al["slug"] == slug:
+                print(f"refusing to draft into build/{slug}: {_why}")
+                return 2
+            print(f"build/{slug}: {_why}; using build/{_al['slug']}")
+            slug = _al["slug"]
+            order["output_slug"], order["slug_allocated"] = slug, True
+            order_path.write_text(json.dumps(order, indent=1, ensure_ascii=False), encoding="utf-8")
     b = BUILD_DIR / slug
     cpath, apath = b / "content.json", b / "art_plan.json"
     if cpath.exists() and not force:

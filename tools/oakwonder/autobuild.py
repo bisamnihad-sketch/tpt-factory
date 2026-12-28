@@ -63,12 +63,37 @@ def _note(b: Path, kind: str, text: str) -> None:
         pass
 
 
+def _blocking_look(b: Path, page, note) -> bool:
+    """An unanswerable question or an unmarked answer is never just advice."""
+    from . import answerability as ANS
+    if not ANS.unanswerable_note(note):
+        return False
+    try:
+        rep = json.loads((Path(b) / "qa" / "pages.json").read_text(encoding="utf-8"))
+        e = next((x for x in rep.get("pages") or [] if x.get("n") == int(page)), None)
+        if not e or e.get("kind") not in ("activity", "key"):
+            return False
+        meta = json.loads((Path(b) / "meta.json").read_text(encoding="utf-8"))
+        C = json.loads((Path(b) / "content.json").read_text(encoding="utf-8"))
+        ap = int(page) if e["kind"] == "activity" else next(
+            (int(k) for k, v in (meta.get("KEYMAP") or {}).items() if int(v) == int(page)), None)
+        for row, a in zip(meta.get("TOC") or [], C.get("activities") or []):
+            if int(row[0]) == ap:
+                return isinstance(a, dict) and a.get("type") in ANS.CHOICE_TYPES
+        return False
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _advisory(b: Path, kind: str, verdicts: list) -> list:
     """Vision opinions (page looks, marketing taste, cover look) are advice, not a verdict that stops
     the packet: a 'fail' becomes a pass that carries the reviewer's words, and the words are kept."""
     out = []
     for v in verdicts:
         who, verdict, note = v[0], v[1], v[2]
+        if str(verdict).lower() == "fail" and kind == "page look" and _blocking_look(b, who, note):
+            out.append((who, "fail", f"blocking: {note}") + tuple(v[3:]))
+            continue
         if str(verdict).lower() == "fail":
             _note(b, kind, f"{who}: {note}")
             note = f"advisory, not blocking: {note}"
@@ -627,7 +652,9 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if rep.get("status") != "pass":
         blocking = [n for n in (rep.get("vision_failed") or []) if n not in draft_cover]
         waiting = [n for n in (rep.get("awaiting_vision") or []) if n not in draft_cover]
-        if rep.get("auto_failed") or ((blocking or waiting) and not lenient):
+        hard = [e["n"] for e in rep.get("pages", []) if e["n"] in blocking
+                and str((e.get("vision") or {}).get("note") or "").startswith("blocking:")]
+        if rep.get("auto_failed") or hard or ((blocking or waiting) and not lenient):
             print(PC.summary(rep))
             return 3
         if draft_cover:
@@ -807,6 +834,11 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         print("FINAL QA FAILED on build folder", file=sys.stderr)
         return 1
 
+    from . import slugs as SLG
+    _clash = SLG.delivery_conflict(CM.ROOT, slug, C)
+    if _clash:
+        print(f"DELIVERY REFUSED: {_clash}", file=sys.stderr)
+        return 1
     pdir = CM.ROOT / "products" / slug
     pdir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(pdf_path, pdir / pdf_path.name)

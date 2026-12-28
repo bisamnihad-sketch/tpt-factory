@@ -90,7 +90,7 @@ def run(d: Path) -> int:
         w, h = Image.open(p).size; want = (1600, 1600) if coral else ((1632, 2112) if f == "cover.png" else (1200, 1200))
         ok((w, h) == want and p.stat().st_size < 4_000_000, f"{f} {w}x{h}, {p.stat().st_size//1024} KB")
     # ---- required gates (never skippable): page check before the PDF, marketing visual QA, title rule
-    from .pagecheck import sha
+    from .pagecheck import sha, ANSWERABLE_CHECK, LABEL_CHECK
     pr = d / "qa" / "pages.json"
     if not pr.exists(): ok(False, "qa/pages.json present (page check before PDF assembly)")
     else:
@@ -106,6 +106,27 @@ def run(d: Path) -> int:
         stale = [a["asset"] for a in M["assets"] if not (m / Path(a["file"]).name).exists() or sha(m / Path(a["file"]).name) != a.get("sha")]
         ok(not stale, "marketing files are the checked ones" + (f" (changed after the check: {stale})" if stale else ""))
     from .mqa import title_rule, listing_title
+    _C0 = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
+    _P0 = json.loads(pr.read_text()) if pr.exists() else {}
+    _new = [e for e in _P0.get("pages") or [] if any(r.get("check") in (ANSWERABLE_CHECK, LABEL_CHECK) for r in e.get("auto") or [])]
+    if _new:
+        from . import answerability as _ANS
+        _bad = []
+        _ms = set(meta.get("ms_pages") or [])
+        for _i, (_row, _a) in enumerate(zip(meta.get("TOC") or [], _C0.get("activities") or [])):
+            _p = int(_row[0])
+            if _p in _ms or not isinstance(_a, dict) or _a.get("type") not in _ANS.CHOICE_TYPES:
+                continue
+            for _pg in (_p, _km.get(_p)):
+                if _pg and _pg <= len(texts):
+                    _bad += [f"p{_pg}: {m}" for m in _ANS.pdf_text_problems(texts[_pg - 1], _a)]
+        for e in _new:
+            _bad += [f"p{e['n']}: {r.get('detail')}" for r in e.get("auto") or []
+                     if r.get("check") == ANSWERABLE_CHECK and not r.get("ok")]
+        ok(not _bad, "every choice question is answerable and keyed" + (": " + " | ".join(_bad[:4]) if _bad else ""))
+        _lab = [f"p{e['n']}: {r.get('detail')}" for e in _new for r in e.get("auto") or []
+                if r.get("check") == LABEL_CHECK and not r.get("ok")]
+        ok(not _lab, "skill badges and What's Included print complete text" + (": " + " | ".join(_lab[:4]) if _lab else ""))
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
     tr = title_rule(C, [C.get("title", ""), C.get("term", ""), listing_title(listing)])
     soft(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))

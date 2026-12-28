@@ -233,9 +233,14 @@ def blk_label_pics(sec, key):
         cells = "".join(f'<div class="lp-cell">{img(p, area=sec.get("size", 44), cls="pic")}<span class="lp-line lp-tr"><span class="tb-t" style="font-size:30px">{esc(_name(p))}</span></span></div>'
                         for p in sec["pics"])
     else:
-        cells = "".join(f'<div class="lp-cell">{img(p, area=sec.get("size", 44), cls="pic")}<span class="lp-line">{_ans(_name(p), key)}</span></div>'
+        cells = "".join(f'<div class="lp-cell">{img(p, area=sec.get("size", 44), cls="pic")}<span class="lp-line">{_ans(_label_name(sec, p), key)}</span></div>'
                         for p in sec["pics"])
-    return f'<div class="lp" style="grid-template-columns:repeat({sec.get("cols", 2)},1fr)">{cells}</div>'
+    bank = ""
+    if sec.get("labels") and not sec.get("trace"):
+        words = " · ".join(sorted(_label_name(sec, p) for p in sec["pics"]))
+        bank = f'<div class="lp-bank"><b>Word Bank:</b> {esc(words)}</div>'
+    cls = "lp lp-authored" if bank else "lp"
+    return f'<div class="{cls}" style="grid-template-columns:repeat({sec.get("cols", 2)},1fr)">{bank}{cells}</div>'
 
 
 def blk_letter_strip(sec, key):
@@ -893,15 +898,51 @@ def v_yes_no2(s, tag, bad):
     if len(ans) > 2 and len(set(ans)) == 1: bad.append(f"{tag}: every answer is the same")
 
 
+# Multi-word picture names whose head noun is NOT the thing drawn ("hot dog" is not a dog).
+_HEAD_NOUN_NOT_PICTURE = {"hot dog", "corn dog", "hot dogs"}
+
+
+def _plural_forms(phrase: str) -> set[str]:
+    phrase = " ".join(str(phrase).lower().split())
+    if not phrase:
+        return set()
+    forms = {phrase, phrase + "s", phrase + "es"}
+    head = phrase.split()[-1]
+    if head.endswith("y") and len(head) > 1 and head[-2] not in "aeiou":
+        forms.add(phrase[: len(phrase) - len(head)] + head[:-1] + "ies")
+    if head.endswith("s") and not head.endswith("ss"):
+        forms.add(phrase)          # already plural
+    return forms
+
+
+def _phrase_in(padded: str, phrase: str) -> bool:
+    return any(f.strip() and f" {f} " in padded for f in _plural_forms(phrase))
+
+
 def _sentence_names(a, b) -> bool:
-    """A sentence matches a picture when it names that picture (its name, or the drafted word stored on the picture)."""
-    words = set(re.findall(r"[a-z']+", _word(a)))
+    """A sentence matches a picture when it names that picture.
+
+    Matches the full picture name as a whole-word phrase (including multi-word names such as "teddy bear" and plurals
+    such as "teddy bears"), the drafted word stored on the picture, and, for a multi-word name, its head noun
+    ("bear" for "teddy bear", "tag" for "gift tag", plus plurals). v_match_pairs still rejects a sentence that
+    matches two different pictures on the same page."""
+    padded = " " + " ".join(re.findall(r"[a-z']+", _word(a))) + " "
     names = {_word(b)}
-    if isinstance(b, dict) and b.get("obj"):
-        names.add(_name(b["obj"]).lower())
-    for n in list(names):
-        names |= {n + "s", n + "es"}
-    return bool(words & names)
+    if isinstance(b, dict):
+        if b.get("obj"):
+            names.add(_name(b["obj"]).lower())
+        if b.get("drafted_word"):
+            names.add(str(b["drafted_word"]).lower())
+    names = {" ".join(re.findall(r"[a-z']+", n)) for n in names if isinstance(n, str)}
+    names.discard("")
+    for n in names:
+        if _phrase_in(padded, n):
+            return True
+    for n in names:
+        parts = n.split()
+        if len(parts) >= 2 and n not in _HEAD_NOUN_NOT_PICTURE and _phrase_in(padded, parts[-1]):
+            return True
+    return False
 
 
 def v_match_pairs(s, tag, bad):
@@ -1023,10 +1064,19 @@ def v_word_blank(s, tag, bad):
             if alts: bad.append(f"{tag}: '{w}' could also take {alts}")
 
 
+def _label_name(sec, pic):
+    return sec.get("labels", {}).get(pic, _name(pic))
+
+
 def v_label_pics(s, tag, bad):
     from .mstheme import NAMES
+    labels = s.get("labels", {})
     for p in s["pics"]:
-        if p not in NAMES or " " in NAMES[p]: bad.append(f"{tag}: '{p}' has no one-word name")
+        name = labels.get(p, NAMES.get(p, ""))
+        if not re.fullmatch(r"[A-Za-z]+", name):
+            bad.append(f"{tag}: '{p}' has no one-word name")
+    if labels and len({w.lower() for w in labels.values()}) < len(s["pics"]):
+        bad.append(f"{tag}: each picture needs a different label")
 
 
 def v_letter_strip(s, tag, bad):
@@ -1281,6 +1331,8 @@ CSS = r"""
 .wbl-w{font-weight:700;font-size:22px;display:flex;align-items:center;gap:1px}
 .wbk{display:inline-flex;align-items:flex-end;justify-content:center;min-width:44px;height:30px;border-bottom:var(--sw) solid var(--ink);margin:0 2px;font-size:22px}
 .lp{display:grid;gap:10px 14px;align-content:center;height:100%}
+.lp-authored{gap:6px 12px}
+.lp-bank{grid-column:1/-1;text-align:center;font-size:14px}
 .lp-cell{display:flex;align-items:center;gap:8px}
 .lp-tr{justify-content:flex-start;padding-left:10px}
 .lp-line{flex:1;height:30px;border-bottom:var(--sw) solid var(--ink);display:flex;align-items:flex-end;justify-content:center;font-size:20px}

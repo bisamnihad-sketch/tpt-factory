@@ -1096,6 +1096,79 @@ def skill_true_counting(atype: str, secs: list[dict], rng, band: str, P) -> list
         ]
     return secs
 
+def _one_word_label(w) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z]+", str(w or "").strip()))
+
+
+def label_pic_label(pic, word=None) -> str | None:
+    """The one-word label a label_pics picture would print, or None when v_label_pics would reject it.
+
+    A drafted one-word label wins (cvc_hatpic drafted as "hat"); otherwise the picture's own one-word NAMES entry."""
+    word = str(word or "").strip()
+    if _one_word_label(word):
+        return word.lower()
+    name = TH.NAMES.get(pic, "")
+    if pic in TH.NAMES and " " not in name and _one_word_label(name):
+        return name
+    return None
+
+
+def section_errors(sec: dict) -> list[str]:
+    """Run the block validator multisection.validate uses on one section."""
+    from . import msblocks as _B  # noqa: F401  (registers VALIDATORS)
+    fn = MS.VALIDATORS.get(sec.get("type"))
+    if fn is None:
+        return []
+    bad: list[str] = []
+    try:
+        fn(sec, f"section ({sec.get('type')})", bad)
+    except Exception as exc:  # a malformed overlay is an invalid overlay
+        bad.append(f"{sec.get('type')}: {exc}")
+    return bad
+
+
+def _sections_errors(secs: list[dict]) -> list[str]:
+    out: list[str] = []
+    for sec in secs:
+        if isinstance(sec, dict):
+            out.extend(section_errors(sec))
+    return out
+
+
+def guard_drafted_overlays(activity: dict, secs: list[dict], before: list[dict], rng, band, P, theme) -> list[dict]:
+    """Reject any drafted overlay that leaves a section invalid, falling back to the valid preset section.
+
+    label_pics overlays fall back to the preset section captured before apply_drafted_lead. A sentence match_pairs
+    section built from drafted pairs (msengine.g_sentence_match) is rebuilt from the preset without those pairs."""
+    import copy
+    for i, sec in enumerate(secs):
+        if not isinstance(sec, dict) or not section_errors(sec):
+            continue
+        if sec.get("type") == "label_pics":
+            prev = next((b for b in before if isinstance(b, dict) and b.get("type") == "label_pics"
+                         and not section_errors(b)), None)
+            if prev is not None:
+                secs[i] = copy.deepcopy(prev)
+            continue
+        if sec.get("type") == "match_pairs" and sec.get("kind") == "sentence":
+            clean = copy.deepcopy(activity)
+            prm = dict(clean.get("params") or {}) if isinstance(clean.get("params"), dict) else {}
+            for k in ("pairs", "sentences", "items"):
+                prm.pop(k, None)
+            clean["params"] = prm
+            try:
+                new = E.g_sentence_match(E.Ctx(rng, band, P, theme, clean),
+                                         sec.get("title") or "<b>Read</b> each sentence. Draw a line to its picture.")
+            except Exception:
+                continue
+            for k in ("span", "num", "wide"):
+                if k in sec:
+                    new[k] = sec[k]
+            if not section_errors(new):
+                secs[i] = new
+    return secs
+
+
 def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
     """Put the drafted params into the page's lead section, so the content the draft wrote is what prints.
 
@@ -1109,12 +1182,20 @@ def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
     items = [x for x in (prm.get("items") or []) if isinstance(x, dict)]
     try:
         if t == "label_picture" and items:
-            pics = [x["art"] for x in items if _pic_ok(x.get("art"))]
-            pics = list(dict.fromkeys(pics))[:4]
+            labels: dict[str, str] = {}
+            for x in items:
+                art = x.get("art")
+                if not _pic_ok(art) or art in labels:
+                    continue
+                lab = label_pic_label(art, x.get("word") or x.get("answer"))
+                if lab is None or lab in labels.values():
+                    continue          # v_label_pics would refuse it: never inject it
+                labels[art] = lab
+            pics = list(labels)[:6]
             if len(pics) >= 2:
                 idx = next((i for i, s in enumerate(secs) if s.get("type") == "label_pics"), None)
                 if idx is not None:
-                    secs[idx] = dict(secs[idx], pics=pics, cols=2)
+                    secs[idx] = dict(secs[idx], pics=pics, labels={p: labels[p] for p in pics}, cols=2, size=34)
                     if idx != 0:
                         secs.insert(0, secs.pop(idx))
                     return True
@@ -1412,7 +1493,10 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
         secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), own_sections)
     if not own_sections:
         secs = task_lead(activity, secs, rng, band, P, family)
+        import copy
+        _preset_secs = copy.deepcopy(secs)
         apply_drafted_lead(activity, secs)
+        guard_drafted_overlays(activity, secs, _preset_secs, rng, band, P, theme)
     tag, bl, br, line, motto = META[family]
     if band == 'k' and activity.get('type') == 'read_and_match':
         tag, bl, br, line, motto = META['reading']

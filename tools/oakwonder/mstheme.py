@@ -151,6 +151,10 @@ NAMES = {"seed": "seed", "stem": "stem", "sprout": "sprout", "rock": "rock", "fe
          # 2026-12-17 themed activities
          "march": "march", "marcher": "marcher", "peace_sign": "peace sign", "podium": "podium", "mlk_bridge": "bridge",
          "bridge": "bridge", "museum": "museum", "microscope": "microscope", "portrait": "portrait"}
+# One-word clipart keys that had no NAMES entry, so label_pics refused them ("has no one-word name").
+for _k in ("glove", "hoop", "net", "cone", "bag", "box"):
+    NAMES.setdefault(_k, _k)
+del _k
 # Words whose first SOUND is its first letter's short/hard sound (vowel starts must be short vowels).
 SHORT_VOWEL_START = {"igloo", "apple", "elf"}
 

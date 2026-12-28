@@ -497,10 +497,20 @@ def use_v10():
     if os.environ.get("OAK_COVER_STYLE", "v10").strip().lower() != "v10": return False
     try:
         from . import brand_profile as BP
-        name = (BP.active().get("store_name") or "Oak & Wonder Studio").strip()
+        brand = BP.active()
+        name = (brand.get("store_name") or "Oak & Wonder Studio").strip()
     except Exception:
+        brand = {}
         name = "Oak & Wonder Studio"
-    return name.lower() == "oak & wonder studio"
+    if name.lower() != "oak & wonder studio":
+        return False
+    # v10 is the studio default cover set only while the owner has not assigned a
+    # signature brand template. Once signature_owner is armed and a signature is
+    # saved, marketing_coral must draw that template (e.g. rainbow-scallop-pop).
+    sig = brand.get("signature") if isinstance(brand, dict) else None
+    if isinstance(sig, dict) and sig.get("template") and brand.get("signature_owner") is True:
+        return False
+    return True
 
 def assets_fingerprint():
     import hashlib

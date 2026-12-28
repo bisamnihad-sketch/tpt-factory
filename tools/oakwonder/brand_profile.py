@@ -340,6 +340,12 @@ def normalise(raw: dict | None) -> dict:
     sig = clean_signature(raw.get("signature"))
     if sig:
         out["signature"] = sig
+    # activity_template is assigned by the admin and mirrored into brand.json.
+    # It is not a DEFAULTS key, so the loop above used to drop it and the next
+    # brand-template or customizer save (BP.write -> normalise) wiped the assignment.
+    at = raw.get("activity_template")
+    if isinstance(at, str) and at.strip():
+        out["activity_template"] = at.strip()[:80]
     return out
 
 

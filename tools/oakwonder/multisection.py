@@ -499,11 +499,21 @@ both buy call cold does fast first five found gave goes green its made many off 
 those upon us use very wash which why wish work would write your""".split())
 
 
+def _picture_name(obj) -> str:
+    """Approved picture name, or the picture key itself when that key is a plain word ("pond")."""
+    from .mstheme import NAMES
+    nm = NAMES.get(obj)
+    if nm:
+        return nm
+    plain = str(obj or "").lower()
+    return plain if plain.isalpha() else plain.replace("_", " ")
+
+
 def blk_beginning_sound(sec, key):
     from .mstheme import NAMES
     if sec.get("mode") == "write":
         cells = ['<div class="bs-cell">%s<span class="lt blank">%s</span></div>'
-                 % (img(it["obj"], area=sec.get("size", 46), cls="pic"), f'<span class="ans">{NAMES[it["obj"]][0]}</span>' if key else "")
+                 % (img(it["obj"], area=sec.get("size", 46), cls="pic"), f'<span class="ans">{_picture_name(it["obj"])[0]}</span>' if key else "")
                  for it in sec["items"]]
         return '<div class="ml-grid">%s</div>' % "".join(cells)
     rows = []
@@ -517,7 +527,7 @@ def blk_match_letter(sec, key):
     from .mstheme import NAMES
     L = ['<span class="m-num">%s</span>' % c for c in sec["letters"]]
     R = ['<div class="m-pic">%s</div>' % img(p, area=sec.get("size", 40), cls="pic") for p in sec["pictures"]]
-    pairs = [(i, next(k for k, p in enumerate(sec["pictures"]) if NAMES[p][0] == c)) for i, c in enumerate(sec["letters"])]
+    pairs = [(i, next(k for k, p in enumerate(sec["pictures"]) if _picture_name(p)[0] == c)) for i, c in enumerate(sec["letters"])]
     return _match(L, R, pairs, sec.get("row_h", 46), key, 64, 70)
 
 

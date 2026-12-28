@@ -14,6 +14,7 @@ import copy
 import hashlib
 import random
 import re
+import textwrap
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -569,7 +570,7 @@ def v2_activity_to_ms_rows(activity: dict, mode: str, grade: str, direction: str
         unit = str(p.get("unit") or "cubes")
         items = [{"obj": _available_pic(it["art"]), "n": max(2, min(8, int(it["length"])))} for it in p["items"][:4]]
         return [{"sections": [_sec("measure", direction, single=True, items=items, unit=unit,
-                                   ruler=(unit != "cubes"), unit_px=26)]}]
+                                   ruler=(unit != "cubes"), unit_px=20)]}]
 
     if mode == "arrays":
         items = [{"rows": int(it["rows"]), "cols": int(it["cols"])} for it in p["items"][:3]]
@@ -948,6 +949,25 @@ def render_activity(
     art_obj = art or V2Art()
     maker = PKT.TYPES[atype]
     params = _prep_classic_params(mode, atype, activity.get("params") or {})
+    if atype in ("reading_comprehension", "story_retell"):
+        params = dict(params)
+        raw_pass = params.get("passage") or params.get("lines") or []
+        raw_lines = [s.strip() for s in raw_pass.splitlines() if s.strip()] if isinstance(raw_pass, str) else [str(s).strip() for s in raw_pass if str(s).strip()]
+        max_chars = 31 if params.get("art") else 45
+        wrapped: list[str] = []
+        for ln in raw_lines:
+            wrapped.extend(textwrap.wrap(ln, width=max_chars) or [ln])
+        params["passage"] = wrapped[:5]
+    elif atype == "sequence_123" and isinstance(params.get("rows"), list):
+        params = dict(params)
+        norm_rows = []
+        for row in params["rows"]:
+            if isinstance(row, list):
+                norm_rows.append([
+                    [str(it.get("art") or ""), int(it.get("order") or 1)] if isinstance(it, dict) else it
+                    for it in row
+                ])
+        params["rows"] = norm_rows
     if atype == "color_by_code":
         out_dir = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="v2_cbc_"))
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1001,10 +1021,14 @@ def render_activity(
 def v2_extra_css() -> str:
     return (
         ".v2-classic-hosted .v2-chd{padding:10px 6px 6px;border-bottom:2px solid #1d1d1b;margin-bottom:8px;}"
-        ".v2-classic-hosted .v2-chd-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px;}"
+        ".v2-classic-hosted .v2-chd-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin-bottom:4px;}"
         ".v2-classic-hosted .v2-chd-title{font-size:24px;font-weight:700;text-align:center;line-height:1.15;}"
-        ".v2-classic-hosted .v2-skill-pill{display:inline-block;padding:2px 10px;border:1.5px solid #1d1d1b;border-radius:12px;font-size:11px;font-weight:700;white-space:nowrap;}"
-        ".ms-page .msb-rib{white-space:nowrap;overflow:visible;}"
+        ".v2-classic-hosted .v2-skill-pill{display:inline-block;padding:2px 10px;border:1.5px solid #1d1d1b;border-radius:12px;font-size:11px;font-weight:700;white-space:normal;max-width:340px;line-height:1.2;}"
+        ".ms-page .msb-mid{min-width:0;max-width:100%;}"
+        ".ms-page .msb-title{font-size:24px;line-height:1.08;overflow-wrap:break-word;}"
+        ".ms-page .msb-rib{white-space:normal;overflow:visible;max-width:100%;box-sizing:border-box;padding:3px 12px;font-size:11px;line-height:1.2;overflow-wrap:break-word;}"
+        ".ms-page .me-row{padding:4px 0!important;gap:6px!important;}"
+        ".ms-page .me-img{max-height:104px!important;}"
     )
 
 
@@ -1182,7 +1206,7 @@ def render_packet(
 
     pages: list[dict[str, Any]] = []
     if include_cover_placeholder:
-        cov_svg = _inject_svg_attrs(PKT.svg(PKT.T(408, 420, title, 40, bold=True), 1), {"data-v2-role": "cover"})
+        cov_svg = _inject_svg_attrs(PKT.svg(PKT.T(408, 420, title, PKT._fit_size(title, 40, 680, 14), bold=True), 1), {"data-v2-role": "cover"})
         pages.append({"page": 1, "kind": "svg", "role": "cover", "mode": None, "activity_type": None,
                       "title": title, "direction": None, "has_key": False, "is_key": False, "html": cov_svg})
 

@@ -535,3 +535,47 @@ def test_whats_included_legend_matches_v2_page_numbering(tmp_path):
     assert "Thank You" not in vis_nocov
     assert "2–6" in vis_nocov
     assert "8–11" in vis_nocov
+
+
+def test_m4_regressions_cover_title_ms_badge_reading_wrap_sequence_dict(tmp_path):
+    # 1. Long cover title fits without svg_text_overflow
+    pkt = _sample_packet()
+    pkt["title"] = "Weather and Seasons Science Activities for Preschool and Kindergarten Learners"
+    rp = REN.render_packet(pkt, template_id="dashed-grid", work_dir=tmp_path, include_cover_placeholder=True)
+    rep = C.chromium_layout_check(rp.html)
+    assert rep["ok"], rep["issues"]
+
+    # 2. multi-section-branded long skill badge & 4-item measure_length fit without overflow
+    _, a_arr = _make_activity("arrays")
+    a_arr["skill"] = "Write each array's row count, column count, repeated-addition equation, and total."
+    _, a_meas = _make_activity("measure_length")
+    a_meas["params"]["items"] = [
+        {"art": "frog", "length": 4, "answer": 4},
+        {"art": "carrot", "length": 6, "answer": 6},
+        {"art": "feather", "length": 5, "answer": 5},
+        {"art": "toy_train", "length": 8, "answer": 8},
+    ]
+    pkt_ms = {
+        "title": "Second Grade Math Review",
+        "slug": "second-grade-math-review-2nd",
+        "grade": "2nd",
+        "brand": "Miss Little Learners",
+        "activities": [a_arr, a_meas],
+    }
+    rp_ms = REN.render_packet(pkt_ms, template_id="multi-section-branded", work_dir=tmp_path, include_cover_placeholder=True)
+    rep_ms = C.chromium_layout_check(rp_ms.html)
+    assert rep_ms["ok"], rep_ms["issues"]
+
+    # 3. Classic reading_comprehension single-string passage wraps inside SVG bounds
+    _, a_rc = _make_activity("reading_comprehension")
+    a_rc["params"]["passage"] = "I am in the school library. I pick a book. The book has a red hen. The hen can run fast."
+    a_rc["params"]["art"] = "hen"
+    ra_rc = REN.render_activity(a_rc, grade="k", template_id="classic-default", work_dir=tmp_path, validate=False)
+    rep_rc = C.chromium_layout_check(REN.wrap_document([ra_rc.student_html], include_ms_css=False))
+    assert rep_rc["ok"], rep_rc["issues"]
+
+    # 4. sequence_123 dict row items normalize cleanly to [art, order]
+    _, a_seq = _make_activity("sequence_123")
+    a_seq["params"]["rows"] = [[{"art": "seed", "order": 1}, {"art": "sprout", "order": 2}, {"art": "apple", "order": 3}]]
+    ra_seq = REN.render_activity(a_seq, grade="1st", template_id="classic-default", work_dir=tmp_path, validate=False)
+    assert 'data-v2-mode="sequence_123"' in ra_seq.student_html

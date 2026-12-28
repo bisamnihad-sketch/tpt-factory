@@ -84,7 +84,7 @@ def _expected_student_tokens(activity: dict, mode: str) -> list[str]:
             elif "yes" in q:
                 tokens.extend(["Yes", "No"])
     elif mode == "rhyme":
-        for r in (p.get("rows") or [])[:4]:
+        for r in (p.get("rows") or [])[:3]:
             for c in r.get("choices") or []:
                 w = c["word"] if isinstance(c, dict) else str(c)
                 tokens.append(w)

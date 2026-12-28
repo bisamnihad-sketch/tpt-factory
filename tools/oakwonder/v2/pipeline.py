@@ -281,6 +281,13 @@ def _default_marketing(b: Path, content_v2: dict[str, Any], meta: dict[str, Any]
     if not SB.get(chosen_pack, "hero"):
         chosen_pack = "neutral"
     spec = TH.derive(b, chosen_pack)
+    # Guard: if a mixed packet (<50% math) got a cover title promising pure MATH ACTIVITIES, broaden it to match contents.
+    acts_list = content_v2.get("activities") or []
+    if acts_list and isinstance(spec.get("title"), str):
+        n_math = sum(1 for a in acts_list if str(a.get("kind") or "").lower() == "math")
+        t_up = spec["title"].upper()
+        if "MATH" in t_up and "READING" not in t_up and "LITERACY" not in t_up and (n_math * 2 < len(acts_list)):
+            spec["title"] = re.sub(r"\bMATH\b", "MATH & READING", spec["title"], count=1, flags=re.I)
     spec_path = b / "marketing-coral.json"
     _wj(spec_path, spec)
     (MV.render if MV.use_v10() else MC.render)(spec_path, None)
@@ -496,7 +503,7 @@ def run_pipeline(
             )
         if mqa_failed:
             gate_errors.extend(
-                f"marketing[{a.get('asset')}]: {a.get('auto_errors') or a.get('checks')}"
+                f"marketing[{a.get('asset')}]: " + "; ".join(str(r.get("detail") or r.get("check") or "fail") for r in (a.get("auto") or []) if not r.get("ok"))
                 for a in mqa_failed
             )
         if pdf_pages != int(meta["NP"]):

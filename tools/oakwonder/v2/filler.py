@@ -388,6 +388,23 @@ def _stamp_activity(slot: ActivitySlot, raw: dict[str, Any], grade: str) -> dict
     params = raw.get("params")
     if not isinstance(params, dict):
         params = {}
+    else:
+        params = dict(params)
+    # Normalize sequence_123 dict items {"art": a, "order": o} -> [a, o]
+    if slot.activity_type == "sequence_123" and isinstance(params.get("rows"), list):
+        norm_rows = []
+        for row in params["rows"]:
+            if isinstance(row, list):
+                norm_rows.append([
+                    [str(it.get("art") or ""), int(it.get("order") or 1)] if isinstance(it, dict) else it
+                    for it in row
+                ])
+        params["rows"] = norm_rows
+    # Pin blends_cvce discriminator to match the chosen slot.mode so direction and params never disagree
+    if slot.mode == "blends_cvce_blend":
+        params["mode"] = "blend"
+    elif slot.mode == "blends_cvce_silent_e":
+        params["mode"] = "silent_e"
     title = str(raw.get("title") or slot.title).strip() or slot.title
     skill = str(raw.get("skill") or slot.skill).strip() or slot.skill
     act: dict[str, Any] = {

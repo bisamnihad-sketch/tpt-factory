@@ -665,6 +665,12 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
         (b / "marketing" / "_render_inputs.json").unlink(missing_ok=True)
         (MV.render if MV.use_v10() else MC.render)(spec_path, None)   # v10 = the studio's locked cover set (docs: shared/scenes/cover-v10/README.md)
         (b / "marketing" / "_render_inputs.json").write_text(json.dumps({"sha": fp}), encoding="utf-8")
+    # Listing titles are compiled after marketing QA, so a retry kept a stale
+    # generated title and failed the title-vs-contents rule again. Refresh it first.
+    if meta is None and (b / "meta.json").is_file():
+        meta = json.loads((b / "meta.json").read_text(encoding="utf-8"))
+    if isinstance(meta, dict):
+        write_default_listing_md(b, C, meta)
     mrep = MQA.run(b)
     if any(not x["auto_ok"] for x in mrep.get("assets", [])):
         print(MQA.summary(mrep))

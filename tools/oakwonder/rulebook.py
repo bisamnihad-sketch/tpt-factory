@@ -201,12 +201,17 @@ _FAMILY = {"pattern": {"pattern_ab"}, "sequenc": {"sequence_123", "story_retell"
            "coin": {"count_money"}, "money": {"count_money"}, "shape": {"trace_shapes", "shape_hunt"},
            "dot to dot": {"dot_to_dot"}, "dot-to-dot": {"dot_to_dot"},
            "color": {"color_by_code", "find_and_color", "picture_graph"},
-           "match": {"match_same", "read_and_match", "compare_quantities"},
-           "find": {"find_and_color", "word_search", "shape_hunt", "beginning_sound", "missing_numbers"},
+           "match": {"match_same", "read_and_match", "compare_quantities",
+                      "weather_seasons", "five_senses", "animal_habitats", "plant_parts", "sink_float"},
+           "find": {"find_and_color", "word_search", "shape_hunt", "beginning_sound", "missing_numbers",
+                     "weather_seasons", "living_nonliving", "plant_parts", "five_senses", "animal_habitats",
+                     "sink_float", "plant_life_cycle"},
            "hunt": {"find_and_color", "word_search", "shape_hunt", "beginning_sound"},
-           "trace": {"trace_numbers", "trace_words", "trace_and_copy_words", "trace_sentences", "trace_shapes"},
-           "sort": {"category_sort", "digraph_sort"},
-           "order": {"order_by_size", "sequence_123", "story_retell", "missing_numbers"},
+           "trace": {"trace_numbers", "trace_words", "trace_and_copy_words", "trace_sentences", "trace_shapes",
+                      "plant_parts", "plant_life_cycle"},
+           "sort": {"category_sort", "digraph_sort", "sink_float", "living_nonliving", "weather_seasons",
+                     "five_senses", "animal_habitats"},
+           "order": {"order_by_size", "sequence_123", "story_retell", "missing_numbers", "plant_life_cycle"},
            "size": {"order_by_size", "bigger_smaller", "measure_length"}}
 
 
@@ -327,7 +332,11 @@ _TITLE = {"count_and_circle": "Count the {A}s", "count_and_write": "How Many {A}
           "sudoku": "{A} Sudoku", "crossword": "{A} Crossword", "word_scramble": "{A} Word Scramble",
           "secret_code": "{A} Secret Code", "hidden_picture": "{A} Hidden Pictures",
           "spot_the_difference": "{A} Spot the Difference", "logic_grid": "{A} Logic Puzzle", "maze": "{A} Maze",
-          "word_problem": "{A} Story Problems"}
+          "word_problem": "{A} Story Problems",
+          "weather_seasons": "{A} Weather and Seasons", "sink_float": "{A} Sink or Float",
+          "plant_life_cycle": "{A} Plant Life Cycle", "five_senses": "{A} Five Senses",
+          "animal_habitats": "{A} Animal Habitats", "plant_parts": "{A} Plant Parts",
+          "living_nonliving": "{A} Living or Nonliving"}
 
 
 # ---------------------------------------------------------------- public names for the tables above

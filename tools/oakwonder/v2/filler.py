@@ -403,6 +403,10 @@ def _stamp_activity(slot: ActivitySlot, raw: dict[str, Any], grade: str) -> dict
     # wording the blueprint was approved with. The model may shorten the skill
     # and drop words (write / sentence / letter) that the title rule counts.
     skill = str(slot.skill or "").strip() or str(raw.get("skill") or "").strip()
+    # The blueprint skill can name the blueprint's example picture ("Count teddy bears...") even when this
+    # page is filled with different pictures (goats, hens). Replace such a stale label with the mode's
+    # picture-agnostic label so the header ribbon / badge never names a picture that is not on the page.
+    skill = RND.skill_for_page({"type": slot.activity_type, "mode": slot.mode, "params": params}, skill)
     act: dict[str, Any] = {
         "type": slot.activity_type,
         "mode": slot.mode,

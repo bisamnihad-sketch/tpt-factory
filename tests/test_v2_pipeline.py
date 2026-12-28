@@ -456,3 +456,102 @@ def test_cross_store_activity_sequences_differ_at_planning_and_build():
                                                         {"term": term, "grades": [grade], "store_id": stores[1],
                                                          "bp_choice_source": "seller"}, stores[1])
         assert not varied and _seq(kept) == _seq(base)
+
+
+# ---- skill label vs pictures actually drawn (build 0bd712da p3: "Count teddy bears" over goats and hens) ----
+
+def _farm_activity_1() -> dict:
+    return {
+        "type": "count_and_write",
+        "mode": "count_and_write",
+        "title": "Count Goats and Hens",
+        "skill": "Count teddy bears and write the total",
+        "kind": "math",
+        "instr": "Count the pictures. Write how many.",
+        "params": {"items": [
+            {"art": "goat", "count": 2, "answer": 2},
+            {"art": "hen", "count": 5, "answer": 5},
+            {"art": "goat", "count": 3, "answer": 3},
+            {"art": "hen", "count": 4, "answer": 4},
+        ]},
+    }
+
+
+def test_stamp_replaces_blueprint_skill_naming_picture_not_on_page():
+    from oakwonder.v2 import renderer as RND
+    slot = FL.ActivitySlot(
+        index=0, blueprint_type="count_and_write", template="counting", mode="count_and_write",
+        activity_type="count_and_write", title="Count the Animals", skill="Count teddy bears and write the total",
+        kind="math", standard="K.CC.B.5", why_this_level="", bp_art="teddy_bear", direction_template="",
+    )
+    raw = {"title": "Count Goats and Hens", "skill": "Count and write", "params": _farm_activity_1()["params"]}
+    act = FL._stamp_activity(slot, raw, "k")
+    assert "teddy" not in act["skill"].lower() and "bear" not in act["skill"].lower()
+    assert act["skill"] == "Counting"
+    assert act["title"] == "Count Goats and Hens"
+    assert act["instr"] == "Count the pictures. Write how many."
+    assert not RND.skill_picture_mismatches(act["skill"], act["params"], act["type"])
+
+
+def test_stamp_keeps_skill_when_named_picture_is_on_page():
+    slot = FL.ActivitySlot(
+        index=0, blueprint_type="count_and_write", template="counting", mode="count_and_write",
+        activity_type="count_and_write", title="Count the Goats", skill="Count goats and write the total",
+        kind="math", standard="K.CC.B.5", why_this_level="", bp_art="goat", direction_template="",
+    )
+    act = FL._stamp_activity(slot, {"title": "Count Goats and Hens", "params": _farm_activity_1()["params"]}, "k")
+    assert act["skill"] == "Count goats and write the total"
+    # plural / kind-of names of drawn pictures are fine too
+    bears = {"type": "count_and_circle", "mode": "count_and_circle", "skill": "Count the bears",
+             "params": {"items": [{"art": "polar_bear", "count": 3, "choices": [2, 3, 4]}]}}
+    from oakwonder.v2 import renderer as RND
+    assert RND.skill_for_page(bears) == "Count the bears"
+
+
+def test_renderer_never_prints_skill_naming_missing_picture():
+    from oakwonder.v2 import renderer as RND
+    act = _farm_activity_1()
+    before = copy.deepcopy(act)
+    for tpl in ("multi-section-branded", "classic-default"):
+        ra = RND.render_activity(act, grade="k", template_id=tpl, folio=3, key_folio=3, validate=False)
+        assert "teddy" not in ra.skill.lower()
+        assert "teddy bear" not in ra.student_html.lower()
+        if ra.key_html:
+            assert "teddy bear" not in ra.key_html.lower()
+    assert act == before  # rendering never mutates the stored content
+
+
+def test_skill_picture_check_ignores_non_picture_senses():
+    from oakwonder.v2 import renderer as RND
+    cases = [
+        ("Match numerals 1-5 to a color key", "color_by_code", {"art": "boot"}),
+        ("ask and answer key details", "reading_comprehension", {"art": "turkey"}),
+        ("Hand control: tracing a solid model", "trace_shapes", {"art": "snowman"}),
+        ("Match three star sizes to their boxes", "order_by_size", {"items": [{"art": "star"}]}),
+        ("circle every shape that matches the one in the box", "shape_hunt", {"art": "bee"}),
+        ("Count mixed coins and write the total in cents", "count_money", {"items": [{"art": "toy"}]}),
+        ("Trace large circles, squares and hearts", "trace_shapes", {"art": "gumdrop"}),
+    ]
+    for skill, atype, params in cases:
+        assert RND.skill_picture_mismatches(skill, params, atype) == [], skill
+    stale = [
+        ("Cross out beds to subtract and count the remainder", "subtraction_crossout", {"items": [{"art": "duck"}]}),
+        ("Count toy trains and circle the total", "count_and_circle", {"items": [{"art": "dog"}]}),
+        ("Count the fish and trace the numbers", "trace_numbers", {"art": "hen"}),
+    ]
+    for skill, atype, params in stale:
+        assert RND.skill_picture_mismatches(skill, params, atype), skill
+
+
+def test_delivered_farm_build_content_skill_is_repaired_in_memory():
+    from oakwonder.v2 import renderer as RND
+    p = Path(__file__).resolve().parents[1] / "products" / "farm-animals-counting-kindergarten-k" / "content_v2.json"
+    if not p.exists():
+        pytest.skip("delivered #0bd712da content not on this machine")
+    data = json.loads(p.read_text(encoding="utf-8"))
+    a1 = data["activities"][0]
+    fixed = RND.skill_for_page(a1)
+    assert "teddy" not in fixed.lower()
+    for a in data["activities"]:
+        s = RND.skill_for_page(a)
+        assert not RND.skill_picture_mismatches(s, a.get("params") or {}, a.get("type")), (a.get("title"), s)

@@ -1023,6 +1023,181 @@ def _render_ms_fragment(spec: dict, *, key: bool, folio: int, template_id: str,
     )
 
 
+# ---- skill label vs. pictures actually on the page ---------------------------------------------------------
+# Build 0bd712da page 3: the blueprint skill "Count teddy bears and write the total" was kept verbatim while the
+# filler drew goats and hens, and multi-section-branded prints the skill in the header ribbon. A skill label may
+# only name a clipart object that the page really draws; otherwise it becomes the mode's picture-agnostic label.
+
+_PIC_KEYS = frozenset(V.ART_KEYS) | frozenset(V.ART_LIST_KEYS) | {"choices", "pattern", "pictures", "icons"}
+
+# Picture names that are also ordinary worksheet / shape / tool words. They only count as a named picture
+# when they are not used in these non-picture senses.
+_NON_PICTURE_SENSES = [
+    re.compile(r"\b(?:colou?r|answer|answer-|symbol)\s+keys?\b", re.I),
+    re.compile(r"\bkeys?\s+(?:details?|words?|ideas?|facts?|events?)\b", re.I),
+    re.compile(r"\b(?:hand|pencil|fine[- ]motor)\s+control\b", re.I),
+    re.compile(r"\b(?:steady|with\s+a|a)\s+pencil\b", re.I),
+    re.compile(r"\b(?:in|into|inside)\s+(?:the|each|a|its)\s+box(?:es)?\b", re.I),
+    re.compile(r"\b(?:one|each|every|a)\s+box\s+(?:for|per)\b", re.I),
+    re.compile(r"\bcolou?r\s+(?:one|each|a)\s+box\b", re.I),
+    re.compile(r"\b(?:their|its|size|small|middle|big|matching|answer|sorting|sort)\s+box(?:es)?\b", re.I),
+    re.compile(r"\bbox(?:es)?\s+(?:that|for|label+ed|marked|showing)\b", re.I),
+]
+# Activity types whose own subject is a clipart-named object drawn by the renderer itself
+# (count_money draws the coins next to each item's picture), so the word is never stale there.
+_TYPE_OWN_OBJECTS = {"count_money": frozenset({"coin"})}
+_SHAPE_WORDS = frozenset({"star", "heart", "circle", "square", "triangle", "diamond", "oval", "rectangle"})
+_SHAPE_TYPES = frozenset({"trace_shapes", "shape_hunt"})
+_IRREGULAR_PLURALS = {"mice": "mouse", "leaves": "leaf", "oxen": "ox", "feet": "foot", "geese": "goose",
+                      "children": "child", "candies": "candy"}
+_PIC_VOCAB_CACHE: dict[str, Any] = {}
+
+
+def _sing_word(w: str) -> str:
+    w = w.lower()
+    if w in _IRREGULAR_PLURALS:
+        return _IRREGULAR_PLURALS[w]
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and w.endswith("ves"):
+        return w[:-3] + "f"
+    if len(w) > 3 and w.endswith(("ses", "xes", "ches", "shes", "oes")):
+        return w[:-2]
+    if len(w) > 2 and w.endswith("s") and not w.endswith("ss"):
+        return w[:-1]
+    return w
+
+
+def _sing_phrase(s: str) -> str:
+    return " ".join(_sing_word(w) for w in re.findall(r"[a-z]+", str(s or "").lower()))
+
+
+def _picture_vocab() -> tuple[re.Pattern | None, dict[str, str]]:
+    """Regex of every clipart name (singular + plural, longest first) and form -> singular name."""
+    if "rx" in _PIC_VOCAB_CACHE:
+        return _PIC_VOCAB_CACHE["rx"], _PIC_VOCAB_CACHE["forms"]
+    names: set[str] = set()
+    for key, val in (PIC_NAMES or {}).items():
+        for n in (val, str(key).replace("_", " ")):
+            n = _sing_phrase(n)
+            if n and not n.startswith("cvc ") and len(n) > 2:
+                names.add(n)
+        base = re.sub(r"^(cvc_|pic_)", "", str(key))
+        base = re.sub(r"_?pic$", "", base)
+        n = _sing_phrase(base.replace("_", " "))
+        if n and len(n) > 2:
+            names.add(n)
+    forms: dict[str, str] = {}
+    for n in names:
+        forms.setdefault(n, n)
+        words = n.split()
+        last = words[-1]
+        if last.endswith("y") and len(last) > 2 and last[-2] not in "aeiou":
+            pl = last[:-1] + "ies"
+        elif last.endswith(("s", "x", "ch", "sh", "o")):
+            pl = last + "es"
+        elif last.endswith("f"):
+            pl = last[:-1] + "ves"
+        elif last.endswith("fe"):
+            pl = last[:-2] + "ves"
+        else:
+            pl = last + "s"
+        forms.setdefault(" ".join(words[:-1] + [pl]), n)
+        for irr_pl, irr_sg in _IRREGULAR_PLURALS.items():
+            if last == irr_sg:
+                forms.setdefault(" ".join(words[:-1] + [irr_pl]), n)
+    rx = None
+    if forms:
+        rx = re.compile(r"\b(?:" + "|".join(re.escape(f) for f in sorted(forms, key=len, reverse=True)) + r")\b", re.I)
+    _PIC_VOCAB_CACHE["rx"], _PIC_VOCAB_CACHE["forms"] = rx, forms
+    return rx, forms
+
+
+def pictures_drawn(params: Any, mode: str = "") -> list[str]:
+    """Every clipart key the activity's params draw (picture fields, picture lists, pattern choices)."""
+    out: list[str] = []
+    known = set(PIC_NAMES or {})
+
+    def walk(o: Any, key: str | None = None) -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                walk(v, k)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, key)
+        elif isinstance(o, str) and key in _PIC_KEYS:
+            s = o.strip()
+            if not s:
+                return
+            if key in V.ART_KEYS or key in V.ART_LIST_KEYS or s in known:
+                out.append(s)
+
+    walk(params)
+    return out
+
+
+def _page_picture_names(params: Any) -> set[str]:
+    names: set[str] = set()
+    for key in pictures_drawn(params):
+        cands = set(V.name_candidates(key))
+        cands.add(PIC_NAMES.get(key, ""))
+        for c in cands:
+            p = _sing_phrase(c)
+            if p:
+                names.add(p)
+    return names
+
+
+def skill_picture_mismatches(skill: str, params: Any, activity_type: str = "") -> list[str]:
+    """Clipart objects named in `skill` that the page's params do not draw."""
+    rx, forms = _picture_vocab()
+    text = " ".join(str(skill or "").split())
+    if not rx or not text:
+        return []
+    for idiom in _NON_PICTURE_SENSES:
+        text = idiom.sub(lambda m: " " * len(m.group(0)), text)
+    page = _page_picture_names(params)
+    bad: list[str] = []
+    for m in rx.finditer(text):
+        name = forms.get(m.group(0).lower()) or _sing_phrase(m.group(0))
+        if activity_type in _SHAPE_TYPES and name in _SHAPE_WORDS:
+            continue
+        if name in _TYPE_OWN_OBJECTS.get(activity_type, ()):
+            continue
+        # present when a drawn picture is that object, or a kind of it ("polar bear" is a bear)
+        # present when a drawn picture is that object, a kind of it ("polar bear" is a bear,
+        # "candy cane" is candy)
+        if any(p == name or p.endswith(" " + name) or p.startswith(name + " ") for p in page):
+            continue
+            continue
+        bad.append(m.group(0))
+    return bad
+
+
+def picture_agnostic_skill(activity: dict[str, Any]) -> str:
+    """The mode/type's own classroom skill label, which never names a picture."""
+    from .. import skill_labels as SL
+    atype = str(activity.get("type") or "")
+    lbl = SL.type_label(atype)
+    if lbl:
+        return lbl
+    mode = str(activity.get("mode") or "")
+    rec = R.MODES.get(mode)
+    if rec:
+        return SL.type_label(rec["activity_type"]) or rec["template"].replace("_", " ").title()
+    return "Practice"
+
+
+def skill_for_page(activity: dict[str, Any], skill: str | None = None) -> str:
+    """Return `skill` unchanged unless it names a clipart object missing from the page; then a safe label."""
+    s = str(activity.get("skill") if skill is None else skill or "").strip()
+    if not s:
+        return s
+    if skill_picture_mismatches(s, activity.get("params") or {}, str(activity.get("type") or "")):
+        return picture_agnostic_skill(activity)
+    return s
+
+
 def render_activity(
     activity: dict,
     *,
@@ -1051,6 +1226,8 @@ def render_activity(
     has_key = needs_key(mode)
     title = str(activity.get("title") or mode.replace("_", " ").title())
     skill = str(activity.get("skill") or rec["template"].replace("_", " ").title())
+    # Never print a skill ribbon/badge naming a picture that is not drawn on this page.
+    skill = skill_for_page(activity, skill) or skill
     bdict = _brand_dict(brand)
 
     # Classic SVG cannot show every reading question / passage line, and cannot

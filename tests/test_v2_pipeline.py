@@ -1,0 +1,361 @@
+"""Unit & integration tests for iTPT v2 Milestone 3 (filler, 3-step pipeline, server.py engine flag)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools"
+CC_DIR = ROOT / "control-center"
+for _p in (str(TOOLS), str(CC_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from oakwonder.v2 import filler as FL  # noqa: E402
+from oakwonder.v2 import pipeline as PL  # noqa: E402
+from oakwonder.v2 import registry as R  # noqa: E402
+
+
+SAMPLE_BLUEPRINT = {
+    "key": "A",
+    "name": "Garden Counting & Labels",
+    "activities": [
+        {
+            "type": "count_and_circle",
+            "art": "apple",
+            "kind": "math",
+            "standard": "K.CC.B.5",
+            "why_this_level": "Counts within 10 with picture support.",
+            "title": "Count the Garden Apples",
+            "skill": "Count objects to 10",
+        },
+        {
+            "type": "label_picture",
+            "art": "bee",
+            "kind": "literacy",
+            "standard": "L.K.1",
+            "why_this_level": "One-word picture labeling from a word bank.",
+            "title": "Label Garden Pictures",
+            "skill": "Label pictures using a word bank",
+        },
+        {
+            "type": "addition_pictures",
+            "art": "star",
+            "kind": "math",
+            "standard": "K.OA.A.1",
+            "why_this_level": "Addition within 10.",
+            "title": "Garden Addition to 10",
+            "skill": "Add within 10",
+        },
+    ],
+}
+
+SAMPLE_ORDER = {
+    "order_id": "v2test01",
+    "term": "garden math kindergarten",
+    "grades": ["K"],
+    "activity_pages": 3,
+    "store_id": "store-alpha",
+    "engine": "v2",
+}
+
+
+def _valid_activities_for_slots(slots):
+    p0 = slots[0].allowed_pictures[:4]
+    p1 = slots[1].allowed_pictures[:4]
+    p2 = slots[2].allowed_pictures[:4]
+    return [
+        {
+            "index": 1,
+            "title": "Count the Garden Objects",
+            "skill": "Count to 10",
+            "params": {
+                "items": [
+                    {"art": p0[0], "count": 3, "choices": [2, 3, 4]},
+                    {"art": p0[1], "count": 5, "choices": [4, 5, 6]},
+                    {"art": p0[2], "count": 7, "choices": [6, 7, 8]},
+                    {"art": p0[3], "count": 4, "choices": [3, 4, 5]},
+                ]
+            },
+        },
+        {
+            "index": 2,
+            "title": "Label the Pictures",
+            "skill": "Picture labeling",
+            "params": {
+                "items": [{"art": k} for k in p1],
+                "word_bank": [FL.S.picture_names().get(k, k) for k in p1],
+            },
+        },
+        {
+            "index": 3,
+            "title": "Add Within 10",
+            "skill": "Addition within 10",
+            "params": {
+                "items": [
+                    {"art": p2[0], "a": 2, "b": 3},
+                    {"art": p2[1], "a": 4, "b": 1},
+                    {"art": p2[2], "a": 3, "b": 5},
+                    {"art": p2[3], "a": 2, "b": 4},
+                ]
+            },
+        },
+    ]
+
+
+# ---- 1. Filler tests --------------------------------------------------------------------------
+def test_filler_retry_fixes_bad_field_without_type_swap():
+    _, slots, _ = FL.plan_slots(SAMPLE_ORDER, SAMPLE_BLUEPRINT, store_id="store-alpha", other_used_art=set())
+    good = _valid_activities_for_slots(slots)
+    bad_first = json.loads(json.dumps(good))
+    # Break activity #1: answer 5 not in choices [1, 2, 3], plus disallowed picture key
+    bad_first[0]["params"]["items"][0]["art"] = "nonexistent_unicorn_xyz"
+    bad_first[0]["params"]["items"][1]["choices"] = [1, 2, 3]
+
+    calls = []
+
+    def fake_ask(prompt, model=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return json.dumps({"title": "Garden Math Fun", "subtitle": "Kindergarten", "activities": bad_first})
+        # Retry prompt must ONLY include failing activity #1, not #2 or #3
+        assert "validation_errors" in prompt
+        assert "nonexistent_unicorn_xyz" in prompt
+        return json.dumps({"activities": [good[0]]})
+
+    content, art_plan, stats = FL.fill_and_validate(
+        SAMPLE_ORDER,
+        SAMPLE_BLUEPRINT,
+        slug="garden-math-k",
+        store_id="store-alpha",
+        ask_fn=fake_ask,
+        other_used_art=set(),
+    )
+    assert len(calls) == 2
+    assert stats["attempts"] == 2
+    assert stats["retried_indices"] == [[0]]
+    assert stats["type_swaps"] == 0
+    assert [a["type"] for a in content["activities"]] == ["count_and_circle", "label_picture", "addition_pictures"]
+    # Canonical directions stamped verbatim
+    for a in content["activities"]:
+        assert a["instr"] == R.direction_for(a["mode"], "k")
+    assert art_plan["engine"] == "v2"
+
+
+def test_filler_exhausted_retries_raises_clean_error():
+    _, slots, _ = FL.plan_slots(SAMPLE_ORDER, SAMPLE_BLUEPRINT, store_id="store-alpha", other_used_art=set())
+    bad = _valid_activities_for_slots(slots)
+    bad[2]["params"]["items"] = [{"art": slots[2].allowed_pictures[0], "a": 50, "b": 50}]  # exceeds K number cap
+
+    calls = []
+
+    def always_bad(prompt, model=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return json.dumps({"title": "Bad", "activities": bad})
+        return json.dumps({"activities": [bad[2]]})
+
+    with pytest.raises(FL.FillValidationError) as ei:
+        FL.fill_and_validate(
+            SAMPLE_ORDER,
+            SAMPLE_BLUEPRINT,
+            slug="garden-math-k",
+            store_id="store-alpha",
+            ask_fn=always_bad,
+            max_retries=2,
+            other_used_art=set(),
+        )
+    assert ei.value.attempts == 3
+    assert len(calls) == 3
+    assert any(e["index"] == 2 for e in ei.value.errors)
+
+
+def test_filler_blueprint_mapping_fails_fast_no_swaps():
+    bad_bp = {
+        "key": "A",
+        "name": "Bad PreK",
+        "activities": [
+            {"type": "word_search", "title": "Word Search", "skill": "Find words"},
+        ],
+    }
+    prek_order = dict(SAMPLE_ORDER, grades=["PreK"])
+    called = False
+
+    def should_not_call(prompt, model=None):
+        nonlocal called
+        called = True
+        return "{}"
+
+    with pytest.raises(FL.BlueprintMappingError):
+        FL.fill_and_validate(
+            prek_order,
+            bad_bp,
+            slug="bad-prek",
+            ask_fn=should_not_call,
+            other_used_art=set(),
+        )
+    assert not called
+
+
+def test_filler_store_uniqueness_and_collision_avoidance():
+    _, slots_a, _ = FL.plan_slots(SAMPLE_ORDER, SAMPLE_BLUEPRINT, store_id="store-alpha", other_used_art=set())
+    _, slots_b, _ = FL.plan_slots(SAMPLE_ORDER, SAMPLE_BLUEPRINT, store_id="store-beta", other_used_art=set())
+    assert slots_a[0].allowed_pictures != slots_b[0].allowed_pictures
+
+    blocked_pic = slots_a[0].allowed_pictures[0]
+    _, slots_a2, _ = FL.plan_slots(
+        SAMPLE_ORDER,
+        SAMPLE_BLUEPRINT,
+        store_id="store-alpha",
+        other_used_art={("count_and_circle", blocked_pic)},
+    )
+    assert blocked_pic not in slots_a2[0].allowed_pictures
+
+
+# ---- 2. Pipeline end-to-end orchestration test ------------------------------------------------
+def test_pipeline_end_to_end_mocked_llm_and_marketing(tmp_path):
+    proj = tmp_path / "project"
+    orders_dir = proj / "orders"
+    bp_dir = tmp_path / "data" / "blueprints"
+    orders_dir.mkdir(parents=True)
+    bp_dir.mkdir(parents=True)
+
+    oid = "v2pipe01"
+    order = dict(SAMPLE_ORDER, order_id=oid, chosen_blueprint="A")
+    (orders_dir / f"{oid}.json").write_text(json.dumps(order), encoding="utf-8")
+    (bp_dir / f"{oid}.json").write_text(json.dumps({"chosen": "A", "blueprints": [SAMPLE_BLUEPRINT]}), encoding="utf-8")
+
+    _, slots, _ = FL.plan_slots(order, SAMPLE_BLUEPRINT, store_id="store-alpha", other_used_art=set())
+    good = _valid_activities_for_slots(slots)
+
+    def fake_ask(prompt, model=None):
+        return json.dumps({"title": "Garden Math Activities", "subtitle": "Kindergarten", "activities": good})
+
+    def fake_marketing(b: Path, content_v2: dict, meta: dict):
+        mdir = b / "marketing"
+        mdir.mkdir(parents=True, exist_ok=True)
+        from PIL import Image
+        for name in ("cover.png", "cover-page.png", "thumb-1.png", "thumb-2.png", "thumb-3.png", "thumb-4.png"):
+            Image.new("RGB", (400, 400), (245, 240, 235)).save(mdir / name)
+        (mdir / "_coral.json").write_text(json.dumps({"brand": {"store": "Test Studio", "copyright": "Test Studio"}}), encoding="utf-8")
+        (mdir / "_qa.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+
+    def fake_mqa(b: Path):
+        return {
+            "status": "pass",
+            "assets": [{"asset": a, "auto_ok": True} for a in ("cover", "thumb-1", "thumb-2", "thumb-3", "thumb-4")],
+            "title_rule": [],
+        }
+
+    res = PL.run_pipeline(
+        oid,
+        proj,
+        ask_fn=fake_ask,
+        marketing_fn=fake_marketing,
+        mqa_fn=fake_mqa,
+        other_used_art=set(),
+    )
+    assert res["ok"] is True, res
+    done_path = orders_dir / f"{oid}.done.json"
+    assert done_path.is_file()
+    done = json.loads(done_path.read_text(encoding="utf-8"))
+    assert done["qa_passed"] is True
+    assert done["engine"] == "v2"
+
+    pdir = Path(done["output_folder"])
+    assert pdir.is_dir()
+    slug = done["slug"]
+    assert (pdir / f"{slug}-packet.pdf").is_file()
+    assert (pdir / "listing.json").is_file()
+    assert (pdir / "content_v2.json").is_file()
+    assert (pdir / "qa" / "v2_checks.json").is_file()
+    v2c = json.loads((pdir / "qa" / "v2_checks.json").read_text(encoding="utf-8"))
+    assert v2c["ok"] is True
+    assert v2c["dom_issues"] == []
+    assert v2c["chromium_issues"] == []
+    assert v2c["chromium_pages_checked"] == done["pages"]
+    lst = json.loads((pdir / "listing.json").read_text(encoding="utf-8"))
+    assert "garden" in lst["title"].lower() and "kindergarten" in lst["title"].lower()
+
+
+def test_pipeline_writes_failed_json_on_validation_failure(tmp_path):
+    proj = tmp_path / "project"
+    orders_dir = proj / "orders"
+    bp_dir = tmp_path / "data" / "blueprints"
+    orders_dir.mkdir(parents=True)
+    bp_dir.mkdir(parents=True)
+
+    oid = "v2fail01"
+    order = dict(SAMPLE_ORDER, order_id=oid, chosen_blueprint="A")
+    (orders_dir / f"{oid}.json").write_text(json.dumps(order), encoding="utf-8")
+    (bp_dir / f"{oid}.json").write_text(json.dumps({"chosen": "A", "blueprints": [SAMPLE_BLUEPRINT]}), encoding="utf-8")
+
+    def bad_ask(prompt, model=None):
+        return json.dumps({"title": "Bad", "activities": [{"index": 1, "params": {}}]})
+
+    res = PL.run_pipeline(oid, proj, ask_fn=bad_ask, other_used_art=set())
+    assert res["ok"] is False
+    fail_path = orders_dir / f"{oid}.failed.json"
+    assert fail_path.is_file()
+    fail = json.loads(fail_path.read_text(encoding="utf-8"))
+    assert fail["engine"] == "v2"
+    assert "FillValidationError" in fail["reason"]
+
+
+# ---- 3. server.py engine flag routing tests ---------------------------------------------------
+def test_server_engine_flag_routing(tmp_path):
+    import server as SRV  # noqa: E402
+
+    # Default is v1
+    assert SRV._order_engine({"id": "x1"}, {"id": "u1"}) == "v1"
+    assert SRV._order_engine({"id": "x1", "engine": "v1"}, {"id": "u1"}) == "v1"
+    # Explicit order or user v2 opt-in
+    assert SRV._order_engine({"id": "x1", "engine": "v2"}, {"id": "u1"}) == "v2"
+    assert SRV._order_engine({"id": "x1"}, {"id": "u1", "engine": "v2"}) == "v2"
+
+    proj = tmp_path / "tenant_proj"
+    (proj / "orders" / "logs").mkdir(parents=True)
+    (proj / "HERMES_PLAYBOOK.md").write_text("# playbook", encoding="utf-8")
+
+    spawned: list[list[str]] = []
+
+    class _FakeProc:
+        pid = 424242
+        returncode = None
+
+    def fake_popen(args, **kwargs):
+        spawned.append(list(args))
+        return _FakeProc()
+
+    fake_user = {"id": "u-test", "role": "owner", "activity_template": "classic-default"}
+
+    with patch.object(SRV.WS, "project_root", return_value=str(proj)), \
+         patch.object(SRV, "brand_file", return_value=str(tmp_path / "brand.json")), \
+         patch.object(SRV.SBX, "popen_options", return_value={}), \
+         patch.object(SRV.SU, "get", return_value=fake_user), \
+         patch.object(SRV.BU, "settings", return_value={"timeout_min": 90}), \
+         patch.object(SRV.subprocess, "Popen", side_effect=fake_popen):
+        # Case A: v1 default stays Hermes
+        o_v1 = {"id": "ordv1", "term": "farm counting", "grades": ["K"], "pages": 12}
+        r1 = SRV.hermes_start(o_v1, fake_user)
+        assert r1["ok"] is True
+        assert r1["runner"] != "v2"
+        assert "oakwonder.v2.pipeline" not in " ".join(spawned[-1])
+
+        # Case B: engine="v2" routes to oakwonder.v2.pipeline
+        o_v2 = {"id": "ordv2", "term": "farm counting", "grades": ["K"], "pages": 12, "engine": "v2"}
+        r2 = SRV.hermes_start(o_v2, fake_user)
+        assert r2["ok"] is True
+        assert r2["runner"] == "v2"
+        assert o_v2["build_runner"] == "v2"
+        cmd = spawned[-1]
+        assert "-m" in cmd and "oakwonder.v2.pipeline" in cmd
+        assert "--order" in cmd and "ordv2" in cmd
+        assert "--project" in cmd and str(proj) in cmd
+        order_disk = json.loads((proj / "orders" / "ordv2.json").read_text(encoding="utf-8"))
+        assert order_disk.get("engine") == "v2"

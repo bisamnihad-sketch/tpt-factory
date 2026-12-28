@@ -740,7 +740,7 @@ def validate(spec: dict) -> list[str]:
                 bad.append(f"{tag}: unknown block"); continue
             if t == "count_write":
                 ns = [c["n"] for c in s["items"]]; ob = [c["obj"] for c in s["items"]]
-                if len(set(ob)) != len(ob): bad.append(f"{tag}: two cells use the same picture")
+                # A counting page may repeat its theme picture; the count is the skill, not picture variety.
                 if len(set(ns)) != len(ns): bad.append(f"{tag}: two cells have the same count")
                 if any(not 1 <= n <= 3 * s.get("cap", 3) for n in ns): bad.append(f"{tag}: count over the 3-row cell capacity")
             elif t == "circle_more":
@@ -824,7 +824,7 @@ def validate(spec: dict) -> list[str]:
                     if not 1 <= it["n"] <= 2 * s.get("cap", 5): bad.append(f"{tag}: count {it['n']} does not fit 2 rows")
                     if any(not 0 <= c <= 20 for c in ch): bad.append(f"{tag}: choices outside 0-20")
                     idx.append(ch.index(it["n"]))
-                if len({it["obj"] for it in s["items"]}) != len(s["items"]): bad.append(f"{tag}: two rows use the same picture")
+                # A counting page may repeat its theme picture across rows.
                 if len(idx) > 1 and len(set(idx)) == 1: bad.append(f"{tag}: the answer is always in the same position")
             elif t == "add_pictures":
                 for it in s["items"]:

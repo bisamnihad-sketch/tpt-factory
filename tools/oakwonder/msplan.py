@@ -215,6 +215,7 @@ def r_counting(rng, band, P):
     for o, ask in zip(P.compact(2), rng.sample(["more", "fewer"], 2)):
         a, b = _gap_pair(rng, 1, 5 if band == "prek" else 7)
         pairs.append({"obj": o, "left": a, "right": b, "ask": ask})
+    _balance_more_sides(pairs)
     secs.append({"type": "circle_more", "title": "<b>Circle</b> the group that matches the word.", "size": 27, "pairs": pairs})
     nums = rng.sample(range(2, 6 if band == "prek" else 8), 3)
     sets = [{"obj": o, "n": n} for o, n in zip(P.compact(3), nums)]
@@ -991,11 +992,24 @@ def _cmp_pairs(rng, lo, hi, k=4):
     return prs
 
 
+def _balance_more_sides(pairs):
+    """Keep a compare section from putting every answer on the same side."""
+    if len(pairs) < 2:
+        return pairs
+    def side(p):
+        left_wins = (p["left"] > p["right"]) == (p["ask"] == "more")
+        return "left" if left_wins else "right"
+    if len({side(p) for p in pairs}) == 1:
+        pairs[-1]["left"], pairs[-1]["right"] = pairs[-1]["right"], pairs[-1]["left"]
+    return pairs
+
+
 def _more_pairs(rng, P, hi):
     pairs = []
     for o, ask in zip(P.compact(2), rng.sample(["more", "fewer"], 2)):
         a, b = _gap_pair(rng, 1, hi)
         pairs.append({"obj": o, "left": a, "right": b, "ask": ask})
+    _balance_more_sides(pairs)
     return pairs
 
 
@@ -1110,23 +1124,27 @@ def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
                 if _pic_ok(x.get("art")) and isinstance(x.get("count"), int) and x["count"] in ch and len(ch) >= 2:
                     its.append({"obj": x["art"], "n": x["count"], "choices": ch[:3]})
             if len(its) >= 2:
-                lead["items"] = its[:3]; return True
+                # Two rows fit the half-width lead box; a third overflows and clips the pictures.
+                lead["items"] = its[:2]; return True
         if t == "subtraction_crossout" and lead.get("type") == "take_away":
             its = [{"obj": x["art"], "n": int(x["total"]), "k": int(x["take_away"])}
                    for x in items if _pic_ok(x.get("art")) and isinstance(x.get("total"), int) and isinstance(x.get("take_away"), int)
                    and 0 < x["take_away"] < x["total"] <= 10]
             if len(its) >= 2:
-                lead["items"] = its[:3]; return True
+                # Two problems fit the half-width lead box; a third overflows the box and clips the icons.
+                lead["items"] = its[:2]; return True
         if t == "addition_pictures" and lead.get("type") == "add_pictures":
             its = [{"obj": x["art"], "a": int(x["a"]), "b": int(x["b"])}
                    for x in items if _pic_ok(x.get("art")) and isinstance(x.get("a"), int) and isinstance(x.get("b"), int)
                    and x["a"] > 0 and x["b"] > 0 and x["a"] + x["b"] <= 20]
             if len(its) >= 2:
-                lead["items"] = its[:3]; return True
+                # Two problems fit the half-width lead box; a third overflows the box and clips the icons.
+                lead["items"] = its[:2]; return True
         if t == "ten_frames" and lead.get("type") == "ten_frame":
             ns = [x["count"] for x in items if isinstance(x.get("count"), int) and 1 <= x["count"] <= 10]
             if len(ns) >= 2:
-                lead["rows"] = [{"n": n, "mode": "read" if i == len(ns[:3]) - 1 else "fill"} for i, n in enumerate(ns[:3])]
+                # Two frames fit the lead box. Read mode keeps the drafted count-and-write task.
+                lead["rows"] = [{"n": n, "mode": "read"} for n in ns[:2]]
                 return True
         if t == "number_bonds" and lead.get("type") == "number_bond":
             bonds = []

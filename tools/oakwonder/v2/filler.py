@@ -347,7 +347,7 @@ def _build_initial_prompt(
         "6. Every question MUST be 100% answerable, mathematically/linguistically exact, grade-appropriate, and have complete choices/answers.\n"
         "7. For label_picture: use ONLY pictures from allowed_pictures (one-word English names) and provide matching word bank.\n"
         "8. For read_and_match: every sentence MUST explicitly contain the pictured object's name.\n"
-        "9. For count_and_circle / count_and_write / count_and_graph: counts must be >= 1 and <= number_cap, and every choice list must include the exact answer.\n"
+        "9. For count_and_circle / count_and_write / count_and_graph: counts must be >= 1 and <= number_cap, and every choice list must include the exact answer. For compare_quantities: keep left_count and right_count <= 8. For picture_graph / tally_graph: include 3 or 4 categories.\n"
         "10. Never mention AI, prompts, crafts, cutting, or glue.\n\n"
         "ACTIVITIES TO FILL:\n"
         + json.dumps(briefs, indent=1, ensure_ascii=False)
@@ -409,8 +409,13 @@ def _validate_slots(
     slots: list[ActivitySlot],
     grade: str,
     known_pics: set[str],
+    *,
+    template_id: str = "classic-default",
+    check_render: bool = True,
+    extra_art_dirs: tuple[Path, ...] = (),
 ) -> list[dict[str, Any]]:
     all_errs: list[dict[str, Any]] = []
+    art_loader = RND.V2Art(extra_dirs=extra_art_dirs) if check_render else None
     for slot, act in zip(slots, activities):
         res = V.validate_activity(
             act,
@@ -421,8 +426,31 @@ def _validate_slots(
             check_direction=True,
             known_pictures=known_pics,
         )
-        for err in V.errors_only(res):
-            all_errs.append(dict(err, index=slot.index))
+        slot_errs = [dict(err, index=slot.index) for err in V.errors_only(res)]
+        all_errs.extend(slot_errs)
+        if check_render and not slot_errs:
+            try:
+                RND.render_activity(
+                    act,
+                    grade=grade,
+                    template_id=template_id,
+                    folio=3 + slot.index,
+                    key_folio=3 + slot.index,
+                    art=art_loader,
+                    validate=False,
+                )
+            except FileNotFoundError:
+                # Art not generated yet (will be generated in Step 2); not a schema/layout refusal
+                pass
+            except (Exception, SystemExit) as exc:
+                all_errs.append({
+                    "index": slot.index,
+                    "mode": slot.mode,
+                    "path": "params",
+                    "code": "render_refused",
+                    "message": f"renderer refused params: {exc}",
+                    "severity": "error",
+                })
     return all_errs
 
 
@@ -483,6 +511,8 @@ def fill_and_validate(
     word_pool: list[str] | None = None,
     other_used_art: set[tuple[str, str]] | None = None,
     extra_art_dirs: tuple[Path, ...] = (),
+    template_id: str = "classic-default",
+    check_render: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Fill and validate a complete v2 packet from an order + approved blueprint.
 
@@ -521,7 +551,7 @@ def fill_and_validate(
     activities = [_stamp_activity(s, by_idx.get(s.index, {}), grade) for s in slots]
 
     t_val0 = time.perf_counter()
-    errs = _validate_slots(activities, slots, grade, known_pics)
+    errs = _validate_slots(activities, slots, grade, known_pics, template_id=template_id, check_render=check_render, extra_art_dirs=extra_art_dirs)
     val_ms = (time.perf_counter() - t_val0) * 1000.0
 
     attempts = 1
@@ -569,7 +599,7 @@ def fill_and_validate(
 
         attempts += 1
         t_val0 = time.perf_counter()
-        errs = _validate_slots(activities, slots, grade, known_pics)
+        errs = _validate_slots(activities, slots, grade, known_pics, template_id=template_id, check_render=check_render, extra_art_dirs=extra_art_dirs)
         val_ms += (time.perf_counter() - t_val0) * 1000.0
 
     if errs:

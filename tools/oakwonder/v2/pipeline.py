@@ -373,6 +373,7 @@ def run_pipeline(
             picture_pool=picture_pool,
             word_pool=word_pool,
             other_used_art=other_used_art,
+            template_id=template_id,
         )
         print(f"[v2] step 1 fill+validate PASS: {json.dumps(fill_stats)}", flush=True)
 
@@ -477,7 +478,7 @@ def run_pipeline(
                         listing_title = _ensure_listing_title(b, content_v2, meta)
                         LST.compile_listing(b)
                         mrep = MQA.run(b)
-                except Exception as exc:
+                except (Exception, SystemExit) as exc:
                     print(f"[v2] marketing title self-heal skipped: {exc}", flush=True)
 
         mqa_failed = [a for a in (mrep.get("assets") or []) if not a.get("auto_ok")]

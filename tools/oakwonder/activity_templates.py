@@ -796,13 +796,17 @@ def render_header(
     if style == "bubble_with_badge":
         tu = t.upper()
         tsize = _fit_text_size(tu, 450, 42, 20, 0.60)
-        isize, ilines = _fit_wrapped(ins, 540, 17, 10, max_lines=1, char_em=0.54) if ins else (17, [""])
+        isize, ilines = _fit_wrapped(ins, 540, 17, 12, max_lines=1, char_em=0.54) if ins else (17, [""])
+        iy = [122]
+        if ins and " ".join(ilines) != ins:
+            isize, ilines = _fit_wrapped(ins, 620, 14, 10, max_lines=2, char_em=0.54)
+            iy = [116, 116 + isize + 2] if len(ilines) > 1 else [122]
         store = _store_name(brand)
         return (
             _doodle_sun(88, 72, 24, True)
             + _bubble_title(408, 82, tu, tsize, 7.0)
             + _seller_circle_badge(724, 76, 44, store)
-            + (_txt(408, 122, ilines[0], isize, "middle", "Fredoka", "500", "#111") if ilines[0] else "")
+            + "".join(_txt(408, y, ln, isize, "middle", "Fredoka", "500", "#111") for y, ln in zip(iy, ilines) if ln)
             + _txt(116, 168, "Name:", 19, "start", "Fredoka", "600", "#111")
             + "<rect x='190' y='144' width='512' height='34' rx='10' fill='#fff' stroke='#111' stroke-width='2.2'/>"
         )

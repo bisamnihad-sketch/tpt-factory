@@ -255,6 +255,8 @@ def _run_blueprint_gate(oid: str, order: dict) -> int:
         _write_failed(oid, "draft failed content_check during blueprint gate", "3 Content & Grade Check", slug=slug)
         return rc
 
+    from . import task_contract as TC
+    TC.heal_file(b / "content.json")
     g = GR.review(b)
     off = GR.offenders(g)
     if off or not g.get("label_ok", True):

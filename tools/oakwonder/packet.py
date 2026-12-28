@@ -2011,6 +2011,12 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         ms_specs = {i: sp for i, sp in plan_ms_pages(C, Path(content_path).parent, out).items()
                     if (C.get("activities") or [])[i].get("type") in SCIENCE_PAGE_TYPES}
 
+    task_parity = bool(gate) and not C.get("rebuild_of")
+    if task_parity:
+        from . import task_contract as TC
+        _tp = TC.content_problems(C, ms_pages=ms_specs.keys())
+        if _tp:
+            raise ContentError([f"direction parity: {e}" for e in _tp])
     if style != "multisection":
         _rendered_repeat_gate(C, Path(content_path).parent, {})
     if ms_specs:
@@ -2092,6 +2098,8 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
         (out / "samples.html").write_text(html.split("<body>")[0] + "<body>" + "".join(samples) + "</body></html>", encoding="utf-8")
         html_to_pdf(out / "samples.html", out / "samples.pdf")
     meta = {"slug": C["slug"], "NP": NPG, "activities": len(acts), "TOC": TOC, "KEYMAP": KEYMAP, "DIV": DIV, "activity_template": active_tpl.get("id", "classic-default")}
+    if task_parity:
+        meta["task_parity"] = True
     if style == "multisection":
         meta["page_style"] = style
         meta["ms_pages"] = [p for (a_, fn_), (p, *_) in zip(ACTS, TOC) if isinstance(fn_, tuple)]

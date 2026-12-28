@@ -186,7 +186,8 @@ def title_fits(a: dict) -> str:
     for key, fam in _FAMILY.items():
         if re.search(r"\b" + re.escape(key), low) and t not in fam:
             return f"'{a.get('title')}' says '{key}' but {t} is " + describe(t)
-    return ""
+    from . import task_contract as TC
+    return TC.title_conflict(a)
 
 
 
@@ -879,7 +880,11 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
     `store_id` (the seller's user id) seeds the code planner so two stores get different plans for the same order."""
     from .common import use_store
     with use_store(store_id):
-        return _generate(term, grade, pages, notes, refresh, ask, fetch, retry, store)
+        g = _generate(term, grade, pages, notes, refresh, ask, fetch, retry, store)
+        from . import task_contract as TC
+        if isinstance(g, dict):
+            g["task_style"] = "multisection" if TC.multisection() else "legacy"
+        return g
 
 
 def _generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: bool = False,
@@ -1029,9 +1034,12 @@ def as_brief(bp: dict, gen: dict) -> str:
     lines = [f"APPROVED BLUEPRINT {bp.get('key')} - {bp.get('name')}",
              f"Focus: {bp.get('focus')}", f"Why it wins: {bp.get('why_it_wins')}",
              f"Theme pictures: {', '.join(bp.get('theme_art') or [])}", "Activities, in this order:"]
+    from . import task_contract as TC
+    ms = gen.get("task_style") == "multisection" if (gen or {}).get("task_style") else TC.multisection()
     for i, a in enumerate(bp.get("activities") or [], 1):
+        task = TC.brief_task(a, ms)
         lines.append(f"{i}. {a.get('type')} | \"{a.get('title')}\" | {a.get('skill')} | {a.get('kind')} | "
-                     f"{a.get('standard')} | art: {a.get('art')} | {a.get('why_this_level')}")
+                     f"{a.get('standard')} | art: {a.get('art')} | {a.get('why_this_level')}" + (f" | {task}" if task else ""))
     s = ((gen.get("market") or {}).get("summary") or {})
     if s:
         lines.append(f"Market: median ${s.get('median_price')}, ~{s.get('median_pages')} pages; crowded: "

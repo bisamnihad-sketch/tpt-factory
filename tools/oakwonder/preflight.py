@@ -230,6 +230,8 @@ def preflight_check(content: dict, listing_title: str | None = None, specs: dict
         if PK.page_style(content) != "multisection":
             from . import answerability as ANS
             problems += [f"answerability: {e}" for e in ANS.content_problems(content, drafted_only=True)]
+            from . import task_contract as TC
+            problems += [f"direction parity: {e}" for e in TC.content_problems(content)]
 
     lt = listing_title
     if lt is None and acts:
@@ -319,6 +321,8 @@ def sanitize_and_validate(content: dict, listing_title: str | None = None, specs
     if acts and not content.get("rebuild_of"):
         from . import curriculum as CU
         fixes += CU.fix_skill_codes(content)
+        from . import task_contract as TC
+        fixes += TC.heal(content)
 
     for a in acts:
         s = a.get("sections")

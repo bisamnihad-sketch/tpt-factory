@@ -506,6 +506,9 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     _step(oid, "3 Content & Grade Check", "validating content.json")
     from . import contentrepair as CR
     from .planning import ask as _cr_ask, MODEL as _cr_model
+    from . import task_contract as TC
+    for _f in TC.heal_file(cpath):
+        print("direction parity: fixed", _f)
 
     if not CR.enforce(cpath, _cr_ask, _cr_model, label="entry gate"):
         cc = CC.check_content(cpath)
@@ -592,6 +595,8 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     meta = None
     for attempt in (1, 2):
         try:
+            for _f in TC.heal_file(cpath):
+                print("direction parity: fixed", _f)
             meta = PK.build(cpath, b, order=oid)
             break
         except PK.ContentError as e:

@@ -186,7 +186,8 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
     if gkey in ("prek", "pre-k", "preschool"):
         bad = ", ".join(sorted(GR.PREK_NOT_ON_GRADE))
         band = (f"- This is PreK: NEVER use these types, they are Kindergarten work: {bad}.\n"
-                "  PreK answers are circled, traced, coloured or matched.")
+                "  PreK answers are circled, traced, coloured or matched; the tracing, copying, labeling and\n"
+                "  1-2-3 ordering pages below keep their own task. Never rewrite a page's task to fit this.")
     elif gkey in ("k", "kindergarten"):
         bad = ", ".join(sorted(GR.K_NOT_ON_GRADE))
         band = (f"- This is Kindergarten: numbers stay within 1-{GR.K_MAX}, and every write task "
@@ -217,6 +218,8 @@ def _prompt(order: dict, blueprint: str, example: dict | None) -> str:
     bp_types = [t for t in sorted(PK.TYPES) if re.search(rf"\b{re.escape(t)}\b", blueprint)]
     all_band = BPL.allowed_types(gkey, order.get("term") or "")
     schema_block = _type_schemas(bp_types + [t for t in all_band if t not in bp_types])
+    from . import task_contract as TC
+    directions = TC.prompt_block(bp_types or all_band)
     return f"""You are writing the content for one {grades[0]} printable packet. Return ONE JSON object and nothing else.
 
 TASK
@@ -253,6 +256,8 @@ HARD REQUIREMENTS (the build rejects the packet if any fail)
 
 {ART_PLAN_SCHEMA}
 {("RENDERER PARAMS CONTRACTS (exact keys required by the renderers for this blueprint):\n" + schema_block + "\n") if schema_block else ""}
+{directions}
+
 APPROVED BLUEPRINT (follow it exactly; you may only fix a title or picture if a gate rejects it)
 {blueprint[:12000]}
 
@@ -304,6 +309,11 @@ def _assemble(order: dict, order_id: str, slug: str, payload: dict) -> tuple[dic
     # here spends credits on photos the full-packet runner never uses.
     from . import curriculum as CU
     CU.fix_skill_codes(content)
+    from . import task_contract as TC
+    for a in content.get("activities") or []:
+        if isinstance(a, dict) and a.get("type") in TC.CONTRACTS and "instr" not in a:
+            a["instr"] = TC.canonical(a)
+    TC.heal(content)
     plan = {"slug": slug, "image_size": None, "items": items, "scenes": []}
     return content, plan
 
@@ -427,6 +437,8 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bo
     cur_types = [str(acts[n - 1].get("type") or "") for n in nums]
     elig = _eligible_swap_types(content, nums) if allow_swap else []
     schemas = _type_schemas(elig if allow_swap else cur_types)
+    from . import task_contract as TC
+    directions = TC.prompt_block(list(cur_types) + list(elig))
     swap_note = (
         "AUTONOMOUS TYPE SWAP ALLOWED: If a page's current mechanic keeps failing or cannot cleanly satisfy "
         "the rules, replace its `type` with one of these eligible on-grade, on-subject renderers: "
@@ -443,6 +455,7 @@ def _repair(content: dict, errors: list[str], ask_fn, model: str, allow_swap: bo
         swap_note +
         "Rules that failed:\n" + "\n".join(f"- {e}" for e in errors[:10]) +
         ("\n\nRenderer params contracts:\n" + schemas if schemas else "") +
+        ("\n\n" + directions if directions else "") +
         ("\n\nRules the whole packet must still satisfy:\n" + rules if rules else "") +
         "\n\nCurrent JSON for those pages:\n" + json.dumps(current, indent=1, ensure_ascii=False)[:6000] +
         "\n\nReturn only JSON. Keep every key of the activity object."

@@ -779,11 +779,16 @@ FAMILY_RX = {"science": r"science|living|weather|season|sense|habitat|plant|sink
 SKILL_WORDS = r"count|add|subtract|minus|plus|tens|ones|place value|clock|time|sound|letter|phonics|cvc|sight|sentence|number|compare|bond|ten.?frame"
 
 
+TRACING_LEAD_TYPES = {"trace_words", "trace_and_copy_words", "trace_sentences", "trace_numbers", "trace_shapes"}
+
+
 def page_title(activity: dict, family: str, theme: str) -> str:
     """The activity's own name heads the page (themed, as the blueprint wrote it). Only a name that is empty, a tracing
     title (the page is not tracing) or names a different skill is replaced by theme + skill ("Winter CVC Words")."""
     t = TH.pretty_title(activity.get("title") or "")
     generic = f"{TH.LABEL.get(theme, '')} {FAMILY_TITLE[family]}".strip()
+    if t and len(t) <= 60 and str(activity.get("type") or "") in TRACING_LEAD_TYPES and re.search(r"\btrac", t, re.I):
+        return t                                  # this page leads with tracing (task_lead), so its approved title holds
     if re.search(r"^trac(e|ing)\b", t, re.I) and family == "sentences":       # "Trace the Mitten Sentence" -> the page builds it
         t = re.sub(r"^trac(e|ing)( and \w+)?", "Build", t, flags=re.I)
     # "Trace" inside a science title ("Flower Roots: Trace the Water Path") is not a tracing worksheet.
@@ -1212,6 +1217,138 @@ def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
         return False
     return False
 
+
+def _short_words(P, k: int, rng, maxlen: int = 6) -> list[str]:
+    names = [TH.NAMES[p] for p in P.pool if p in TH.NAMES]
+    names = list(dict.fromkeys(n for n in names if n.isalpha() and n.islower() and 3 <= len(n) <= maxlen))
+    if len(names) < k:
+        names += [n for n in ("cat", "sun", "hat", "cup", "dog") if n not in names]
+    return rng.sample(names, k)
+
+
+def _drafted_words(activity: dict, key: str, field: str, maxlen: int) -> list[str]:
+    prm = activity.get("params") if isinstance(activity.get("params"), dict) else {}
+    out = []
+    for x in prm.get(key) or []:
+        w = x.get(field) if isinstance(x, dict) else x
+        w = " ".join(str(w or "").split())
+        if w and len(w) <= maxlen and w not in out:
+            out.append(w)
+    return out
+
+
+def task_lead(activity: dict, secs: list[dict], rng, band: str, P, family: str) -> list[dict]:
+    """Put the section that does the activity type's own task first (task_contract.MS_LEAD).
+
+    Several types share one preset, so find_and_color used to open with matching, shape_hunt with tracing and
+    trace_and_copy_words with coloring a sight word. The approved blueprint names the type's own task."""
+    t = str(activity.get("type") or "")
+    if not secs or len(secs) < 2 or family in ("science", "reading", "custom"):
+        return secs
+    prm = activity.get("params") if isinstance(activity.get("params"), dict) else {}
+
+    def first(pred):
+        i = next((k for k, s in enumerate(secs) if pred(s)), None)
+        if i:
+            secs.insert(0, secs.pop(i))
+        return i is not None
+
+    def replace_lead(new, drop):
+        i = next((k for k, s in enumerate(secs) if drop(s)), len(secs) - 2)
+        secs.pop(i)
+        secs.insert(0, new)
+
+    is_ = lambda ty: (lambda s: s.get("type") == ty)  # noqa: E731
+    if t == "find_and_color":
+        first(is_("pic_find"))
+        if secs[0].get("type") == "pic_find":
+            secs[0]["title"] = "<b>Find and color</b> every picture that is the same as the first one."
+    elif t == "shape_hunt":
+        first(is_("shape_find"))
+    elif t == "digraph_sort":
+        first(is_("sort_cols"))
+    elif t == "blends_cvce":
+        first(is_("word_blank"))
+    elif t == "fill_in_the_blank":
+        first(is_("fill_sentence"))
+    elif t == "picture_sentence":
+        first(is_("picture_sentence"))
+    elif t == "fix_sentence":
+        first(lambda s: s.get("type") == "sentence_build" and "Fix" in str(s.get("title")))
+    elif t == "letter_sound_write":
+        first(lambda s: s.get("type") == "beginning_sound" and s.get("mode") == "write")
+    elif t == "clock_time" and str(prm.get("mode") or "").lower() == "draw":
+        first(is_("clock_draw"))
+    elif t == "number_line_jumps":
+        first(is_("missing_number"))
+    elif t == "read_bar_graph":
+        i = next((k for k, s in enumerate(secs) if s.get("type") == "bar_graph"), None)
+        if i:
+            secs[:] = secs[i:] + secs[:i]
+    elif t == "bigger_smaller":
+        ask0 = str(prm.get("ask") or "bigger").lower()
+        asks = {str(it.get("ask") or ask0).lower() for it in (prm.get("items") or []) if isinstance(it, dict)} or {ask0}
+        ctx = E.Ctx(rng, band, P, getattr(P, "theme", "everyday"), activity)
+        if asks == {"smaller"}:
+            lead = E.g_size_order(ctx, "<b>Circle</b> the smallest one.", ask="smallest", n=2)
+        elif asks == {"bigger"}:
+            lead = E.g_size_order(ctx, "<b>Circle</b> the biggest one.", ask="biggest", n=2)
+        else:
+            lead = E.g_size_order(ctx, "<b>Circle</b> the one the word asks for.", ask="either", n=2)
+        other = E.g_size_order(ctx, "<b>Circle</b> the one the word asks for.", ask="either", n=2)
+        secs[:] = [lead, other] + secs[2:]
+    elif t == "sentence_starter":
+        st = " ".join(str(prm.get("starter") or prm.get("prompt") or "").split()).rstrip("._ ")
+        w = _short_words(P, 2, rng, 8)
+        starters, samples = ["I like", "I can see"], [f"my {w[0]}.", MS.a_an(f"a {w[1]}.")]
+        if st and len(st) <= 16:
+            tails = []
+            for s in prm.get("sample_sentences") or []:
+                s = " ".join(str(s or "").split())
+                if s.lower().startswith(st.lower() + " ") and len(s) - len(st) <= 16:
+                    tails.append(s[len(st) + 1:])
+            if len(tails) < 2:
+                for x in prm.get("words") or []:
+                    x = " ".join(str((x.get("word") if isinstance(x, dict) else x) or "").split())
+                    if x and len(x) <= 14 and x + "." not in tails:
+                        tails.append(x + ".")
+            if len(tails) >= 2:
+                starters, samples = [st, st], tails[:2]
+        replace_lead({"type": "write_lines", "title": "<b>Finish</b> each sentence starter.", "lines": 2,
+                      "numbered": False, "starters": starters, "samples": samples}, is_("trace_write"))
+    elif t == "trace_sentences":
+        words = _short_words(P, 3, rng, 7)
+        drafted = _drafted_words(activity, "sentences", "sentence", 22)
+        sents = drafted[:3] if len(drafted) >= 2 else [MS.a_an(f"I see a {words[0]}."), f"I like the {words[1]}.", f"Look at my {words[2]}."]
+        copy_ = bool(prm.get("copy", False))
+        if copy_:
+            sents = sents[:2]
+        lead = {"type": "trace_big", "title": "<b>Trace</b> each sentence. <b>Copy</b> it." if copy_ else "<b>Trace</b> each sentence.",
+                "items": [{"text": s} for s in sents], "write": copy_, "fs": 18, "cols": 1, "rows_layout": "stack" if copy_ else True}
+        replace_lead(lead, lambda s: s.get("type") in ("trace_write", "trace_big"))
+    elif t in ("trace_words", "trace_and_copy_words"):
+        copy_ = t == "trace_and_copy_words"
+        if family == "letters" and not copy_:
+            return secs
+        if family not in ("letters", "prek_words", "sight_words"):
+            return secs
+        drafted = [w for w in _drafted_words(activity, "words", "word", 8) if w.replace(" ", "").isalpha()]
+        words = drafted[:3] if len(drafted) >= 2 else _short_words(P, 3, rng)
+        if family == "sight_words":
+            i = next((k for k, s in enumerate(secs) if s.get("type") == "trace_write"), None)
+            if i is not None and len(drafted) < 2:
+                words = list(secs[i]["words"])
+            drop = is_("trace_write")
+        else:
+            drop = is_("trace_big")
+        lead = {"type": "trace_big", "title": "<b>Trace</b> each word. <b>Copy</b> it." if copy_ else "<b>Trace</b> each word.",
+                "items": [{"text": w} for w in words], "write": copy_, "fs": 26 if copy_ else 30, "cols": 1, "rows_layout": True}
+        replace_lead(lead, drop)
+    elif t == "label_picture":
+        first(is_("label_pics"))
+    return secs
+
+
 def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, brand: str = "Oak & Wonder Studio") -> dict:
     band = band_of(content.get("grade") or content.get("grades"))
     theme = TH.detect(content.get("title", ""), content.get("term", ""), content.get("slug", ""), content.get("theme", ""))
@@ -1274,11 +1411,14 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
     else:
         secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), own_sections)
     if not own_sections:
+        secs = task_lead(activity, secs, rng, band, P, family)
         apply_drafted_lead(activity, secs)
     tag, bl, br, line, motto = META[family]
     if band == 'k' and activity.get('type') == 'read_and_match':
         tag, bl, br, line, motto = META['reading']
         bl, br = 'Read each line!', 'Find its picture!'
+    if activity.get("type") == "bigger_smaller" and not own_sections:
+        tag, bl, br, line, motto = META["size"]
     bl, br = E.bv(bl, band), E.bv(br, band)                 # a header line may differ per grade band
     layout = "single" if (family in E.SKILLS and E.layout_of(family, activity) == "single") or activity.get("layout") == "single" else "multi"
     if layout == "single" and len(secs) != 1:
@@ -1574,7 +1714,7 @@ SKILL_SECTIONS = {
     "count_and_write": {"count_write"},
     "ten_frames": {"ten_frame"},
     "compare_quantities": {"circle_more", "compare_numbers"},
-    "bigger_smaller": {"circle_more", "compare_numbers"},
+    "bigger_smaller": {"size_order"},
     "missing_numbers": {"missing_number"},
     "number_order": {"missing_number"},
     "addition_pictures": {"add_pictures"},
@@ -1601,6 +1741,10 @@ SKILL_SECTIONS = {
     "plant_life_cycle": {"order_steps"},
 }
 
+from . import task_contract as _TC  # noqa: E402
+for _t, (_leads, _d) in _TC.MS_LEAD.items():
+    SKILL_SECTIONS.setdefault(_t, set(_leads))
+
 
 def section_types(spec: dict) -> list[str]:
     return [s.get("type") for r in spec.get("rows") or [] for s in r.get("sections") or [] if "num" in s]
@@ -1621,6 +1765,9 @@ def skill_alignment_problem(activity: dict, spec: dict | None, band: str = "k") 
                 f"(sections: {', '.join(got)})")
     if not (set(got) & need):
         return f"skill mismatch: {t} has no {', '.join(sorted(need))} section"
+    extra = _TC.ms_problems(activity, spec)
+    if extra:
+        return f"skill mismatch: {t}: " + "; ".join(extra[:3])
     return ""
 
 

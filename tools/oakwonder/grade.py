@@ -19,8 +19,9 @@ from . import gradeband as GB
 # What "on grade" looks like, as a brief for the reviewer - deliberately prose, not limits.
 ANCHORS = {
     "prek": "PreK: one idea per page, 3-5 objects to count, numbers to 5, big shapes and thick tracing "
-            "lines, one-step directions in three or four words, no reading required beyond a name. "
-            "The child answers by circling, tracing, coloring, matching or drawing a line; tracing numerals, "
+            "lines, short directions that still name every step of the page's task, no reading required beyond a name. "
+            "The child mostly answers by circling, tracing, coloring, matching or drawing a line (ordering three "
+            "pictures 1, 2, 3 and copying a traced word are on grade too); tracing numerals, "
             "letters or a short word over a dotted model is on grade. When an order asks for PreK writing, "
             "dotted-model tracing (trace_words, trace_and_copy_words, trace_sentences) and picture-bank "
             "labeling (label_picture) are on-grade PreK writing-readiness tasks. Writing numerals, letters or "
@@ -28,7 +29,7 @@ ANCHORS = {
             "PreK focus: letter recognition (trace and find capital and lowercase letters), numerals 1-10 to trace and "
             "recognise, shapes, colors and fine-motor tracing.",
     "k": "Kindergarten: numbers to 10, one-to-one counting with dots or ten frames, CVC words and letter "
-         "sounds, one-step directions in one short sentence, tracing of letters, words or a short sentence. "
+         "sounds, short directions that name every step of the page's task, tracing of letters, words or a short sentence. "
          "Writing numerals 0-10, picture addition and subtraction within 10, number bonds to 10 and "
          "color-by-number with numerals 1-5 are on grade. A word search of up to 8 short theme words "
          "(6 letters or fewer) in a grid of at most 8x8, with a picture word bank, is a standard K page. "
@@ -59,6 +60,9 @@ What on-grade work looks like for this band:
 Here are the pages, as the planner wrote them (skill, the standard it claims, the planner's reason it
 suits this grade, the direction a child reads, and the parameters that decide difficulty):
 {activities}
+
+Each direction states the fixed task its page type draws; judge the page's difficulty, and do not ask for a
+direction to drop one of that task's steps or to swap its response.
 
 For each page answer the question a teacher would ask: would a {grade} child be able to do this
 independently, and is it worth their time - or is it too easy, too hard, or aimed at another grade?

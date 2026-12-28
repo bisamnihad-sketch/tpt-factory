@@ -258,6 +258,7 @@ def page_kind(n, meta):
 
 ANSWERABLE_CHECK = "every question answerable and keyed"
 LABEL_CHECK = "labels and table text complete"
+TASK_CHECK = "direction matches the page task"
 
 
 def layout_text_checks(n, svg, meta, acts_by_page):
@@ -274,6 +275,11 @@ def layout_text_checks(n, svg, meta, acts_by_page):
         if a.get("type") in ANS.CHOICE_TYPES:
             bad = ANS.page_problems(svg, a, kind == "key")
             out.append({"check": ANSWERABLE_CHECK, "ok": not bad, "detail": "; ".join(bad[:4])})
+        if meta.get("task_parity") and a:
+            from . import task_contract as TC
+            if TC.contract(a) is not None:
+                bad = TC.page_problems(svg, a)
+                out.append({"check": TASK_CHECK, "ok": not bad, "detail": "; ".join(bad[:4])})
         badges = re.findall(r"<g class='skill-badge'>(.*?)</g>", svg, re.S)
         if badges:
             bad = []

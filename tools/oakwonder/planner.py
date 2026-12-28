@@ -271,6 +271,8 @@ The three packets and their fixed pages:
 For each packet write: name (short product name, no grade words, promising only what its pages hold), focus (one line),
 why_it_wins (one sentence citing the market evidence), competitiveness (integer 1-10, distinct per packet), and per page:
 title (new, names the theme, describes what the page type does), skill (short), standard (a real code for the grade),
+Every title and skill must promise exactly the task written in brackets after its page type: never a different
+response (circle instead of write, match instead of label) and never only part of it.
 why_this_level (one sentence).
 Return ONLY this JSON: {{"blueprints": [{{"key": "A", "name": "...", "focus": "...", "why_it_wins": "...",
 "competitiveness": 9, "pages": [{{"title": "...", "skill": "...", "standard": "...", "why_this_level": "..."}}]}}]}}"""

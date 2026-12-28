@@ -178,6 +178,10 @@ _DESC = {
 def describe(t: str) -> str:
     """What a page type actually is: a fixed line for the older types, the renderer's docstring for the
     Nov 2026 ones (their first sentence says exactly what the child does)."""
+    from . import task_contract as TC
+    d = TC.describe(t)
+    if d:
+        return d
     if t in _DESC:
         return _DESC[t]
     fn = PK.TYPES.get(t)

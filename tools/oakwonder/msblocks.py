@@ -305,6 +305,16 @@ def blk_draw_write(sec, key):
 
 
 def blk_trace_big(sec, key):
+    if sec.get("rows_layout"):
+        fs = sec.get("fs", 24)
+        rows = []
+        for it in sec["items"]:
+            t = esc(str(it["text"]))
+            wr = (f'<span class="tb-copy" style="font-size:{max(14, fs - 6)}px">{_ans(it["text"], key)}</span>'
+                  if sec.get("write") else "")
+            rows.append(f'<div class="tb-row"><span class="tb-t" style="font-size:{fs}px">{t}</span>{wr}</div>')
+        cls = " tb-st" if sec.get("rows_layout") == "stack" else (" tb-cp" if sec.get("write") else "")
+        return f'<div class="tb-rows{cls}">{"".join(rows)}</div>'
     cells = []
     for it in sec["items"]:
         t = esc(str(it["text"]))
@@ -1299,7 +1309,7 @@ CSS = r"""
 .tb{display:grid;gap:8px;align-items:center;justify-items:center;height:100%}
 .tb-cell{display:flex;flex-direction:column;align-items:center;gap:4px}
 .tb-t{font-weight:700;color:#c2c2c2;line-height:1;-webkit-text-stroke:1px #9a9a9a;letter-spacing:2px}
-.tb-line{width:64px;height:30px;border-bottom:var(--sw) solid var(--ink);display:flex;align-items:flex-end;justify-content:center;font-size:24px}
+.tb-line{width:64px;height:30px;border-bottom:var(--sw) solid var(--ink);display:flex;align-items:flex-end;justify-content:center;font-size:24px}.tb-rows{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:8px;height:100%;padding:0 10px}.tb-row{display:flex;align-items:flex-end;justify-content:center;gap:12px;min-width:0}.tb-cp .tb-row{justify-content:flex-start}.tb-row .tb-t{letter-spacing:1px;white-space:nowrap}.tb-st .tb-row{flex-direction:column;align-items:stretch;gap:2px}.tb-st .tb-copy{flex:none;height:20px;justify-content:flex-start}.tb-copy{flex:1;min-width:90px;height:26px;border-bottom:var(--sw) solid var(--ink);display:flex;align-items:flex-end;justify-content:center;white-space:nowrap}
 .mz{display:flex;align-items:center;justify-content:center;gap:6px;height:100%}
 .mz-end{display:flex}
 .mz-svg{flex:none}

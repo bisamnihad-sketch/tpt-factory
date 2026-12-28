@@ -127,6 +127,23 @@ def run(d: Path) -> int:
         _lab = [f"p{e['n']}: {r.get('detail')}" for e in _new for r in e.get("auto") or []
                 if r.get("check") == LABEL_CHECK and not r.get("ok")]
         ok(not _lab, "skill badges and What's Included print complete text" + (": " + " | ".join(_lab[:4]) if _lab else ""))
+    if meta.get("task_parity"):
+        from . import task_contract as _TC
+        from .pagecheck import TASK_CHECK
+        _ms = set(meta.get("ms_pages") or [])
+        _bad = []
+        for _row, _a in zip(meta.get("TOC") or [], _C0.get("activities") or []):
+            _p = int(_row[0])
+            if _p in _ms or not isinstance(_a, dict) or _TC.contract(_a) is None:
+                continue
+            for _pg in (_p, _km.get(_p)):
+                if _pg and _pg <= len(texts):
+                    _bad += [f"p{_pg}: {m}" for m in _TC.pdf_problems(texts[_pg - 1], _a)]
+        for e in _P0.get("pages") or []:
+            _bad += [f"p{e['n']}: {r.get('detail')}" for r in e.get("auto") or []
+                     if r.get("check") == TASK_CHECK and not r.get("ok")]
+        ok(not _bad, "every direction states the task its page draws (blueprint-to-page parity)"
+           + (": " + " | ".join(_bad[:4]) if _bad else ""))
     C = json.loads((d / "content.json").read_text(encoding="utf-8")) if (d / "content.json").exists() else {}
     tr = title_rule(C, [C.get("title", ""), C.get("term", ""), listing_title(listing)])
     soft(not tr, "title matches contents (hard rule)" + (": " + " | ".join(tr) if tr else ""))

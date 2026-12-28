@@ -494,6 +494,8 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
               f"{len(content.get('activities') or [])} activities, content_check "
               f"{'PASS' if res.get('ok') else 'FAIL'}")
         if res.get("ok"):
+            from . import preflight as PF
+            PF.sanitize_build(b, label="draft preflight")
             return 0
         errors = [str(e) for e in res.get("errors") or []]
         for e in errors[:8]:
@@ -506,6 +508,8 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
 
         if CR.enforce(cpath, _cc_ask, _CC_MODEL, label=f"attempt {attempt + 1}"):
             _sync_art_plan_file(apath, json.loads(cpath.read_text(encoding="utf-8")), slug)
+            from . import preflight as PF
+            PF.sanitize_build(b, label="draft preflight")
             return 0
         res = CC.check_content(cpath)
         errors = [str(e) for e in res.get("errors") or []]

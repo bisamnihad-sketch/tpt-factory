@@ -438,6 +438,11 @@ def write_default_listing_md(b: Path, content: dict, meta: dict) -> Path:
     n_acts = int(meta.get("activities") or len(content.get("activities") or []))
     n_keys = n_acts if meta.get("KEYMAP") is None else len(meta["KEYMAP"])
     title, desc, keywords = LST.seo_copy(content, meta, slug, grades, n_pages, n_keys)
+    try:
+        from . import preflight as _PF
+        title = _PF.listing_title_for(dict(content, activities=LST.rendered_activities(content, meta)), title, meta)
+    except Exception as _exc:  # noqa: BLE001
+        print("listing title contract skipped:", _exc)
     price = float((LST._rj(b / "listing.json") or {}).get("price") or 5.99)
     md_path.write_text(
         f"# {title}\n\n{marker}\n\n**Title**\n{title}\n\n**Price**\n${price:.2f}\n\n"
@@ -537,6 +542,18 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if off or not g.get("label_ok"):
         print("GRADE REVIEW NEEDS ADJUSTMENT:", json.dumps({"label_ok": g.get("label_ok"), "offenders": off}, indent=2))
         return 2
+
+    # 1b. Step 1 reliability: the generator-to-QA contract, checked and healed in seconds before any art.
+    try:
+        from . import preflight as PF
+        _pf = PF.sanitize_build(b, label="preflight")
+        if _pf and _pf.get("fixes"):
+            C = json.loads(cpath.read_text(encoding="utf-8"))
+            CR.sync_art_plan(b, C)
+        for _p in (_pf or {}).get("problems") or []:
+            _note(b, "preflight", _p)
+    except Exception as _exc:  # noqa: BLE001 - preflight never crashes a build; the real gates still run
+        print("preflight skipped:", _exc)
 
     # 2. Step 4: Art generation
     aplan = b / "art_plan.json"
@@ -672,6 +689,30 @@ def run_autobuild(build_dir: Path, order_id: str | None = None, pack: str | None
     if isinstance(meta, dict):
         write_default_listing_md(b, C, meta)
     mrep = MQA.run(b)
+    if any(not x["auto_ok"] for x in mrep.get("assets", [])) and repair:
+        # One bounded self-heal: when the ONLY automatic failure is the title/contents rule, fix the
+        # generated wording (listing title, packet title, printed cover titles), re-render marketing if a
+        # printed text changed, and run the real marketing check again. Anything else still stops here.
+        try:
+            from . import preflight as PF
+            _heal = PF.heal_marketing_titles(b)
+        except Exception as _exc:  # noqa: BLE001
+            _heal = {"healed": False}
+            print("marketing title self-heal skipped:", _exc)
+        if _heal.get("healed"):
+            for _c in _heal.get("changes") or []:
+                print("marketing title self-heal:", _c)
+                _note(b, "self-heal", _c)
+            if _heal.get("rerender"):
+                (b / "marketing" / "_render_inputs.json").unlink(missing_ok=True)
+                _sp = b / "marketing-coral.json"
+                (MV.render if MV.use_v10() else MC.render)(_sp, None)
+            C = json.loads(cpath.read_text(encoding="utf-8"))
+            if isinstance(meta, dict):
+                write_default_listing_md(b, C, meta)
+            mrep = MQA.run(b)
+            print("marketing title self-heal: re-checked,",
+                  "passed" if all(x["auto_ok"] for x in mrep.get("assets", [])) else "still failing")
     if any(not x["auto_ok"] for x in mrep.get("assets", [])):
         print(MQA.summary(mrep))
         return 3

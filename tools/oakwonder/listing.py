@@ -359,6 +359,12 @@ def compile_listing(target_dir: Path) -> dict:
         if refresh_copy or title == seo[0] or len(parsed.get("keywords") or existing.get("keywords") or []) < 5:
             keywords = seo[2]
         standards = LC.filter_standards(standards, grades, acts)
+    try:
+        from . import preflight as _PF
+        if content.get("activities"):
+            title = _PF.listing_title_for(dict(content, activities=rendered_activities(content, meta)), title)
+    except Exception as _exc:  # noqa: BLE001 - the contract never breaks listing compilation
+        print("listing title contract skipped:", _exc)
     listing_obj = {
         "title": title,
         "description": desc,

@@ -304,6 +304,18 @@ def _prep_classic_params(mode: str, atype: str, params: dict) -> dict:
                 for c in it.get("choices") or []:
                     if isinstance(c, dict) and "position" in c:
                         c["position"] = pmap.get(str(c["position"]).lower(), c["position"])
+    elif atype == "read_bar_graph":
+        qs = []
+        for q in p.get("questions") or []:
+            if isinstance(q, str):
+                qs.append({"q": q, "answer": ""})
+            elif isinstance(q, dict):
+                qq = dict(q)
+                if not qq.get("q"):
+                    qq["q"] = qq.get("question") or qq.get("text") or qq.get("prompt") or ""
+                qs.append(qq)
+        if qs:
+            p["questions"] = qs
     elif atype == "bigger_smaller":
         if mode == "bigger_smaller_bigger":
             p.setdefault("ask", "bigger")
@@ -704,8 +716,8 @@ def v2_activity_to_ms_rows(activity: dict, mode: str, grade: str, direction: str
         data = [{"label": str(c["label"]), "obj": _available_pic(str(c["label"]).lower(), bar_icons[i % len(bar_icons)]), "n": int(c["value"])}
                 for i, c in enumerate(p["categories"][:5])]
         mx = max(8, max(d["n"] for d in data) + 1)
-        qs = [{"q": str(q["q"]), "choices": [d["label"] for d in data], "answer": str(q["answer"])}
-              for q in p["questions"][:3]]
+        qs = [{"q": str(q.get("q") or q.get("question") or q.get("text") or ""), "choices": [d["label"] for d in data], "answer": str(q.get("answer") or "")}
+              for q in p["questions"][:3] if isinstance(q, dict)]
         return [
             {"sections": [_sec("bar_graph", direction, num=1, data=data, max=mx, mode="read", step=2)]},
             {"sections": [_sec("story_choice", "Circle the correct answer for each question.", num=2, items=qs)]},

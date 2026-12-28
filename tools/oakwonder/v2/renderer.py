@@ -1031,6 +1031,82 @@ def wrap_document(
     )
 
 
+
+def _v2_toc_page(
+    title: str,
+    npg: int,
+    toc: list[tuple[int, str, str, str]],
+    keymap: dict[int, int],
+    start_act_page: int,
+    last_act_page: int,
+    div_page: int | None,
+    all_keyed: bool,
+    *,
+    include_cover_placeholder: bool = False,
+) -> str:
+    """Render What's Included page with v2's exact page-range legend (no v1 3-front-page wording)."""
+    sub = f"{title} • {npg} pages"
+    b = PKT.T(408, 92, "What's Included", 36, bold=True) + PKT.T(408, 126, sub, PKT._fit_size(sub, 19, 720, 11))
+    L = PKT.toc_layout(toc)
+    size, ssz, lead = L["size"], L["skill_size"], L["lead"]
+    b += (
+        PKT.T(70, 166, "Page", 17, "start", True)
+        + PKT.T(124, 166, "Activity", 17, "start", True)
+        + PKT.T(440, 166, "Skill", 17, "start", True)
+        + PKT.T(746, 166, "Key", 17, "end", True)
+    )
+    b += "<line x1='70' y1='174' x2='746' y2='174' stroke='#000' stroke-width='1.5'/>"
+    y = 176
+    for (p_, a_, s_, _), (al, sl, h) in zip(toc, L["rows"]):
+        key_cell = str(keymap[p_]) if p_ in keymap else "—"
+        base = y + size + L["pad"] / 2
+        b += PKT.T(70, f"{base:.1f}", str(p_), size, "start") + PKT.T(746, f"{base:.1f}", key_cell, size, "end")
+        b += "".join(PKT.T(124, f"{base + i * lead:.1f}", ln, size, "start") for i, ln in enumerate(al))
+        b += "".join(PKT.T(440, f"{base + i * lead:.1f}", ln, ssz, "start") for i, ln in enumerate(sl))
+        y += h
+        b += f"<line x1='70' y1='{y:.1f}' x2='746' y2='{y:.1f}' stroke='#bbb' stroke-width='1'/>"
+
+    act_range = str(start_act_page) if start_act_page == last_act_page else f"{start_act_page}–{last_act_page}"
+    summary: list[tuple[str, str]] = []
+    if include_cover_placeholder:
+        summary.append(("1", "Cover"))
+        summary.append(("2", "What's Included (this page)"))
+    else:
+        summary.append(("1", "What's Included (this page)"))
+    if toc:
+        summary.append((act_range, "Activity pages"))
+    if div_page is not None:
+        key_label = (
+            "Page-by-page answer keys (coloring keys shown in color)"
+            if all_keyed
+            else "Answer keys (tracing pages have none)"
+        )
+        key_range = str(npg) if div_page + 1 == npg else f"{div_page + 1}–{npg}"
+        summary.append((str(div_page), "Answer Keys divider"))
+        summary.append((key_range, key_label))
+
+    if L["compact"]:
+        y += 22
+        half = (len(summary) + 1) // 2
+        for i, (a_, b_) in enumerate(summary):
+            x0 = 70 if i < half else 420
+            yy = y + (i % half) * 19
+            b += PKT.T(x0, f"{yy:.1f}", a_, 13, "start") + PKT.T(x0 + 58, f"{yy:.1f}", b_, PKT._fit_size(b_, 13, 270, 9), "start")
+        y += half * 19 - 10
+    else:
+        y += 30
+        for a_, b_ in summary:
+            b += PKT.T(70, f"{y:.1f}", a_, 17, "start") + PKT.T(150, f"{y:.1f}", b_, 17, "start")
+            y += 24
+    y = round(y, 1)
+    b += (
+        PKT.box(70, y + 6, 676, 70, 14, sw=2)
+        + PKT.T(408, y + 34, "Print and go! Pencil and crayons are all you need.", 17)
+        + PKT.T(408, y + 60, "No cutting, no gluing. Great for centers, morning work and home practice.", 16)
+    )
+    return b
+
+
 def render_packet(
     packet: dict,
     *,
@@ -1097,7 +1173,11 @@ def render_packet(
 
     # What's Included / TOC page
     toc_folio = 2 if include_cover_placeholder else 1
-    toc_body = PKT.toc_page(title, npg, toc, keymap, last_act_page, div_page, len(keyed) == len(rendered_acts))
+    toc_body = _v2_toc_page(
+        title, npg, toc, keymap, start_act_page, last_act_page, div_page,
+        len(keyed) == len(rendered_acts),
+        include_cover_placeholder=include_cover_placeholder,
+    )
     toc_svg = _inject_svg_attrs(PKT.svg(toc_body, toc_folio), {"data-v2-role": "toc", "data-v2-template": template_id})
 
     pages: list[dict[str, Any]] = []

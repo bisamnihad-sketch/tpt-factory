@@ -512,3 +512,26 @@ def test_chromium_check_catches_real_overflow():
     assert rep["pages_checked"] == 1
     assert not rep["ok"]
     assert any(i["code"] == "section_overflow" for i in rep["issues"])
+
+
+def test_whats_included_legend_matches_v2_page_numbering(tmp_path):
+    pkt = _sample_packet()
+    # With cover placeholder: Cover=1, What's Included=2, Activities=3–7, Divider=8, Keys=9–12
+    rp_cov = REN.render_packet(pkt, template_id="classic-default", work_dir=tmp_path, include_cover_placeholder=True)
+    toc_cov = next(pg["html"] for pg in rp_cov.pages if pg["role"] == "toc")
+    vis_cov = C.extract_visible_text(toc_cov)
+    assert "Cover" in vis_cov
+    assert "What's Included (this page)" in vis_cov
+    assert "Thank You" not in vis_cov
+    assert "3–7" in vis_cov
+    assert "4–7" not in vis_cov
+    assert "Answer Keys divider" in vis_cov
+    assert "9–12" in vis_cov
+
+    # Without cover placeholder: What's Included=1, Activities=2–6, Divider=7, Keys=8–11
+    rp_nocov = REN.render_packet(pkt, template_id="classic-default", work_dir=tmp_path, include_cover_placeholder=False)
+    toc_nocov = next(pg["html"] for pg in rp_nocov.pages if pg["role"] == "toc")
+    vis_nocov = C.extract_visible_text(toc_nocov)
+    assert "Thank You" not in vis_nocov
+    assert "2–6" in vis_nocov
+    assert "8–11" in vis_nocov

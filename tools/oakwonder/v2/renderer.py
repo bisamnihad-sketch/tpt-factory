@@ -151,6 +151,119 @@ def _inject_svg_attrs(svg_str: str, attrs: dict[str, str]) -> str:
 
 # ---- Classic parameter normalization (v2 -> packet.py / activities_extra.py) --------------------------------
 
+
+def normalize_sequence_params(params: dict) -> dict:
+    """Keep every sequence_123 row and normalize dict cells to [art, order].
+
+    Models sometimes return rows as objects ({"pictures": [...]}) instead of lists.
+    Dropping those rows left an empty list and failed validation with
+    "needs at least 1 item(s), has 0" / "no sequence rows".
+    """
+    if not isinstance(params, dict):
+        return {}
+    p = dict(params)
+    rows = p.get("rows")
+    if not rows:
+        for alt in ("items", "sequences", "stories"):
+            if p.get(alt):
+                rows = p.get(alt)
+                break
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not isinstance(rows, list):
+        return p
+
+    def _order(v):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return 1
+
+    def _cell(it):
+        if isinstance(it, dict):
+            art = it.get("art") or it.get("picture") or it.get("pic") or it.get("image") or ""
+            order = it.get("order", it.get("n", it.get("num", 1)))
+            return [str(art), _order(order)]
+        return it
+
+    norm_rows = []
+    for row in rows:
+        cells = row
+        if isinstance(row, dict):
+            cells = row.get("pictures") or row.get("items") or row.get("cells") or row.get("row") or row.get("pics")
+            if cells is None and any(k in row for k in ("art", "picture", "pic")):
+                # A flat list of picture objects was stored as rows of dicts? handled below if cells is list
+                cells = None
+        if isinstance(cells, dict):
+            cells = [cells]
+        if not isinstance(cells, list):
+            # Keep an unrecognized row rather than deleting the activity's content.
+            if isinstance(row, list):
+                cells = row
+            else:
+                continue
+        norm_rows.append([_cell(it) for it in cells])
+    if norm_rows:
+        p["rows"] = norm_rows
+    elif isinstance(p.get("rows"), list) and not p.get("rows"):
+        p["rows"] = []
+    return p
+
+
+def _fill_item_parts(it: dict) -> tuple[str, str, str]:
+    before = str(it.get("before") or "").strip()
+    after = str(it.get("after") or "").strip()
+    sentence = str(it.get("sentence") or it.get("text") or "").strip()
+    if not before and not after and sentence:
+        import re as _re
+        m = _re.search(r"_{2,}", sentence)
+        if m:
+            before = sentence[:m.start()].strip()
+            after = sentence[m.end():].strip()
+        else:
+            before = sentence
+    return before, after, sentence
+
+
+def classic_fill_would_overflow(params: dict) -> bool:
+    """Classic fill_in_the_blank draws before + a 160px blank + after on one line."""
+    items = params.get("items") or []
+    for it in items[:4]:
+        if not isinstance(it, dict):
+            continue
+        before, after, _ = _fill_item_parts(it)
+        tx = 224 if it.get("art") else 84
+        bw = len(before) * 14 if before else 0
+        lx = tx + (bw + 16 if before else 0)
+        after_x = lx + 174
+        # Right content edge is about 746; leave a small margin.
+        if after and after_x + len(after) * 14 > 742:
+            return True
+        if lx + 160 > 750:
+            return True
+    return False
+
+
+def classic_reading_would_drop(params: dict) -> bool:
+    """Classic reading draws at most 5 passage lines and 3 questions."""
+    import textwrap as _tw
+    qs = params.get("questions") or []
+    if isinstance(qs, list) and len(qs) > 3:
+        return True
+    raw_pass = params.get("passage") or params.get("lines") or []
+    if isinstance(raw_pass, str):
+        raw_lines = [s.strip() for s in raw_pass.splitlines() if s.strip()]
+    elif isinstance(raw_pass, list):
+        raw_lines = [str(s).strip() for s in raw_pass if str(s).strip()]
+    else:
+        raw_lines = []
+    max_chars = 31 if params.get("art") else 45
+    wrapped = []
+    for ln in raw_lines:
+        wrapped.extend(_tw.wrap(ln, width=max_chars) or [ln])
+    return len(wrapped) > 5
+
+
 def _prep_classic_params(mode: str, atype: str, params: dict) -> dict:
     p = PKT.normalise_params(copy.deepcopy(params))
     if atype in ("trace_words", "trace_and_copy_words"):
@@ -717,7 +830,17 @@ def v2_activity_to_ms_rows(activity: dict, mode: str, grade: str, direction: str
 
     if mode == "fill_in_the_blank":
         bank = [str(w) for w in p["bank"]]
-        items = [{"text": str(it["sentence"]), "answer": str(it["answer"])} for it in p["items"][:5]]
+        items = []
+        for it in p["items"][:5]:
+            before, after, sentence = _fill_item_parts(it if isinstance(it, dict) else {"sentence": str(it)})
+            if sentence and "___" in sentence.replace("____", "___"):
+                text = sentence.replace("____", "___")
+                while "____" in text:
+                    text = text.replace("____", "___")
+            else:
+                text = (before + " ___ " + after).strip()
+            text = text.replace("____", "___")
+            items.append({"text": text, "answer": str(it.get("answer") or "") if isinstance(it, dict) else ""})
         return [{"sections": [_sec("fill_sentence", direction, single=True, bank=bank, items=items)]}]
 
     # 15. Read & Match
@@ -741,10 +864,11 @@ def v2_activity_to_ms_rows(activity: dict, mode: str, grade: str, direction: str
         lines = passage if isinstance(passage, list) else [str(passage)]
         choice_qs, yn_qs = [], []
         for q in p["questions"]:
+            qtext = str(q.get("q") or q.get("question") or q.get("text") or "")
             if q.get("choices"):
-                choice_qs.append({"q": str(q["q"]), "choices": [str(c) for c in q["choices"]], "answer": str(q["answer"])})
+                choice_qs.append({"q": qtext, "choices": [str(c) for c in q["choices"]], "answer": str(q["answer"])})
             else:
-                yn_qs.append({"s": str(q["q"]), "answer": "yes" if q.get("yes") else "no"})
+                yn_qs.append({"s": qtext, "answer": "yes" if q.get("yes") else "no"})
         rows = [{"sections": [_sec("read_passage", direction, num=1, lines=lines, heading="")]}]
         if choice_qs:
             rows.append({"sections": [_sec("story_choice", "Circle the best answer.", num=2, items=choice_qs)]})
@@ -917,8 +1041,19 @@ def render_activity(
     skill = str(activity.get("skill") or rec["template"].replace("_", " ").title())
     bdict = _brand_dict(brand)
 
+    # Classic SVG cannot show every reading question / passage line, and cannot
+    # wrap the text after a fill-in blank. Route those pages to the hosted
+    # multi-section layout, which wraps and keeps every question.
+    classic_needs_hosted = False
+    if template_id != MULTISECTION_TEMPLATE and mode not in MS_ONLY_CLASSIC_MODES:
+        raw_params = activity.get("params") or {}
+        if mode == "reading_comprehension" and classic_reading_would_drop(raw_params):
+            classic_needs_hosted = True
+        elif mode == "fill_in_the_blank" and classic_fill_would_overflow(raw_params):
+            classic_needs_hosted = True
+
     # 1. Multi-section branded template OR science/puzzle mode on classic template
-    if template_id == MULTISECTION_TEMPLATE or mode in MS_ONLY_CLASSIC_MODES:
+    if template_id == MULTISECTION_TEMPLATE or mode in MS_ONLY_CLASSIC_MODES or classic_needs_hosted:
         rows = v2_activity_to_ms_rows(activity, mode, g, direction)
         spec = {
             "title": title,
@@ -957,17 +1092,11 @@ def render_activity(
         wrapped: list[str] = []
         for ln in raw_lines:
             wrapped.extend(textwrap.wrap(ln, width=max_chars) or [ln])
-        params["passage"] = wrapped[:5]
-    elif atype == "sequence_123" and isinstance(params.get("rows"), list):
-        params = dict(params)
-        norm_rows = []
-        for row in params["rows"]:
-            if isinstance(row, list):
-                norm_rows.append([
-                    [str(it.get("art") or ""), int(it.get("order") or 1)] if isinstance(it, dict) else it
-                    for it in row
-                ])
-        params["rows"] = norm_rows
+        # Keep every wrapped line. Classic pages that cannot show them are routed
+        # to the hosted multi-section layout before this point.
+        params["passage"] = wrapped
+    elif atype == "sequence_123":
+        params = normalize_sequence_params(params)
     if atype == "color_by_code":
         out_dir = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="v2_cbc_"))
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1029,6 +1158,9 @@ def v2_extra_css() -> str:
         ".ms-page .msb-rib{white-space:normal;overflow:visible;max-width:100%;box-sizing:border-box;padding:3px 12px;font-size:11px;line-height:1.2;overflow-wrap:break-word;}"
         ".ms-page .me-row{padding:4px 0!important;gap:6px!important;}"
         ".ms-page .me-img{max-height:104px!important;}"
+        ".ms-page .sc-ch{flex-wrap:wrap;max-width:100%;}"
+        ".ms-page .sc-c{white-space:normal;max-width:100%;box-sizing:border-box;}"
+        ".ms-page .sc,.ms-page .sc-row{max-width:100%;min-width:0;}"
     )
 
 

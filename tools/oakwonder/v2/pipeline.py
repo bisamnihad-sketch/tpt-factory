@@ -268,6 +268,128 @@ def _run_swap_page1(b: Path) -> None:
     mod.swap(b, b)
 
 
+def _render_existing_marketing(b: Path) -> None:
+    """Render the marketing spec already on disk, without regenerating its titles."""
+    from .. import marketing_coral as MC
+    from .. import marketing_v10 as MV
+    spec_path = b / "marketing-coral.json"
+    if not spec_path.is_file():
+        raise FileNotFoundError(f"marketing spec missing: {spec_path}")
+    (MV.render if MV.use_v10() else MC.render)(spec_path, None)
+
+
+def _repair_generated_subject_titles(b: Path, content_v2: dict[str, Any]) -> bool:
+    """Drop a generated subject word that makes a mixed packet fail exclusivity.
+
+    The seller term is never edited. Only the generated listing title and printed
+    marketing titles are rewritten, and only when that clears mqa.title_rule.
+    """
+    from .. import mqa as MQA
+    from .. import preflight as PF
+
+    content_path = b / "content.json"
+    content = json.loads(content_path.read_text(encoding="utf-8")) if content_path.is_file() else dict(content_v2)
+    changed = False
+
+    def problems() -> list[str]:
+        md = (b / "listing.md").read_text(encoding="utf-8") if (b / "listing.md").is_file() else ""
+        lt = MQA.listing_title(md) if md else ""
+        texts = [content.get("title", ""), lt, content.get("term", "")]
+        spec_path = b / "marketing-coral.json"
+        if spec_path.is_file():
+            try:
+                spec = json.loads(spec_path.read_text(encoding="utf-8"))
+            except Exception:
+                spec = {}
+            for a in spec.get("assets") or []:
+                if isinstance(a, dict):
+                    texts += [a.get("title"), a.get("sub")]
+            for key in ("cover", "thumbs"):
+                v = spec.get(key)
+                for item in (v if isinstance(v, list) else [v] if isinstance(v, dict) else []):
+                    if isinstance(item, dict):
+                        texts += [item.get("title"), item.get("strip"), item.get("sub")]
+        return MQA.title_rule(content, texts)
+
+    before = problems()
+    if not before:
+        return False
+    exclusivity = [x for x in before if "contains" in str(x) and "page(s)" in str(x)]
+    claims = [x for x in before if "promises" in str(x)]
+    if not exclusivity and not claims:
+        return False
+
+    md_path = b / "listing.md"
+    if md_path.is_file() and exclusivity:
+        raw = md_path.read_text(encoding="utf-8")
+        lt = MQA.listing_title(raw)
+        stripped = PF.strip_subject_words(lt) if lt else ""
+        if stripped and stripped != lt:
+            raw2 = raw.replace(lt, stripped)
+            md_path.write_text(raw2, encoding="utf-8")
+            lj = b / "listing.json"
+            if lj.is_file():
+                try:
+                    obj = json.loads(lj.read_text(encoding="utf-8"))
+                    if str(obj.get("title") or "") == lt:
+                        obj["title"] = stripped
+                        lj.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+                except Exception:
+                    pass
+            if problems():
+                md_path.write_text(raw, encoding="utf-8")
+            else:
+                changed = True
+                print(f"[v2] listing title subject repair '{lt}' -> '{stripped}'", flush=True)
+
+    spec_path = b / "marketing-coral.json"
+    if spec_path.is_file() and problems():
+        try:
+            spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        except Exception:
+            spec = None
+        if isinstance(spec, dict):
+            original = json.dumps(spec, ensure_ascii=False)
+            slots = []
+            for a in spec.get("assets") or []:
+                if isinstance(a, dict):
+                    slots.append((a, "title"))
+            for key in ("cover", "thumbs"):
+                v = spec.get(key)
+                for item in (v if isinstance(v, list) else [v] if isinstance(v, dict) else []):
+                    if isinstance(item, dict):
+                        slots += [(item, "title"), (item, "strip")]
+            for obj, key in slots:
+                t = obj.get(key)
+                if not isinstance(t, str) or not t.strip():
+                    continue
+                plain = t.replace("|", " ")
+                if not MQA.title_rule(content, [plain]):
+                    continue
+                new, _ = PF.repair_title(content, plain, limit=max(len(plain), 20))
+                if "|" in t and " " in new:
+                    head, _, tail = new.rpartition(" ")
+                    new = f"{head}|{tail}"
+                if t.isupper():
+                    new = new.upper()
+                if new and new != t:
+                    obj[key] = new
+            if json.dumps(spec, ensure_ascii=False) != original:
+                spec_path.write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+                if problems() and not exclusivity:
+                    # keep claim repairs even if exclusivity remains; caller rechecks
+                    changed = True
+                elif not problems():
+                    changed = True
+                else:
+                    # If repair did not clear the rule, keep it only when it reduced problems.
+                    if len(problems()) < len(before):
+                        changed = True
+                    else:
+                        spec_path.write_text(original, encoding="utf-8")
+    return changed
+
+
 def _default_marketing(b: Path, content_v2: dict[str, Any], meta: dict[str, Any]) -> None:
     from .. import marketing_coral as MC
     from .. import marketing_v10 as MV
@@ -478,13 +600,20 @@ def run_pipeline(
                     _heal = PF.heal_marketing_titles(b)
                     if _heal.get("healed"):
                         if _heal.get("rerender"):
-                            _default_marketing(b, content_v2, meta)
+                            # Do not regenerate the spec: derive() would restore the
+                            # title that heal just corrected.
+                            _render_existing_marketing(b)
                             _run_swap_page1(b)
                             CM.pdf_pages_to_png(pdf_path, b / "hi", 150, pages=[1])
-                        AB.write_default_listing_md(b, content_v2, meta)
-                        listing_title = _ensure_listing_title(b, content_v2, meta)
                         LST.compile_listing(b)
                         mrep = MQA.run(b)
+                    if any(not a.get("auto_ok") for a in mrep.get("assets") or []) and mrep.get("title_rule"):
+                        if _repair_generated_subject_titles(b, content_v2):
+                            _render_existing_marketing(b)
+                            _run_swap_page1(b)
+                            CM.pdf_pages_to_png(pdf_path, b / "hi", 150, pages=[1])
+                            LST.compile_listing(b)
+                            mrep = MQA.run(b)
                 except (Exception, SystemExit) as exc:
                     print(f"[v2] marketing title self-heal skipped: {exc}", flush=True)
 

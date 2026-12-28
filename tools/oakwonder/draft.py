@@ -460,7 +460,7 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
         print(f"{cpath} already exists (use --force to overwrite)")
         return 0
 
-    prompt = _prompt(order, _blueprint(order_id, order), _example())
+    prompt = _prompt(order, _blueprint(order_id, order), _example()) + _store_voice_block(order)
     if dry:
         print(prompt)
         return 0
@@ -519,6 +519,25 @@ def draft(order_id: str, force: bool = False, dry: bool = False) -> int:
 
     print("draft failed: content_check still rejects the content")
     return 2
+
+
+
+def _store_voice_block(order: dict) -> str:
+    """Step 2: a deterministic story angle, character names and settings for THIS store, so reading passages and
+    story prompts written for two stores building the same niche naturally diverge. The approved blueprint's page
+    types, skills and titles still win; this only steers the words inside passages."""
+    try:
+        from .common import store_voice
+        v = store_voice(order.get("store_id") or None)
+    except Exception:  # noqa: BLE001
+        return ""
+    nl = chr(10)
+    return (nl + nl + "STORE STORY VOICE (use for reading passages, story prompts and sentence examples; keep the approved "
+            "blueprint's page types, skills and titles):" + nl
+            + f"- Story angle for this store: {v['angle']}." + nl
+            + f"- Prefer these character names: {', '.join(v['names'])}." + nl
+            + f"- Prefer these settings: {', '.join(v['settings'])}." + nl
+            + "- Other stores build the same niche: do not fall back on the most generic story for the theme." + nl)
 
 
 def main() -> int:

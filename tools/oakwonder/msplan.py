@@ -122,6 +122,13 @@ class _Pics:
     def __init__(self, pool: list[str], rng: random.Random, neutral: list[str] | None = None, first: list[str] | None = None):
         pool, neutral = _unique_drawings(list(first or []) + list(pool)), _unique_drawings(neutral or [])
         self.pool = [p for p in pool if p not in (first or [])]; rng.shuffle(self.pool); self.i = 0
+        # Step 2: this store's primary slice of the theme pictures comes first; the rest of the pool is only reached
+        # when a page needs more pictures than the slice holds.
+        from .common import store_slice
+        _prim, _rest = store_slice(self.pool, salt="pictures")
+        _ps = set(_prim)
+        self.pool = [p for p in self.pool if p in _ps] + [p for p in self.pool if p not in _ps]
+        self.slice_size = len(_prim)
         self.pool = list(first or []) + self.pool          # the activity's own picture leads (a "Count the Mittens" page shows mittens)
         self.neutral = [p for p in (neutral or []) if p not in self.pool]; rng.shuffle(self.neutral)
         self.used_neutral: list[str] = []        # season-neutral pictures that had to be used (logged in qa/notes.json)
@@ -393,7 +400,8 @@ def r_beginning_sounds(rng, band, P):
     if len(wr) < 4: raise ValueError("not enough pictures for the write section")
     rng.shuffle(wr)
     secs.append({"type": "beginning_sound", "mode": "write", "title": "<b>Write</b> the first letter.", "items": [{"obj": p} for p in wr], "size": 54})
-    k = rng.choice(SIGHT_K[:12])
+    from .common import store_prefer
+    k = rng.choice(store_prefer(SIGHT_K, salt="sight")[:12])
     secs.append(_sight_find(rng, k, SIGHT_K))
     noun_pic = P.take(1, lambda p: p in TH.NAMES and " " not in TH.NAMES[p])[0]
     TS = getattr(P, "theme_sents", None)
@@ -537,6 +545,8 @@ def _fill(rng, nouns):
 def r_sight_words(rng, band, P):
     pool = SIGHT_K if band == "k" else SIGHT_1 if band == "1" else SIGHT_2
     pool = [w for w in dict.fromkeys(pool) if w in MS.SIGHT_WORDS]
+    from .common import store_prefer
+    pool = store_prefer(pool, salt="sight")          # Step 2: this store's sight-word slice leads
     t1, t2 = rng.sample(pool[:14], 2)
     secs = [_sight_find(rng, t1, pool), {"type": "trace_write", "title": "<b>Trace</b> it. <b>Write</b> it.", "words": rng.sample([w for w in pool if w not in (t1, t2)], 3)}]
     n = _nouns(P, 3)
@@ -1048,7 +1058,8 @@ def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
 def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, brand: str = "Oak & Wonder Studio") -> dict:
     band = band_of(content.get("grade") or content.get("grades"))
     theme = TH.detect(content.get("title", ""), content.get("term", ""), content.get("slug", ""), content.get("theme", ""))
-    rng = random.Random(seed)
+    from .common import StoreRandom
+    rng = StoreRandom(random.Random(seed))      # Step 2: word/picture samples favour this store's slice
     # pictures drawn for THIS product (its art plan) belong to its theme by construction; the activity's own come first
     def usable(names):    # generic names -> the theme's picture; shared files that show the wrong thing are dropped
         out = [TH.resolve(n, theme) if _from_shared(n) else n for n in names]
@@ -1066,7 +1077,7 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
                if _exists(n) and not shows_wrong(n)],
               first=own)     # the legacy recipe presets keep their original picture rules
     P.theme, P.band = theme, band
-    P.theme_sents = _ThemeSents(theme, band, random.Random(seed ^ 0x5E47)) or None
+    P.theme_sents = _ThemeSents(theme, band, StoreRandom(random.Random(seed ^ 0x5E47), "sentences")) or None
     if family == "custom":
         return _custom_spec(activity, theme, brand, product)
     own_sections = section_override(activity.get("sections"))
@@ -1149,8 +1160,49 @@ def esc_title(t: str) -> str:
     return esc(str(t))
 
 
-def plan(activity: dict, content: dict, index: int = 0, brand: str = "Oak & Wonder Studio", tries: int = 40, salt: int = 0) -> dict | None:
-    """A validated multi-section spec for this activity page, or None when no family covers its type."""
+AVOID_SALTS = 16          # Step 2: deterministic re-plans tried when a page repeats another store's delivered page
+
+
+def plan(activity: dict, content: dict, index: int = 0, brand: str = "Oak & Wonder Studio", tries: int = 40, salt: int = 0,
+         avoid_others: bool = True) -> dict | None:
+    """A validated multi-section spec for this activity page, or None when no family covers its type.
+
+    Step 2: before anything is rendered, if the page planned from `salt` repeats a page another store already
+    delivered (corpus delivered-page registry), the salt advances deterministically (up to AVOID_SALTS times) to a
+    section combo / item set that does not. If every attempt still collides, the first valid plan is kept and the
+    rendered repeat gate decides later."""
+    first = _plan_valid(activity, content, index, brand, tries, salt)
+    if not first or not avoid_others:
+        return first
+    try:
+        from . import corpus as CO
+        others = CO.other_store_pages(content)
+        if not others:
+            return first
+        exact = CO.registry_collision(activity, first, others)
+        if not exact and not CO.registry_near_collision(activity, first, others):
+            return first
+        fallback = None          # first variant with no exact repeat, even if still "similar"
+        for adv in range(1, AVOID_SALTS + 1):
+            try:
+                cand = _plan_valid(activity, content, index, brand, tries, salt + adv)
+            except ValueError:
+                continue
+            if not cand or CO.registry_collision(activity, cand, others):
+                continue
+            if not CO.registry_near_collision(activity, cand, others):
+                return cand
+            if fallback is None:
+                fallback = cand
+        if exact and fallback is not None:
+            return fallback
+    except Exception:  # noqa: BLE001 - avoidance must never break planning
+        return first
+    return first
+
+
+def _plan_valid(activity: dict, content: dict, index: int = 0, brand: str = "Oak & Wonder Studio", tries: int = 40, salt: int = 0) -> dict | None:
+    """The first valid plan from this salt (the original plan() body)."""
     band = band_of(content.get("grade") or content.get("grades"))
     fam = family_for(activity, band)
     if fam is None:

@@ -394,3 +394,170 @@ def rendered_repeats(content: dict, folder: Path, specs: dict | None = None) -> 
                 out.append({"i": i, "title": m["title"], "why": hit, "same_as": p["slug"]})
                 break
     return out
+
+
+# ---------------------------------------------------------------- delivered-page registry (Step 2 uniqueness, Dec 2026)
+# A lightweight index of the pages OTHER stores have already delivered (products/), so blueprint planning and
+# multi-section planning can avoid them BEFORE anything is rendered, instead of only failing/repairing at the gate.
+# Each record: (activity_type, normalized_title, lead_art, section_types, content_fingerprint).
+import hashlib as _hashlib
+import zlib as _zlib2
+
+_REGISTRY_CACHE: dict = {}
+
+
+def _section_types(spec: dict | None) -> list[str]:
+    if not spec:
+        return []
+    out = []
+    for row in spec.get("rows") or []:
+        for s in (row.get("sections") or []) if isinstance(row, dict) else []:
+            t = s.get("type") if isinstance(s, dict) else None
+            if t and t != "badge":
+                out.append(str(t))
+    return out
+
+
+def _lead_art(activity: dict, spec: dict | None) -> str:
+    art = main_art(activity) or str(activity.get("art") or "").strip().lower()
+    if art:
+        return art
+    if spec:
+        found: list[str] = []
+
+        def walk(x):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if k in ("obj", "pic", "art") and isinstance(v, str) and v.strip():
+                        found.append(v.strip().lower())
+                    else:
+                        walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(spec.get("rows") or [])
+        if found:
+            return found[0]
+    return ""
+
+
+def content_fingerprint(tokens) -> str:
+    toks = sorted(set(_content_tokens(list(tokens or []))))
+    return _hashlib.sha1("|".join(toks).encode()).hexdigest()[:16]
+
+
+def delivered_signature(activity: dict, spec: dict | None) -> dict:
+    sig = page_signature(activity, spec)
+    return {"type": sig["type"], "ntitle": sig["ntitle"], "title": sig["title"], "lead_art": _lead_art(activity, spec),
+            "section_types": _section_types(spec), "fingerprint": content_fingerprint(sig["tokens"]),
+            "tokens": sig["tokens"]}
+
+
+def _registry_stamp() -> tuple:
+    stamp = []
+    for label, root, dirs in _roots():
+        for d in dirs:
+            if d.name != "products" or not d.is_dir():
+                continue
+            try:
+                stamp.append((label, str(d), d.stat().st_mtime_ns, len(list(d.iterdir()))))
+            except OSError:
+                pass
+    return tuple(stamp)
+
+
+def delivered_registry() -> list[dict]:
+    """Every delivered page of every store (cached until a products/ folder changes)."""
+    key = (_registry_stamp(), os.environ.get("TPT_CORPUS_ROOTS", ""))
+    hit = _REGISTRY_CACHE.get("all")
+    if hit and hit[0] == key:
+        return hit[1]
+    out = []
+    for p in packets():
+        if not p["shipped"]:
+            continue
+        d = Path(p["path"])
+        try:
+            c = json.loads((d / "content.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for i, a in enumerate(c.get("activities") or []):
+            if not isinstance(a, dict):
+                continue
+            spec = None
+            f = d / "pages" / f"a{i + 1:02d}.json"
+            if f.is_file():
+                try:
+                    spec = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    spec = None
+            rec = delivered_signature(a, spec)
+            rec.update({"workspace": p["workspace"], "store_id": str(c.get("store_id") or ""), "slug": p["slug"],
+                        "base": p["base"], "band": p["band"]})
+            out.append(rec)
+    _REGISTRY_CACHE["all"] = (key, out)
+    return out
+
+
+def other_store_pages(content: dict | None = None, folder: Path | None = None) -> list[dict]:
+    """Delivered pages of OTHER stores. This store's own delivered pages (same workspace, same store id) and this
+    packet's own slug / rebuild source are left out, so a rebuild never avoids itself."""
+    from .common import store_identity
+    content = content or {}
+    me = store_identity(content.get("store_id") or None)
+    caller = _caller_workspace(folder) if folder is not None else None
+    mine = {_base(content.get("slug") or ""), _base(content.get("rebuild_of") or ""),
+            _base(folder.name if folder is not None else "")} - {""}
+    band = norm_band(content.get("grades") or content.get("grade"))
+    out = []
+    for rec in delivered_registry():
+        ws = rec["workspace"]
+        if ws == me or (rec["store_id"] and rec["store_id"] == me):
+            continue
+        if caller and caller != "owner" and ws == caller:
+            continue
+        if rec["base"] in mine and (ws == me or (caller and ws == caller)):
+            continue
+        if band and rec["band"] and not (band & rec["band"]):
+            continue
+        out.append(rec)
+    return out
+
+
+def registry_collision(activity: dict, spec: dict | None, others: list[dict]) -> str | None:
+    """Why this planned page repeats another store's delivered page, or None.
+
+    A repeat is the same printed title, or the same activity type with the same content fingerprint (the same
+    pictures, words and numbers). The softer >= 80% similarity rule of the rendered gate is reported separately by
+    registry_near_collision(): most of those shared tokens are the section labels and instructions every page of a
+    type prints, so two pages with different pictures can score above 80% and no salt can separate them."""
+    m = delivered_signature(activity, spec)
+    for q in others:
+        if m["ntitle"] and m["ntitle"] == q["ntitle"]:
+            return "title"
+        if m["type"] and m["type"] == q["type"] and m["fingerprint"] and m["fingerprint"] == q["fingerprint"]:
+            return "same page content"
+    return None
+
+
+def registry_near_collision(activity: dict, spec: dict | None, others: list[dict]) -> str | None:
+    """An exact repeat, or the same activity type with >= 80% of the same pictures/words (rendered gate rule)."""
+    hit = registry_collision(activity, spec, others)
+    if hit:
+        return hit
+    m = delivered_signature(activity, spec)
+    mt = set(_content_tokens(m["tokens"]))
+    for q in others:
+        if m["type"] and m["type"] == q["type"]:
+            qt = set(_content_tokens(q["tokens"]))
+            if mt and qt and len(mt & qt) / len(mt | qt) >= 0.8:
+                return "similar page content"
+    return None
+
+
+def other_store_type_art(content: dict | None = None) -> set[tuple[str, str]]:
+    return {(r["type"], r["lead_art"]) for r in other_store_pages(content) if r["type"] and r["lead_art"]}
+
+
+def other_store_titles(content: dict | None = None) -> set[str]:
+    return {r["ntitle"] for r in other_store_pages(content) if r["ntitle"]}

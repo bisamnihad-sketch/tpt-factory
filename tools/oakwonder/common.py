@@ -329,3 +329,99 @@ def use_store(store_id: str | None):
         yield
     finally:
         _STORE_ID.reset(token)
+
+
+# ---------------------------------------------------------------- per-store slices (Step 2 uniqueness, Dec 2026)
+# Phase 1 mixed the store into the random seeds, but every store still drew from the same full picture pools and word
+# banks, so two stores building one niche kept landing on the same pictures and words. Each store now gets its own
+# deterministic PRIMARY slice of every pool: the items are ranked by crc32(store | salt | item) and the first ~60%
+# are the store's slice. Generators draw from the slice first and fall back to the rest of the pool only when a page
+# needs more items than the slice holds. Same store -> same slice, always.
+import math as _math
+import zlib as _zlib
+
+SLICE_FRACTION = 0.6
+SLICE_MIN = 4
+
+
+def _store_rank(item, salt: str, store: str) -> int:
+    return _zlib.crc32(f"{store}|{salt}|{item}".encode())
+
+
+def store_order(items, salt: str = "pool", store: str | None = None) -> list:
+    """The pool in this store's own deterministic order (duplicates removed, first occurrence kept)."""
+    sid = store_identity(store)
+    uniq = list(dict.fromkeys(items))
+    return sorted(uniq, key=lambda x: (_store_rank(x, salt, sid), str(x)))
+
+
+def store_slice(items, salt: str = "pool", store: str | None = None, fraction: float = SLICE_FRACTION,
+               minimum: int = SLICE_MIN) -> tuple[list, list]:
+    """(primary slice, rest) of `items` for this store."""
+    ordered = store_order(items, salt, store)
+    if len(ordered) <= minimum:
+        return ordered, []
+    n = min(len(ordered), max(minimum, int(_math.ceil(len(ordered) * fraction))))
+    return ordered[:n], ordered[n:]
+
+
+def store_prefer(items, salt: str = "pool", store: str | None = None) -> list:
+    """The store's primary slice followed by the rest of the pool."""
+    primary, rest = store_slice(items, salt, store)
+    return primary + rest
+
+
+def store_slice_size(items, fraction: float = SLICE_FRACTION, minimum: int = SLICE_MIN) -> int:
+    n = len(list(dict.fromkeys(items)))
+    if n <= minimum:
+        return n
+    return min(n, max(minimum, int(_math.ceil(n * fraction))))
+
+
+class StoreRandom:
+    """random.Random proxy: sampling STRINGS (words, picture names) draws from this store's primary slice of the
+    population first, and only reaches the rest of the population when the slice is smaller than the sample.
+    Numbers, letters and ranges are sampled exactly as before, so grade number limits never change."""
+
+    def __init__(self, rng, salt: str = "words"):
+        self._rng = rng
+        self._salt = salt
+
+    def __getattr__(self, name):
+        return getattr(self._rng, name)
+
+    def sample(self, population, k, **kw):
+        try:
+            pop = list(population)
+        except TypeError:
+            return self._rng.sample(population, k, **kw)
+        if (not kw and isinstance(k, int) and 0 < k < len(pop) and len(set(map(str, pop))) == len(pop)
+                and all(isinstance(x, str) and x and not x.isdigit() and len(x) > 1
+                        and " " not in x and "{" not in x for x in pop)):
+            # single tokens only (words, picture names). Sentence templates and phrases keep their own rules,
+            # e.g. sentence_build accepts 3-6 words and a store slice must not force a 7-word template.:
+            pref = store_prefer(pop, self._salt)
+            size = store_slice_size(pop)
+            primary = pref[:size]
+            if len(primary) >= k:
+                return self._rng.sample(primary, k)
+        return self._rng.sample(population, k, **kw)
+
+
+_VOICE_ANGLES = [
+    ("a cozy family morning at home", ["Mia", "Ben", "Grandma", "Leo"], ["the kitchen", "the living room", "the garden"]),
+    ("a busy day at school with friends", ["Nora", "Sam", "Ms. Lee", "Omar"], ["the classroom", "the playground", "the school library"]),
+    ("an outdoor adventure with a pet", ["Lily", "Max", "Theo", "Ruby"], ["the park", "the pond", "the backyard"]),
+    ("helping and sharing in the neighborhood", ["Zoe", "Eli", "Mr. Kim", "Ana"], ["the corner shop", "the neighbor's yard", "the town square"]),
+    ("a curious child discovering how things work", ["Ivy", "Finn", "Dad", "Jade"], ["the workshop", "the farm", "the museum"]),
+    ("a weekend trip with family", ["Ava", "Noah", "Grandpa", "Lila"], ["the lake", "the campsite", "the train station"]),
+]
+
+
+def store_voice(store: str | None = None) -> dict:
+    """This store's deterministic story angle, character names and settings (for draft prompts)."""
+    sid = store_identity(store)
+    angle, names, places = _VOICE_ANGLES[_zlib.crc32(f"voice|{sid}".encode()) % len(_VOICE_ANGLES)]
+    names = store_order(names, "voice-names", sid)
+    places = store_order(places, "voice-places", sid)
+    return {"store": sid, "angle": angle, "names": names, "settings": places}

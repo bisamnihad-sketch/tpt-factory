@@ -194,16 +194,40 @@ def skeletons(term: str, grade: str, pages: int, notes: str = "", retry=False) -
     c0 = {"slug": "bp-planner", "grades": [grade], "grade": grade, "activities": []}
     catalogue = VY.peers(Path("/nonexistent") / "bp-planner", c0)
     taken = {CO.norm_title(x) for x in BPL._own(band)[0]}
+    # Step 2: pages OTHER stores already delivered. Their titles and (type, lead picture) pairs are deprioritized.
+    try:
+        others = CO.other_store_pages({"grades": [grade]})
+    except Exception:  # noqa: BLE001 - the registry is an optimisation, never a reason to fail planning
+        others = []
+    other_pairs = {(r["type"], r["lead_art"]) for r in others if r.get("type") and r.get("lead_art")}
+    taken |= {r["ntitle"] for r in others if r.get("ntitle")}
     out, avoid = [], []
     for k, focus in enumerate(FOCI):
         types = plan_mix(term, grade, pages, focus, avoid, catalogue, retry=retry)
         avoid.append(set(types))
         subj = max(("math", "ela", "readiness"), key=lambda s: sum(1 for t in types if _subject_of(t) == s))
-        start = _h(term, grade, focus) % max(1, len(pics)) if pics else 0
-        pool = pics[start:] + pics[:start]
+        from .common import store_prefer
+        # Step 2: this store's own primary slice of the theme pictures leads; the rest is the fallback.
+        pics = store_prefer(pics, salt=f"pictures|{theme}") if pics else pics
+        from .common import store_slice_size
+        n_primary = store_slice_size(pics) if pics else 0
+        primary, fallback = pics[:n_primary], pics[n_primary:]
+        start = _h(term, grade, focus) % max(1, len(primary)) if primary else 0
+        pool = primary[start:] + primary[:start] + fallback     # primary slice first, the rest only as fallback
         acts = []
+        used_art: set[str] = set()
         for i, t in enumerate(types):
-            a = {"type": t, "art": pool[i % len(pool)] if pool else "", "kind": BPL.kind_of(t),
+            art = pool[i % len(pool)] if pool else ""
+            if pool and other_pairs:
+                # pick the first picture (in this store's order) whose (type, picture) no other store delivered
+                for j in range(len(pool)):
+                    cand = pool[(i + j) % len(pool)]
+                    if (t, cand) not in other_pairs and cand not in used_art:
+                        art = cand
+                        break
+            if art:
+                used_art.add(art)
+            a = {"type": t, "art": art, "kind": BPL.kind_of(t),
                  "standard": RB.standard_for(t, band),
                  "why_this_level": f"{RB.describe(t).capitalize()}: on-grade practice for {RB.GRADE_LABEL.get(band, grade)}."}
             acts.append(a)

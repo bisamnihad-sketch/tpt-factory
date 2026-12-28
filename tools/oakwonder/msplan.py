@@ -785,7 +785,9 @@ def page_title(activity: dict, family: str, theme: str) -> str:
     generic = f"{TH.LABEL.get(theme, '')} {FAMILY_TITLE[family]}".strip()
     if re.search(r"^trac(e|ing)\b", t, re.I) and family == "sentences":       # "Trace the Mitten Sentence" -> the page builds it
         t = re.sub(r"^trac(e|ing)( and \w+)?", "Build", t, flags=re.I)
-    if not t or re.search(r"\btrac", t, re.I) or len(t) > 60:
+    # "Trace" inside a science title ("Flower Roots: Trace the Water Path") is not a tracing worksheet.
+    tracing_title = bool(re.search(r"\btrac", t, re.I)) and family != "science"
+    if not t or tracing_title or len(t) > 60:
         return generic
     # The activity's own specific title is the name the seller approved in the blueprint ("Fish Sentence-to-Picture
     # Match", "Teddy Bear Story Order: Read and Retell"). Keep it even when it is a little over 38 characters or does

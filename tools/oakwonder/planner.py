@@ -28,7 +28,10 @@ FOCI = ("primary", "second", "gaps")
 
 
 def _h(*parts) -> int:
-    return zlib.crc32("|".join(str(p) for p in parts).encode())
+    # the store identity is part of every seed: two stores asking for the same term/grade/pages get different mixes,
+    # orders and pictures, while one store always gets the same plans (Phase 1 uniqueness)
+    from .common import store_identity
+    return zlib.crc32("|".join([store_identity()] + [str(p) for p in parts]).encode())
 
 
 def _theme(term: str, notes: str = "") -> tuple[str, list[str]]:

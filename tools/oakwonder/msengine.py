@@ -913,6 +913,82 @@ def g_legacy(ctx, block, title, **kw):
     raise ValueError(block)
 
 
+
+def _match_pics(ctx, k):
+    pics = [p for p in ctx.pics(lambda p: bool(ctx.name(p)) and " " not in ctx.name(p))]
+    pics = list(dict.fromkeys(pics))
+    if len({ctx.name(p) for p in pics}) < k:
+        raise ValueError("sentence match: too few named pictures")
+    out, names = [], set()
+    for p in ctx.rng.sample(pics, len(pics)):
+        if ctx.name(p) in names:
+            continue
+        names.add(ctx.name(p)); out.append(p)
+        if len(out) == k:
+            break
+    return out
+
+
+def _sentence_for(form, name):
+    art = "an" if name[:1] in "aeiou" else "a"
+    return {"has": f"I have {art} {name}.", "see_a": f"I see {art} {name}."}.get(form, f"I see the {name}.")
+
+
+def g_sentence_match(ctx, title, n=3, form="the", size=30, row_h=42):
+    """Read each sentence, draw a line to its picture. Uses the activity's drafted pairs when it has them."""
+    k = bv(n, ctx.band)
+    drafted = []
+    prm = (ctx.activity or {}).get("params") or {}
+    for it in (prm.get("pairs") or prm.get("sentences") or []) if isinstance(prm, dict) else []:
+        if isinstance(it, dict) and it.get("art") and (it.get("sentence") or it.get("text")):
+            drafted.append((str(it.get("sentence") or it.get("text")).strip(), str(it["art"])))
+    drafted = [(snt, art) for snt, art in drafted if _exists_pic(art)]
+    if len(drafted) >= 2 and len({a for _, a in drafted}) == len(drafted):
+        left = [snt for snt, _ in drafted[:4]]
+        pics = [a for _, a in drafted[:4]]
+    else:
+        pics = _match_pics(ctx, k)
+        left = [_sentence_for(form, ctx.name(p)) for p in pics]
+    m = len(pics)
+    order = _shuffle_off(ctx.rng, list(range(m)), list(range(m)))
+    right = [None] * m
+    for i, j in enumerate(order):
+        right[j] = {"obj": pics[i], "word": _noun_of(left[i], pics[i])}
+    if m >= 4:
+        row_h, size = min(row_h, 28), min(size, 22)
+    return {"type": "match_pairs", "kind": "sentence", "wide": True, "left_w": 230, "right_w": 90,
+            "title": title, "row_h": row_h, "size": size, "left": left, "pairs": order, "right": right}
+
+
+def _noun_of(sentence, pic):
+    from .msblocks import _name
+    return _name(pic)
+
+
+def _exists_pic(n):
+    return any((Path(d) / f"{n}.png").is_file() for d in MS.CLIP_DIRS)
+
+
+def g_sentence_pick(ctx, title, n=2, size=34):
+    """Read a sentence and circle the picture it names."""
+    from .msblocks import _name
+    k = bv(n, ctx.band)
+    pics = _match_pics(ctx, 3 * k)
+    items = []
+    for i in range(k):
+        group = pics[3 * i:3 * i + 3]
+        if len(group) < 3:
+            break
+        ans = group[0]
+        choices = list(group)
+        ctx.rng.shuffle(choices)
+        items.append({"sentence": f"I see the {_name(ans)}.", "choices": choices, "answer": ans})
+    if not items:
+        raise ValueError("sentence pick: too few pictures")
+    return {"type": "sentence_pick", "title": title, "items": items, "size": size}
+
+
+from pathlib import Path
 GENERATORS = {name[2:]: fn for name, fn in dict(globals()).items() if name.startswith("g_") and callable(fn)}
 GENERATORS.update(PZ.GENERATORS)       # sudoku, crossword, word_scramble, cryptogram, hidden_pics, spot_diff, logic_grid
 
@@ -1135,6 +1211,12 @@ SKILLS.update({
     "spot_difference": {"title": "Spot the Difference", "rx": r"differen|spot", "layout": "single",
                         "meta": (["Look", "Compare", "Circle", "Grow"], "What changed?", "Look closely!", "You are a super spotter!", "Little hoots … Big thinkers"),
                         "sections": {"_": [S("spot_diff", "<b>Spot</b> the differences. <b>Circle</b> them in the second picture.")]}},
+    "read_match": {"title": "Read and Match", "rx": r"read and match|sentence", "meta": (["Read", "Match", "Check", "Grow"], "Read each sentence!", "Find its picture!", "You are a reading superstar!", "Little hoots … Big readers"),
+                    "sections": {"_": [S("sentence_match", "<b>Read</b> each sentence. Draw a line to its picture.", n=3),
+                                       S("sentence_match", "<b>Read</b> and match again.", n=3, form="has"),
+                                       S("sentence_pick", "<b>Read</b> the sentence. <b>Circle</b> its picture.", n=2),
+                                       S("sentence_match", "<b>Match</b> each sentence to its picture.", n=3, form="see_a"),
+                                       S("sentence_pick", "<b>Read</b> the sentence. <b>Circle</b> the picture it names.", n=1)]}},
     "logic_puzzle": {"title": "Logic Puzzle", "rx": r"logic", "layout": "single",
                      "meta": (["Read", "Think", "Mark", "Grow"], "Use the clues!", "Think it through!", "You are a logic superstar!", "Little hoots … Big thinkers"),
                      "sections": {"_": [S("logic_grid", "<b>Read</b> the clues. <b>Mark</b> the box that matches each person.")]}},
@@ -1157,7 +1239,9 @@ TYPE_SKILL = {
     "picture_graph": "graphs", "read_bar_graph": "graphs", "measure_length": "measurement", "count_money": "money", "arrays": "arrays",
     # PreK answers by tracing, circling, matching or drawing: its word pages use the prek_words preset
     "trace_words": {"prek": "prek_words"}, "trace_and_copy_words": {"prek": "prek_words"}, "trace_sentences": {"prek": "prek_words"},
-    "label_picture": {"prek": "prek_words", "2": "labels"},
+    "label_picture": {"prek": "prek_words", "k": "labels", "1": "labels", "2": "labels"},
+    # K/1st read_and_match used to fall into the CVC family (missing vowels, sound boxes); it is sentence-to-picture matching
+    "read_and_match": {"k": "read_match", "1": "read_match"},
     "missing_numbers": {"2": "place_value"}, "compare_quantities": {"2": "place_value"},
     # puzzle types: the one-big-puzzle layout. Types a band cannot read or reason out are left out of that band (no PreK crossword).
     "sudoku": "sudoku", "picture_sudoku": "sudoku", "number_sudoku": "sudoku",

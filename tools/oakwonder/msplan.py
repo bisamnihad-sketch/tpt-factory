@@ -923,6 +923,116 @@ def section_override(sections) -> list | None:
     return dicts or None
 
 
+
+def _pic_ok(n) -> bool:
+    return bool(n) and _exists(str(n))
+
+
+def apply_drafted_lead(activity: dict, secs: list[dict]) -> bool:
+    """Put the drafted params into the page's lead section, so the content the draft wrote is what prints.
+
+    Only the lead section is rewritten, and only when the drafted data fits that section's shape; anything that does not
+    fit leaves the generated section as it was (the page is validated afterwards either way)."""
+    prm = activity.get("params") if isinstance(activity.get("params"), dict) else {}
+    if not prm or not secs:
+        return False
+    t = str(activity.get("type") or "")
+    lead = secs[0]
+    items = [x for x in (prm.get("items") or []) if isinstance(x, dict)]
+    try:
+        if t == "label_picture" and items:
+            pics = [x["art"] for x in items if _pic_ok(x.get("art"))]
+            pics = list(dict.fromkeys(pics))[:4]
+            if len(pics) >= 2:
+                idx = next((i for i, s in enumerate(secs) if s.get("type") == "label_pics"), None)
+                if idx is not None:
+                    secs[idx] = dict(secs[idx], pics=pics, cols=2)
+                    if idx != 0:
+                        secs.insert(0, secs.pop(idx))
+                    return True
+        if t in ("count_and_write",) and lead.get("type") == "count_write":
+            its = [{"obj": x["art"], "n": int(x["count"])} for x in items if _pic_ok(x.get("art")) and isinstance(x.get("count"), int) and 1 <= x["count"] <= 10]
+            if len(its) >= 2:
+                lead["items"] = its[:3]; return True
+        if t == "count_and_circle" and lead.get("type") == "count_circle":
+            its = []
+            for x in items:
+                ch = [c for c in (x.get("choices") or []) if isinstance(c, int)]
+                if _pic_ok(x.get("art")) and isinstance(x.get("count"), int) and x["count"] in ch and len(ch) >= 2:
+                    its.append({"obj": x["art"], "n": x["count"], "choices": ch[:3]})
+            if len(its) >= 2:
+                lead["items"] = its[:3]; return True
+        if t == "subtraction_crossout" and lead.get("type") == "take_away":
+            its = [{"obj": x["art"], "n": int(x["total"]), "k": int(x["take_away"])}
+                   for x in items if _pic_ok(x.get("art")) and isinstance(x.get("total"), int) and isinstance(x.get("take_away"), int)
+                   and 0 < x["take_away"] < x["total"] <= 10]
+            if len(its) >= 2:
+                lead["items"] = its[:3]; return True
+        if t == "addition_pictures" and lead.get("type") == "add_pictures":
+            its = [{"obj": x["art"], "a": int(x["a"]), "b": int(x["b"])}
+                   for x in items if _pic_ok(x.get("art")) and isinstance(x.get("a"), int) and isinstance(x.get("b"), int)
+                   and x["a"] > 0 and x["b"] > 0 and x["a"] + x["b"] <= 20]
+            if len(its) >= 2:
+                lead["items"] = its[:3]; return True
+        if t == "ten_frames" and lead.get("type") == "ten_frame":
+            ns = [x["count"] for x in items if isinstance(x.get("count"), int) and 1 <= x["count"] <= 10]
+            if len(ns) >= 2:
+                lead["rows"] = [{"n": n, "mode": "read" if i == len(ns[:3]) - 1 else "fill"} for i, n in enumerate(ns[:3])]
+                return True
+        if t == "number_bonds" and lead.get("type") == "number_bond":
+            bonds = []
+            for x in items:
+                w, p1, p2 = x.get("whole"), x.get("part1"), x.get("part2")
+                miss = str(x.get("missing") or "")
+                if isinstance(p1, int) and isinstance(p2, int):
+                    w = p1 + p2 if not isinstance(w, int) else w
+                if not (isinstance(w, int) and isinstance(p1, int)) and isinstance(w, int) and isinstance(p2, int):
+                    p1 = w - p2
+                if isinstance(w, int) and isinstance(p1, int) and 0 < p1 < w <= 20:
+                    blank = "whole" if miss == "whole" else (1 if miss == "part2" else 0)
+                    bonds.append({"whole": w, "parts": [p1, w - p1], "blank": blank})
+            if len(bonds) >= 2:
+                lead["items"] = bonds[:2]; return True
+        if t == "missing_numbers" and lead.get("type") == "missing_number":
+            rows = []
+            for r in prm.get("rows") or []:
+                if not isinstance(r, list) or len(r) < 3:
+                    continue
+                known = [(i, v) for i, v in enumerate(r) if isinstance(v, int)]
+                if len(known) < 2:
+                    continue
+                (i0, v0), (i1, v1) = known[0], known[1]
+                if (v1 - v0) % (i1 - i0):
+                    continue
+                step = (v1 - v0) // (i1 - i0)
+                start = v0 - i0 * step
+                if step < 1 or any(isinstance(v, int) and v != start + i * step for i, v in enumerate(r)):
+                    continue
+                blanks = [i for i, v in enumerate(r) if v is None]
+                if blanks:
+                    rows.append({"start": start, "step": step, "n": len(r), "blanks": blanks})
+            if len(rows) >= 2:
+                lead["rows"] = rows[:3]; return True
+        if t in ("letter_sound_write", "beginning_sound"):
+            idx = next((i for i, s in enumerate(secs) if s.get("type") == "beginning_sound" and s.get("mode") == "write"), None)
+            pics = [x["art"] for x in items if _pic_ok(x.get("art"))]
+            pics = list(dict.fromkeys(pics))
+            if idx is not None and len(pics) >= 3:
+                secs[idx] = dict(secs[idx], items=[{"obj": p} for p in pics[:4]])
+                return True
+        if t == "syllable_clap":
+            idx = next((i for i, s in enumerate(secs) if s.get("type") == "clap"), None)
+            pics = [x["art"] for x in items if _pic_ok(x.get("art"))]
+            pics = list(dict.fromkeys(pics))
+            if idx is not None and len(pics) >= 3 and isinstance(secs[idx].get("items"), list):
+                old = secs[idx]["items"]
+                if old and isinstance(old[0], dict) and "obj" in old[0]:
+                    secs[idx] = dict(secs[idx], items=[dict(old[i % len(old)], obj=p) for i, p in enumerate(pics[:len(old)])])
+                    return True
+    except (KeyError, TypeError, ValueError):
+        return False
+    return False
+
 def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, brand: str = "Oak & Wonder Studio") -> dict:
     band = band_of(content.get("grade") or content.get("grades"))
     theme = TH.detect(content.get("title", ""), content.get("term", ""), content.get("slug", ""), content.get("theme", ""))
@@ -976,6 +1086,8 @@ def spec_for(activity: dict, content: dict, index: int, family: str, seed: int, 
             secs = _focus(at, rng, band, P, secs)     # the type's own lead block (only inside its own family)
     else:
         secs = E.build_sections(family, E.Ctx(rng, band, P, theme, activity), own_sections)
+    if not own_sections:
+        apply_drafted_lead(activity, secs)
     tag, bl, br, line, motto = META[family]
     if band == 'k' and activity.get('type') == 'read_and_match':
         tag, bl, br, line, motto = META['reading']
@@ -1031,7 +1143,10 @@ def plan(activity: dict, content: dict, index: int = 0, brand: str = "Oak & Wond
     fam = family_for(activity, band)
     if fam is None:
         return None
-    base = zlib.crc32(f'{content.get("slug", "")}|{index}|{activity.get("title", "")}'.encode()) + salt * 104729
+    from .common import store_identity
+    # the store is part of the seed: two stores building the same slug/page get different numbers, words and pictures
+    store = store_identity(content.get("store_id") or None)
+    base = zlib.crc32(f'{store}|{content.get("slug", "")}|{index}|{activity.get("title", "")}|'.encode()) + salt * 104729
     last = []
     for t in range(tries):
         try:

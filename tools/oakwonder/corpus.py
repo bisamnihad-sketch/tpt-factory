@@ -288,3 +288,109 @@ def main(argv=None):
 if __name__ == "__main__":
     import sys
     sys.exit(main())
+
+
+# ---------------------------------------------------------------- rendered cross-store repeats (Phase 1, Dec 2026)
+_SKIP_KEYS = {"title", "brand", "header", "footer", "tagline", "motto", "bubble_left", "bubble_right", "decor", "mascot",
+              "product_art", "neutral_pictures", "theme", "family", "size", "cap", "row_h", "left_w", "right_w", "span", "num",
+              "h", "flex", "wide", "max_words"}
+
+
+def _tokens(x, out: list, key: str = "") -> None:
+    if key in _SKIP_KEYS:
+        return
+    if isinstance(x, dict):
+        for k, v in x.items():
+            _tokens(v, out, k)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            _tokens(v, out, key)
+    elif isinstance(x, bool) or x is None:
+        return
+    elif isinstance(x, (int, float)):
+        out.append(str(x))
+    elif isinstance(x, str):
+        s = re.sub(r"<[^>]+>", " ", x).lower()
+        out.extend(re.findall(r"[a-z0-9']+", s))
+
+
+def page_signature(activity: dict, spec: dict | None) -> dict:
+    """What a buyer sees on one activity page: its printed title and the pictures / words / numbers on it.
+    Multi-section pages are read from the rendered spec (pages/aNN.json); classic pages from the drafted params,
+    which is exactly what the classic renderer draws."""
+    toks: list = []
+    if spec:
+        _tokens(spec.get("rows") or [], toks)
+        title = spec.get("title") or activity.get("title") or ""
+    else:
+        _tokens(activity.get("params") or {}, toks)
+        title = activity.get("title") or ""
+    return {"type": activity.get("type") or "", "title": title, "ntitle": norm_title(title), "tokens": sorted(set(toks))}
+
+
+def _content_tokens(toks: list) -> list:
+    """Pictures and words only: number ranges are shared by every counting page and do not show repeated content."""
+    return [x for x in toks if not x.isdigit()]
+
+
+def _similar(a: list, b: list) -> float:
+    sa, sb = set(a), set(b)
+    return len(sa & sb) / len(sa | sb) if sa and sb else 0.0
+
+
+def _peer_pages(folder: Path | None):
+    caller = _caller_workspace(folder)
+    for p in packets():
+        if caller != "owner" and p["workspace"] == caller:
+            continue                      # a store may repeat itself; this gate is about OTHER stores
+        if caller == "owner" and p["workspace"] == "owner":
+            continue
+        d = Path(p["path"])
+        try:
+            c = json.loads((d / "content.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        pages = []
+        for i, a in enumerate(c.get("activities") or []):
+            spec = None
+            f = d / "pages" / f"a{i + 1:02d}.json"
+            if f.is_file():
+                try:
+                    spec = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    spec = None
+            pages.append(page_signature(a, spec))
+        yield p, pages
+
+
+def rendered_repeats(content: dict, folder: Path, specs: dict | None = None) -> list[dict]:
+    """Pages of this build that repeat a page another store already ships (same printed title, or same activity type
+    with at least 80% of the same pictures/words/numbers on the rendered page)."""
+    folder = Path(folder)
+    mine_slug = {_base(content.get("slug") or folder.name), _base(content.get("rebuild_of") or "")} - {""}
+    band = norm_band(content.get("grades") or content.get("grade"))
+    mine = []
+    for i, a in enumerate(content.get("activities") or []):
+        sp = (specs or {}).get(i)
+        if sp is None:
+            f = folder / "pages" / f"a{i + 1:02d}.json"
+            if f.is_file():
+                try:
+                    sp = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    sp = None
+        mine.append(page_signature(a, sp))
+    peers = [(p, pages) for p, pages in _peer_pages(folder) if p["base"] not in mine_slug and (not band or not p["band"] or band & p["band"])]
+    out = []
+    for i, m in enumerate(mine, 1):
+        for p, pages in peers:
+            hit = None
+            for q in pages:
+                if m["ntitle"] and m["ntitle"] == q["ntitle"]:
+                    hit = "title"; break
+                if m["type"] and m["type"] == q["type"] and _similar(_content_tokens(m["tokens"]), _content_tokens(q["tokens"])) >= 0.8:
+                    hit = "same page content"; break
+            if hit:
+                out.append({"i": i, "title": m["title"], "why": hit, "same_as": p["slug"]})
+                break
+    return out

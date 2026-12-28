@@ -117,6 +117,43 @@ Your previous JSON:
 {previous}"""
 
 
+
+def unsupported_subject(term: str, notes: str = "") -> str:
+    """The subject a term asks for that no page type teaches (science, social studies), else "".
+    'science of reading' is reading, not science. A term that also names math or ELA keeps that subject."""
+    t = f"{term or ''} {notes or ''}".lower()
+    t = re.sub(r"science of reading|reading science", " reading ", t)
+    hit = re.search(r"\b(science|scientific|stem|biology|life cycles?|habitats?|animals? habitats?|"
+                    r"social studies|community helpers|geography|civics)\b", t)
+    if not hit:
+        return ""
+    if re.search(MQA.ELA_WORDS_RX + "|" + MQA.MATH_WORDS_RX, str(term or ""), re.I):
+        return ""
+    word = hit.group(1)
+    return "social studies" if word in ("social studies", "community helpers", "geography", "civics") else "science"
+
+
+def clean_picture_titles(bp: dict) -> None:
+    """No raw picture keys in titles: 'Tree_Pine Picture Graph' -> 'Tree Picture Graph', 'Add the Walruss' -> 'Add the Walruses'."""
+    from . import mstheme as TH
+    def fix(text: str) -> str:
+        t = str(text or "")
+        def rep(m):
+            key = m.group(0).lower()
+            name = TH.NAMES.get(key) or key.replace("_", " ")
+            return name[:1].upper() + name[1:] if m.group(0)[:1].isupper() else name
+        t = re.sub(r"\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b", rep, t)
+        t = re.sub(r"\b([Ww])alruss\b", lambda m: m.group(1) + "alruses", t)
+        t = re.sub(r"\b([A-Za-z]*[^aeiou\sA-Z])ss\b", lambda m: m.group(1) + "ses" if m.group(1).lower().endswith(("rus", "bus")) else m.group(0), t)
+        t = re.sub(r"\bCvc\s+(bed|hat|hatpic)s?\b", lambda m: m.group(1).replace("hatpic", "hat").capitalize() + ("s" if m.group(0).lower().endswith("s") and not m.group(0).lower().endswith("ss") else ""), t, flags=re.I)
+        t = re.sub(r"\b([A-Za-z]+[^s\s])s\b", lambda m: m.group(1) + "es" if m.group(1).lower().endswith(("sh", "ch", "x", "ss")) else m.group(0), t)
+        return t
+    if bp.get("name"):
+        bp["name"] = fix(bp["name"])
+    for a in bp.get("activities") or []:
+        if a.get("title"):
+            a["title"] = fix(a["title"])
+
 def band_of(grade: str) -> str:
     b = CO.norm_band([grade])
     return next(iter(b)) if b else "k"
@@ -188,6 +225,12 @@ def capacity_for(term: str, grades, pages: int) -> dict:
     """Estimate maximum activity pages supported by current renderers for (term, grades)."""
     t = str(term or "").strip()
     glist = list(grades) if isinstance(grades, (list, tuple, set)) else [grades]
+    _uns = unsupported_subject(t)
+    if _uns:
+        return {"ok": False, "pages": p_req if (p_req := max(1, int(pages or 1))) else 1, "suggested_pages": None,
+                "unsupported_subject": _uns,
+                "warning": f"'{t}' asks for {_uns}, but this builder has no {_uns} page types (only math, literacy, writing and readiness). "
+                            f"Change the order to a math or literacy topic for this grade."}
     bands = sorted(CO.norm_band(glist)) or ["k"]
     p_req = max(1, int(pages or 1))
     is_writing = bool(_WRITING_TERM_RX.search(t))
@@ -809,8 +852,16 @@ def _ask(prompt: str, ask=None) -> dict:
 
 
 def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: bool = False,
+             ask=None, fetch=None, retry=False, store=None, store_id=None) -> dict:
+    """Three checked blueprints for one order. `ask` / `fetch` are injectable for tests.
+    `store_id` (the seller's user id) seeds the code planner so two stores get different plans for the same order."""
+    from .common import use_store
+    with use_store(store_id):
+        return _generate(term, grade, pages, notes, refresh, ask, fetch, retry, store)
+
+
+def _generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: bool = False,
              ask=None, fetch=None, retry=False, store=None) -> dict:
-    """Three checked blueprints for one order. `ask` / `fetch` are injectable for tests."""
     from . import themestore as _TS
     holiday = _TS.blocked(term, notes)
     if holiday:                                 # owner rule: no products for prohibited holidays (themestore.BLOCKLIST)
@@ -915,6 +966,10 @@ def generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: b
                 (g.get('render') or {}).get('state')=='error'):
             bp.pop('competitiveness', None)
             bp['ok'] = False
+    for bp in g.get("blueprints") or []:
+        clean_picture_titles(bp)
+    for bp in g.get("dropped") or []:
+        clean_picture_titles(bp)
     return classic_view(g)
 
 

@@ -1818,7 +1818,88 @@ def _plan_ms_pages(C: dict, content_dir: Path, out: Path, check: bool = True) ->
                     h = qd / f"a{i + 1:02d}{'-key' if key else ''}.html"
                     h.write_text(MS.render_page(sp, key, 0), encoding="utf-8")
         (sd / f"a{i + 1:02d}.json").write_text(json.dumps(sp, indent=1, ensure_ascii=False), encoding="utf-8")
+    _rendered_repeat_gate(C, content_dir, specs, out)
     return specs
+
+
+def _rendered_repeat_gate(C: dict, content_dir: Path, specs: dict, out: Path | None = None) -> None:
+    """Phase 1: a new packet may not ship pages that repeat another store's pages, judged on what is rendered.
+    Rebuilds (rebuild_of) keep their existing pages and are not gated. OW_RENDERED_REPEAT_GATE=0 turns it off."""
+    import os as _os
+    if C.get("rebuild_of") or _os.environ.get("OW_RENDERED_REPEAT_GATE", "1") == "0":
+        return
+    try:
+        from . import corpus as CO
+        if CO.exempt(Path(content_dir)):
+            return                              # legacy packets only warn, as before
+        reps = CO.rendered_repeats(C, Path(content_dir), specs)
+    except Exception as e:                      # noqa: BLE001 - the catalogue being unreadable never stops a build
+        _page_note(Path(content_dir), f"cross-store repeat check skipped: {e}")
+        return
+    if specs:
+        reps = _repair_rendered_repeats(C, Path(content_dir), specs, reps)
+        if out is not None:
+            for i, sp in specs.items():
+                f = Path(out) / "pages" / f"a{i + 1:02d}.json"
+                if f.parent.is_dir():
+                    f.write_text(json.dumps(sp, indent=1, ensure_ascii=False), encoding="utf-8")
+    titles = [r for r in reps if r["why"] == "title"]
+    content = [r for r in reps if r["why"] != "title"]
+    if titles or len(content) > CO.MAX_TYPE_ART_REPEATS:
+        raise ContentError([f"activity #{r['i']} '{r['title']}' repeats a page another store already ships ({r['why']}, {r['same_as']}); "
+                            "give this page its own title and content" for r in (titles + content)])
+    for r in reps:
+        _page_note(Path(content_dir), f"activity #{r['i']} '{r['title']}' repeats a page another store ships ({r['why']})")
+
+
+def _repair_rendered_repeats(C: dict, content_dir: Path, specs: dict, reps: list) -> list:
+    """Re-plan multi-section pages that repeat another store (fresh seed), and give a repeated printed title a
+    different family title. Returns the repeats that are still there."""
+    from . import corpus as CO, msplan as MSP
+    if not reps:
+        return reps
+    sd = None
+    for r in list(reps):
+        i = r["i"] - 1
+        a = (C.get("activities") or [])[i]
+        if r["why"] != "title" and i in specs:
+            for salt in range(4, 12):
+                try:
+                    cand = MSP.plan(a, C, i, brand=STUDIO, salt=salt)
+                except Exception:               # noqa: BLE001
+                    continue
+                if not cand:
+                    break
+                trial = dict(specs); trial[i] = cand
+                again = CO.rendered_repeats(C, content_dir, trial)
+                if not any(x["i"] == r["i"] for x in again):
+                    specs[i] = cand
+                    _page_note(content_dir, f"activity #{r['i']} was re-planned so it no longer repeats another store")
+                    break
+    reps = CO.rendered_repeats(C, content_dir, specs)
+    for r in [x for x in reps if x["why"] == "title"]:
+        i = r["i"] - 1
+        sp = specs.get(i)
+        if not sp:
+            continue
+        fam = sp.get("family", "")
+        taken = {CO.norm_title(s.get("title") or "") for s in specs.values()}
+        for cand in [c.replace("{T}", "").replace("  ", " ").strip() for c in MSP._titles_for(fam)]:
+            if not cand or CO.norm_title(cand) in taken:
+                continue
+            old_title = sp.get("title")
+            sp["title"] = cand
+            if isinstance(sp.get("header"), dict):
+                sp["header"]["title"] = cand
+            again = CO.rendered_repeats(C, content_dir, specs)
+            if not any(x["i"] == r["i"] and x["why"] == "title" for x in again):
+                _page_note(content_dir, f"activity #{r['i']} title '{old_title}' repeated another store; retitled '{cand}'")
+                break
+            sp["title"] = old_title
+            if isinstance(sp.get("header"), dict):
+                sp["header"]["title"] = old_title
+    reps = CO.rendered_repeats(C, content_dir, specs)
+    return reps
 
 
 def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bool = True, order: str | None = None) -> dict:
@@ -1837,6 +1918,8 @@ def build(content_path: Path, out: Path, cover_png: Path | None = None, gate: bo
     use_tpl = active_tpl.get("id", "classic-default") != "classic-default"
     style = page_style(C)
     ms_specs = plan_ms_pages(C, Path(content_path).parent, out) if style == "multisection" else {}
+    if style != "multisection":
+        _rendered_repeat_gate(C, Path(content_path).parent, {})
     if ms_specs:
         from . import multisection as MS
     pages, TOC, ACTS = ["", "", ""], [], []

@@ -282,3 +282,50 @@ def test_stamp(im, text="TEST PLACEHOLDER - NOT FOR SALE"):
     except Exception: f = ImageFont.load_default()
     d.text((im.width * 0.06, im.height * 0.44), text, fill=(214, 40, 40, 200), font=f)
     return Image.alpha_composite(im, lay.rotate(25, center=(im.width / 2, im.height / 2)))
+
+
+# ---------------------------------------------------------------- store identity (Phase 1 uniqueness, Dec 2026)
+# Two sellers who queue the same term, grade and page count used to get the same blueprint plans and the same
+# multi-section pages, because every deterministic seed was built from the term, grade, slug and title only.
+# store_identity() names the store a plan or page is made for, so each store gets its own deterministic variant.
+import contextlib as _contextlib
+import contextvars as _contextvars
+
+_STORE_ID = _contextvars.ContextVar("ow_store_id", default="")
+
+
+def store_identity(explicit: str | None = None) -> str:
+    """The store this plan/page is for: an explicit id, the one set by use_store(), OW_STORE_ID, the tenant
+    workspace id in OAK_ROOT (/opt/tpt/workspaces/<id>/project), else "owner"."""
+    if explicit:
+        return str(explicit)
+    cur = _STORE_ID.get()
+    if cur:
+        return cur
+    env = (os.environ.get("OW_STORE_ID") or "").strip()
+    if env:
+        return env
+    roots = []
+    if os.environ.get("OAK_ROOT"):
+        roots.append(Path(os.environ["OAK_ROOT"]))
+    roots.append(ROOT)
+    for r in roots:
+        try:
+            parts = Path(r).resolve().parts
+        except OSError:
+            continue
+        if "workspaces" in parts:
+            i = len(parts) - 1 - parts[::-1].index("workspaces")
+            if i + 1 < len(parts):
+                return parts[i + 1]
+    return "owner"
+
+
+@_contextlib.contextmanager
+def use_store(store_id: str | None):
+    """Run blueprint planning for one store (the control center plans in its own process, not the tenant root)."""
+    token = _STORE_ID.set(str(store_id or ""))
+    try:
+        yield
+    finally:
+        _STORE_ID.reset(token)

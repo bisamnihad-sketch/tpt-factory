@@ -117,6 +117,24 @@ def blk_match_pairs(sec, key):
 
 
 # ================================================================ sorting blocks
+
+def blk_sentence_pick(sec, key):
+    """Read the sentence, circle the picture it names."""
+    rows = []
+    for it in sec["items"]:
+        pics = "".join('<span class="sp-pic">%s</span>' % img(p, area=sec.get("size", 34), cls="pic" + (" key" if key and p == it["answer"] else ""))
+                       for p in it["choices"])
+        rows.append('<div class="sp-row"><span class="tx">%s</span><span class="sp-pics">%s</span></div>' % (esc(it["sentence"]), pics))
+    return '<div class="sp">%s</div>' % "".join(rows)
+
+
+def v_sentence_pick(s, tag, bad):
+    for it in s.get("items") or []:
+        if it.get("answer") not in (it.get("choices") or []):
+            bad.append(f"{tag}: the answer picture is not among the choices")
+        if len(set(it.get("choices") or [])) != len(it.get("choices") or []):
+            bad.append(f"{tag}: a picture is offered twice")
+
 def blk_sort_cols(sec, key):
     """Two (or three) groups. mode write: a word bank above, lines under each heading. mode line: pictures on the left,
     group boxes on the right, draw a line from each picture to its group."""
@@ -855,11 +873,22 @@ def v_yes_no2(s, tag, bad):
     if len(ans) > 2 and len(set(ans)) == 1: bad.append(f"{tag}: every answer is the same")
 
 
+def _sentence_names(a, b) -> bool:
+    """A sentence matches a picture when it names that picture (its name, or the drafted word stored on the picture)."""
+    words = set(re.findall(r"[a-z']+", _word(a)))
+    names = {_word(b)}
+    if isinstance(b, dict) and b.get("obj"):
+        names.add(_name(b["obj"]).lower())
+    for n in list(names):
+        names |= {n + "s", n + "es"}
+    return bool(words & names)
+
+
 def v_match_pairs(s, tag, bad):
     kind, L, R, pairs = s["kind"], s["left"], s["right"], s["pairs"]
     if sorted(pairs) != list(range(len(R))) or len(L) != len(R): bad.append(f"{tag}: pairs must be one-to-one"); return
     if pairs == list(range(len(R))): bad.append(f"{tag}: the pairs sit straight across (lines would not cross)")
-    fixed = {"sentence": lambda a, b: _word(a) == f"i see the {_word(b)}.",
+    fixed = {"sentence": _sentence_names,
              "same": lambda a, b: _word(a) == _word(b), "name": lambda a, b: _word(a) == _word(b),
              "compound": lambda a, b: (_word(a), _word(b)) in set(W.COMPOUNDS.values()),
              "cvce_pair": lambda a, b: W.CVCE_PAIRS.get(_word(a)) == _word(b)}
@@ -1130,6 +1159,11 @@ CSS = r"""
 .yn-opts{display:flex;gap:10px;flex:none}
 .yn-o{position:relative;font-weight:700;font-size:15px;border:1.5px solid #9a9a9a;border-radius:99px;padding:2px 10px}
 .mp-cell{display:flex;align-items:center;justify-content:center;min-width:60px}
+.sp{display:flex;flex-direction:column;justify-content:space-evenly;height:100%;gap:4px}
+.sp-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sp-pics{display:flex;align-items:center;gap:8px}
+.sp-pic{display:flex;align-items:center;justify-content:center}
+.sp-pic img,.sp-pic svg{max-height:46px;max-width:52px;object-fit:contain}
 .srt-line{display:flex;align-items:stretch}
 .sc-l{display:flex;flex-direction:column;width:70px}
 .sc-pic{display:flex;align-items:center;justify-content:flex-end;gap:6px}

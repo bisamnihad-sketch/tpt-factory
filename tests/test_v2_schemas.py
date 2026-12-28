@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+import _support  # noqa: F401  (import paths + isolated env)
+
 from oakwonder.v2 import registry as R
 from oakwonder.v2 import schemas as S
 from oakwonder.v2 import validator as V

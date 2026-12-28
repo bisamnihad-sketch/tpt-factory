@@ -82,6 +82,22 @@ def running() -> list[dict]:
     return db.rows("SELECT * FROM builds WHERE status = 'building' ORDER BY created_at")
 
 
+def capacity() -> dict:
+    """Aggregate build-slot counts only: safe to show every signed-in seller.
+
+    Never includes order ids, titles, or which account owns a build.
+    """
+    mx = int(settings()["max_concurrent"])
+    running_n = len(running())
+    q = db.row("SELECT COUNT(*) n FROM builds WHERE status = 'queued'") or {}
+    return {
+        "running_builds": running_n,
+        "max_concurrent": mx,
+        "queued_builds": int(q.get("n") or 0),
+        "slots_full": running_n >= mx,
+    }
+
+
 BATCH_GAP_S = 600  # ponytail: fixed 10 min; per-batch gap if he asks
 
 
@@ -220,7 +236,9 @@ def enqueue(user: dict, order: dict, kind: str = "build", limit_check=None) -> t
             db.execute("INSERT INTO builds(id, user_id, kind, order_json, status, created_at)"
                        " VALUES(?,?,?,?, 'queued', ?)",
                        (oid, user["id"], kind, json.dumps(order), now))
-        return 200, {"ok": True, "queued": True, "position": position(oid), "build": get(oid)}
+        out = {"ok": True, "queued": True, "position": position(oid), "build": get(oid)}
+        out.update(capacity())
+        return 200, out
 
 
 def _pid_is_hermes(pid: int) -> bool:

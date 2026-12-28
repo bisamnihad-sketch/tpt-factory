@@ -3541,3 +3541,24 @@ dialog.modal::backdrop {
   .di-sprint-cta { width: 100%; justify-content: center; }
   .di-bundle-grid { grid-template-columns: 1fr; }
 }
+
+
+/* build-slot busy banner (Orders) */
+.slot-banner {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin: 0 0 14px; padding: 12px 14px;
+  border: 1px solid var(--warn-line); border-radius: 12px;
+  background: var(--warn-soft); color: var(--ink);
+  font-size: 13.5px; line-height: 1.45;
+}
+.slot-banner[hidden] { display: none; }
+.slot-banner-dot {
+  flex: 0 0 auto; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%;
+  background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft);
+}
+.slot-banner-text { min-width: 0; }
+.slot-banner-text strong { color: var(--warn); }
+.queue-pos { color: var(--ink-2); }
+@media (max-width: 640px) {
+  .slot-banner { padding: 10px 12px; font-size: 13px; }
+}

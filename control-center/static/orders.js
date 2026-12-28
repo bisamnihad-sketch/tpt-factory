@@ -31,6 +31,10 @@
   let curFilter = "all";
   let curSearch = "";
   const expandedIds = new Set();
+  let slotCap = null;            // latest /api/queue-status aggregate (counts only)
+  let slotTimer = null;
+  let seenQueuedIds = null;      // null until the first orders load, so old queued orders never toast
+  const busyToasted = new Set(); // orders already announced as queued behind full build spots
 
   const orders = () => OW.state.orders || [];
   const isActiveStatus = st => st === "Building (Hermes)" || st === "Queued for build" || st === "Paused";
@@ -313,6 +317,86 @@
     return html;
   }
 
+  /* ------------------------------------------------------------ build-slot capacity */
+  function spotWord(n) { return n === 1 ? "build spot" : "build spots"; }
+
+  function queuePosOf(o) {
+    const n = Number(o && o.queue_position);
+    if (n > 0) return n;
+    const mine = (slotCap && Array.isArray(slotCap.mine)) ? slotCap.mine.find(m => m.id === o.id) : null;
+    return mine && Number(mine.position) > 0 ? Number(mine.position) : 0;
+  }
+
+  function queuedLine(o) {
+    const pos = queuePosOf(o);
+    const max = slotCap && Number(slotCap.max_concurrent) > 0 ? Number(slotCap.max_concurrent) : 0;
+    const head = pos ? `Queued (#${pos} in line)` : "Queued";
+    if (max) return `${head} — waiting for one of the ${max} ${spotWord(max)} to open`;
+    return `${head} — starts automatically as soon as a build spot opens`;
+  }
+
+  function busyToastText(pos, cap) {
+    const max = cap && Number(cap.max_concurrent) > 0 ? Number(cap.max_concurrent) : 2;
+    const where = pos ? ` (#${pos} in line)` : "";
+    return `All ${max} ${spotWord(max)} ${max === 1 ? "is" : "are"} busy right now — your build is queued${where} and will start automatically as soon as a spot opens.`;
+  }
+
+  function renderSlotBanner() {
+    const el = $("#slotBanner");
+    if (!el) return;
+    const cap = slotCap;
+    if (!cap || !cap.slots_full) {
+      el.hidden = true;
+      el.innerHTML = "";
+      return;
+    }
+    const max = Number(cap.max_concurrent) || Number(cap.running_builds) || 2;
+    const waiting = Number(cap.queued_builds) || 0;
+    const waitTxt = waiting > 0
+      ? ` ${waiting} build${waiting === 1 ? " is" : "s are"} waiting in line.`
+      : "";
+    el.hidden = false;
+    el.innerHTML = `<span class="slot-banner-dot" aria-hidden="true"></span><div class="slot-banner-text">`
+      + `<strong>All ${esc(max)} ${spotWord(max)} ${max === 1 ? "is" : "are"} currently busy</strong>`
+      + `<span> — new builds will wait in line and start automatically as soon as a spot opens.${esc(waitTxt)}</span></div>`;
+  }
+
+  async function refreshSlotStatus() {
+    try {
+      slotCap = await api("/api/queue-status");
+    } catch (e) {
+      return;
+    }
+    renderSlotBanner();
+  }
+
+  function noteAutoQueued(list) {
+    const queuedNow = new Set((list || []).filter(o => o.status === "Queued for build").map(o => o.id));
+    if (seenQueuedIds === null) {
+      seenQueuedIds = queuedNow;
+      return;
+    }
+    for (const o of list || []) {
+      if (o.status !== "Queued for build" || seenQueuedIds.has(o.id) || busyToasted.has(o.id)) continue;
+      if (slotCap && slotCap.slots_full) {
+        busyToasted.add(o.id);
+        toast(busyToastText(queuePosOf(o), slotCap), "warn");
+      }
+    }
+    seenQueuedIds = queuedNow;
+  }
+
+  function scheduleSlotPoll() {
+    clearTimeout(slotTimer);
+    if (document.hidden) { slotTimer = setTimeout(scheduleSlotPoll, 15000); return; }
+    slotTimer = setTimeout(async () => {
+      await refreshSlotStatus();
+      // keep queued positions fresh even when this account has nothing building
+      if (orders().some(o => o.status === "Queued for build")) await loadQueue().catch(() => {});
+      scheduleSlotPoll();
+    }, 8000);
+  }
+
   /* ------------------------------------------------------------ cards & rows */
   function buildCta(o) {
     const building = o.status === "Building (Hermes)";
@@ -327,7 +411,7 @@
     }
     if (o.status === "Queued for build") {
       return `<button type="button" class="btn btn-danger btn-sm" data-hs="${esc(o.id)}">Cancel queued build</button>
-        <span class="hint">Waiting for a free build slot · Plan ${esc(o.chosen_blueprint || o.bp_preferred || "A")}.</span>`;
+        <span class="hint">${esc(queuedLine(o))} · Plan ${esc(o.chosen_blueprint || o.bp_preferred || "A")}.</span>`;
     }
     if (OW.blueprints && OW.blueprints.required(o)) {
       if (o.bp_auto !== false) {
@@ -348,7 +432,7 @@
       <header class="order-head">
         <div class="order-title">
           <div class="order-title-top">
-            <span class="badge badge-${tone === "active" ? "active" : "info"}">${esc(building ? "Building now" : "Queued")}</span>
+            <span class="badge badge-${tone === "active" ? "active" : "info"}">${esc(building ? "Building now" : (queuePosOf(o) ? "Queued #" + queuePosOf(o) : "Queued"))}</span>
             <h3 class="order-term">${esc(o.term)}</h3>
           </div>
           <div class="order-tags">
@@ -365,7 +449,7 @@
       </header>
       ${building
         ? (o.hermes_pid ? `<div data-progress="${esc(o.id)}">${pbar(o)}</div>` : `<p class="hint" style="margin-top:10px">Starting build worker…</p>`)
-        : `<p class="hint" style="margin-top:10px">Queued behind the active build. Starts automatically as soon as the slot clears.</p>`}
+        : `<p class="hint queue-pos" style="margin-top:10px">${esc(queuedLine(o))}.</p>`}
     </article>`;
   }
 
@@ -392,7 +476,7 @@
           </span>
         </button>
         <div class="order-row-right">
-          <span class="badge badge-${tone === "ok" ? "ok" : tone === "danger" ? "danger" : tone === "warn" ? "warn" : tone === "info" ? "info" : "neutral"}">${esc(OW.statusLabel(o.status))}</span>
+          <span class="badge badge-${tone === "ok" ? "ok" : tone === "danger" ? "danger" : tone === "warn" ? "warn" : tone === "info" ? "info" : "neutral"}">${esc(o.status === "Queued for build" && queuePosOf(o) ? "Queued (#" + queuePosOf(o) + " in line)" : OW.statusLabel(o.status))}</span>
           ${quickBuild}
           <button type="button" class="btn btn-sm btn-ghost row-chev" data-toggle-order="${esc(o.id)}" aria-label="${open ? "Collapse" : "Expand"} order">${open ? "Hide" : "Details"}</button>
         </div>
@@ -524,9 +608,15 @@
   }
 
   async function loadQueue() {
-    OW.state.orders = await api("/api/orders");
+    const [list] = await Promise.all([
+      api("/api/orders"),
+      refreshSlotStatus(),
+    ]);
+    OW.state.orders = list;
     lastQueueReloadAt = Date.now();
+    noteAutoQueued(orders());
     renderOrders();
+    renderSlotBanner();
     schedulePoll();
   }
 
@@ -559,7 +649,7 @@
         }
       }
 
-      if (statusChanged || (queued.length && Date.now() - lastQueueReloadAt > 12000)) {
+      if (statusChanged || (queued.length && Date.now() - lastQueueReloadAt > 6000)) {
         await loadQueue().catch(() => {});
       }
     } finally {
@@ -616,7 +706,12 @@
     if (!go) return;
     try {
       const r = await api("/api/orders/" + id + "/hermes", "POST", {});
-      toast(r.ok ? (r.pid ? "Build started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : "Could not start: " + r.error, r.ok ? "ok" : "error");
+      if (r.ok && r.slots_full) {
+        busyToasted.add(id);
+        toast(busyToastText(r.position, r), "warn");
+      } else {
+        toast(r.ok ? (r.pid ? "Build started (PID " + r.pid + ")" : (r.position ? "Queued for build (#" + r.position + ")" : "Queued for build")) : "Could not start: " + r.error, r.ok ? "ok" : "error");
+      }
     } catch (x) {
       toast(x.message, "error");
     }
@@ -752,7 +847,12 @@
       try {
         await api("/api/orders/" + oid, "PUT", { blueprint_only: false });
         const r = await api("/api/orders/" + oid + "/hermes", "POST", {});
-        toast(r.ok ? "Blueprint approved — building full packet" : r.error, r.ok ? "ok" : "error");
+        if (r.ok && r.slots_full) {
+          busyToasted.add(oid);
+          toast(busyToastText(r.position, r), "warn");
+        } else {
+          toast(r.ok ? "Blueprint approved — building full packet" : r.error, r.ok ? "ok" : "error");
+        }
         await loadQueue();
       } catch (err) { toast(err.message, "error"); }
       return;
@@ -854,6 +954,7 @@
     });
 
     renderForm();
+    scheduleSlotPoll();
     return loadQueue();
   }
 

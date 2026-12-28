@@ -477,6 +477,47 @@ def reconcile_order_from_db(o, b):
             o["hermes_finished"] = b["ended_at"]
     return o
 
+def attach_queue_positions(os_, user=None):
+    """Stamp each of this account's own queued orders with its live global line position.
+
+    Only the caller's orders are touched; the position is a count, so no other
+    account's order id, title, or owner is exposed.
+    """
+    if not os_:
+        return os_
+    try:
+        if user and user.get("id"):
+            rows = SDB.rows("SELECT id FROM builds WHERE user_id = ? AND status = 'queued'", (user["id"],))
+        else:
+            rows = SDB.rows("SELECT id FROM builds WHERE status = 'queued'")
+        queued_ids = {r["id"] for r in rows}
+        for o in os_:
+            if isinstance(o, dict) and o.get("id") in queued_ids:
+                o["queue_position"] = BU.position(o["id"])
+                o["queued"] = True
+            elif isinstance(o, dict):
+                o.pop("queue_position", None)
+                o.pop("queued", None)
+    except Exception:
+        pass
+    return os_
+
+
+def queue_status_for(user):
+    """Build-slot capacity for a signed-in seller, plus only their own queued positions."""
+    out = BU.capacity()
+    mine = []
+    try:
+        if user and user.get("id"):
+            rows = SDB.rows("SELECT id FROM builds WHERE user_id = ? AND status = 'queued' ORDER BY created_at",
+                            (user["id"],))
+            mine = [{"id": r["id"], "position": BU.position(r["id"])} for r in rows]
+    except Exception:
+        mine = []
+    out["mine"] = mine
+    return out
+
+
 def orders_of(user=None):
     os_ = rj(ojson(user), [])
     if not os_:
@@ -496,7 +537,7 @@ def orders_of(user=None):
                 reconcile_order_from_db(o, b)
     except Exception:
         pass
-    return os_
+    return attach_queue_positions(os_, user)
 
 def save_orders(user, os_):
     wj(ojson(user), os_)
@@ -3404,7 +3445,15 @@ class H(BaseHTTPRequestHandler):
                 "tokens": r.get("tokens"),
                 "error": r.get("error") or "",
             })
-        return self.send(200, {"builds": out})
+        payload = {"builds": out}
+        try:
+            payload.update(BU.capacity())
+            for item in out:
+                if item.get("status") == "queued":
+                    item["position"] = BU.position(item["id"])
+        except Exception:
+            pass
+        return self.send(200, payload)
 
     def admin_health(self):
         if not self.admin_guard(): return
@@ -4006,6 +4055,10 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/explore/history": return self.send(200, explore_history(user=user))
         if p == "/api/terms/queue": return self.send(200, queue_public())
         if p == "/api/terms/topsearches": return self.send(200, top_view())
+        if p == "/api/queue-status":
+            if not user:
+                return self.send(401, {"error": "login required"})
+            return self.send(200, queue_status_for(user))
         if p == "/api/orders": return self.send(200, orders_of(user))
         m = re.match(r"^/api/orders/(\w+)/blueprints$", p)
         if m:

@@ -188,7 +188,20 @@ def seo_title(content: dict, grades: list[str], acts: list[dict], slug: str = ""
         v = re.sub(r"\s+", " ", v).strip()
         if len(v) <= 80:
             return v
-    return variants[-1][:80].rsplit(" ", 1)[0]
+    # Never ship a dangling separator or a grade cut in half ("|" / "| 2nd"): drop whole
+    # trailing words, then any separator or connector left at the end.
+    tail = variants[-1][:80]
+    if len(variants[-1]) > 80:
+        tail = tail.rsplit(" ", 1)[0]
+    tail = re.sub(r"[\s|•\-]+", " ", tail) if tail.rstrip().endswith(("|", "•", "-")) else tail
+    tail = tail.strip()
+    while tail and (tail[-1] in "|•-&+" or tail.split()[-1].lower() in ("and", "or")):
+        tail = tail[:-1].strip() if tail[-1] in "|•-&+" else tail.rsplit(" ", 1)[0]
+    if "|" in tail:
+        head, _, rest = tail.rpartition("|")
+        if rest.strip().lower() in ("1st", "2nd", "k", "prek", "pre-k", "first", "second", "grade"):
+            tail = head.strip()
+    return tail.strip(" |•-")
 
 
 # ------------------------------------------------------------------ standards

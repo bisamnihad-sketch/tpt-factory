@@ -77,6 +77,20 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def _load_all_blueprints(project_dir: Path, oid: str) -> list[dict[str, Any]]:
+    repo_root = Path(__file__).resolve().parents[min(3, len(Path(__file__).resolve().parents) - 1)]
+    for cand in (
+        project_dir.parent / "data" / "blueprints" / f"{oid}.json",
+        project_dir / "data" / "blueprints" / f"{oid}.json",
+        project_dir / "control-center" / "data" / "blueprints" / f"{oid}.json",
+        repo_root / "control-center" / "data" / "blueprints" / f"{oid}.json",
+    ):
+        if cand.is_file():
+            d = _rj(cand, {}) or {}
+            return [x for x in (d.get("blueprints") or []) if isinstance(x, dict)]
+    return []
+
+
 def _load_blueprint(project_dir: Path, oid: str, order: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(order.get("blueprint"), dict) and order["blueprint"].get("activities"):
         return order["blueprint"]
@@ -184,6 +198,142 @@ def _write_failed(orders_dir: Path, oid: str, reason: str, step: str, **extra: A
         **extra,
     }
     _wj(orders_dir / f"{oid}.failed.json", payload)
+
+
+
+LISTING_GRADE_LABEL = {
+    "prek": "Preschool",
+    "k": "Kindergarten",
+    "1st": "1st Grade",
+    "2nd": "2nd Grade",
+}
+_GRADE_WORDS = {
+    "prek": ("preschool", "pre-k", "prek", "pre k"),
+    "k": ("kindergarten",),
+    "1st": ("1st grade", "first grade", "grade 1", "1st"),
+    "2nd": ("2nd grade", "second grade", "grade 2", "2nd"),
+}
+
+
+def _listing_grade_key(grade: Any) -> str:
+    from . import registry as R
+    g = R.norm_grade(grade)
+    return {"prek": "prek", "k": "k", "1": "1st", "2": "2nd"}.get(g or "", "k")
+
+
+def listing_title_problems(title: str, grade: Any) -> list[str]:
+    """Syntax problems of a TpT listing title: dangling separator, cut grade, missing full grade, > 80 chars."""
+    t = " ".join(str(title or "").split())
+    key = _listing_grade_key(grade)
+    label = LISTING_GRADE_LABEL[key]
+    probs: list[str] = []
+    if not t:
+        return ["listing title is empty"]
+    if len(t) > 80:
+        probs.append(f"listing title is {len(t)} characters (max 80)")
+    if t[-1] in "|•-&+:," or re.search(r"\s(?:&|and|\+)\s*$", t, flags=re.I):
+        probs.append(f"listing title '{t}' ends with a dangling separator")
+    if "|" in t:
+        tail = t.rsplit("|", 1)[1].strip().lower()
+        if not tail:
+            probs.append(f"listing title '{t}' has an empty segment after '|'")
+        elif re.fullmatch(r"(1st|2nd|k|prek|pre-k|first|second|grade|kindergarten grade)", tail):
+            probs.append(f"listing title '{t}' ends with an abbreviated grade '{tail}'")
+    if label.lower() not in t.lower():
+        probs.append(f"listing title '{t}' is missing the full grade label '{label}'")
+    return probs
+
+
+def normalize_listing_title(title: str, grade: Any, term: str = "") -> str:
+    """A clean listing title <= 80 chars with the full grade label and no dangling separator."""
+    key = _listing_grade_key(grade)
+    label = LISTING_GRADE_LABEL[key]
+    t = " ".join(str(title or "").split())
+    if not listing_title_problems(t, grade):
+        return t
+    if "|" in t:
+        head, _, tail = t.rpartition("|")
+    else:
+        head, tail = t, ""
+    head = head.strip(" |•-&")
+    tail = tail.strip(" |•-&")
+    # drop an abbreviated / partial grade from the tail; the full label is written instead
+    tail_wo = tail
+    for w in sorted(_GRADE_WORDS[key] + ("grade", "no prep"), key=len, reverse=True):
+        tail_wo = re.sub(r"\b" + re.escape(w) + r"\b", " ", tail_wo, flags=re.I)
+    tail_wo = " ".join(tail_wo.split()).strip(" |•-&")
+    if tail and tail.lower() in ("1st", "2nd", "k", "prek", "pre-k", "first", "second", "grade"):
+        tail_wo = ""
+    new_tail = f"{label} {tail_wo}".strip() if tail_wo else label
+    if not head:
+        words = [w for w in re.findall(r"[A-Za-z0-9]+", term or "")]
+        head = " ".join(w.title() for w in words[:5]) or "Worksheets"
+
+    def build(h: str) -> str:
+        return f"{h} | {new_tail}" if h else new_tail
+
+    cand = build(head)
+    if len(cand) > 80:
+        # free room by dropping a repeated grade phrase from the head first
+        h2 = head
+        for w in sorted(_GRADE_WORDS[key], key=len, reverse=True):
+            h2 = re.sub(r"\b" + re.escape(w) + r"\b", " ", h2, flags=re.I)
+        h2 = " ".join(h2.split()).strip(" |•-&")
+        if h2:
+            head = h2
+        cand = build(head)
+    words = head.split()
+    while len(cand) > 80 and len(words) > 1:
+        words.pop()
+        cand = build(" ".join(words).strip(" |•-&"))
+    if len(cand) > 80:
+        cand = new_tail[:80]
+    return cand.strip(" |•-&")
+
+
+def _apply_listing_title(folder: Path, new_title: str) -> None:
+    md_path = folder / "listing.md"
+    if md_path.is_file():
+        raw = md_path.read_text(encoding="utf-8")
+        raw = re.sub(r"^#\s+.*$", lambda m: f"# {new_title}", raw, count=1, flags=re.M)
+        raw = re.sub(r"(\*\*Title\*\*\s*\n)[^\n]+", lambda m: m.group(1) + new_title, raw, count=1)
+        md_path.write_text(raw, encoding="utf-8")
+    lj = folder / "listing.json"
+    if lj.is_file():
+        try:
+            obj = json.loads(lj.read_text(encoding="utf-8"))
+            if isinstance(obj, dict):
+                obj["title"] = new_title
+                lj.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _current_listing_title(folder: Path) -> str:
+    from .. import listing as LST
+    md_path = folder / "listing.md"
+    if md_path.is_file():
+        t = str(LST._parse_md(md_path.read_text(encoding="utf-8")).get("title") or "").strip()
+        if t:
+            return t
+    lj = folder / "listing.json"
+    if lj.is_file():
+        try:
+            return str(json.loads(lj.read_text(encoding="utf-8")).get("title") or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+    return ""
+
+
+def enforce_listing_title(folder: Path, content_v2: dict[str, Any]) -> str:
+    """Normalize the listing title in listing.md/listing.json of ``folder`` and return it."""
+    grade = content_v2.get("grade") or (content_v2.get("grades") or ["k"])[0]
+    cur = _current_listing_title(folder)
+    new = normalize_listing_title(cur, grade, str(content_v2.get("term") or ""))
+    if new != cur:
+        _apply_listing_title(folder, new)
+        print(f"[v2] listing title normalized '{cur}' -> '{new}'", flush=True)
+    return new
 
 
 def _ensure_listing_title(b: Path, content_v2: dict[str, Any], meta: dict[str, Any]) -> str:
@@ -469,6 +619,14 @@ def run_pipeline(
         bp = _load_blueprint(proj, order_id, order)
         if not bp:
             raise RuntimeError(f"approved blueprint not found for order {order_id}")
+        try:
+            from . import storemix as SMX
+            _all_bps = _load_all_blueprints(proj, order_id)
+            bp, _varied = SMX.differentiate_build_blueprint(bp, _all_bps, order, order.get("store_id"))
+            if _varied:
+                print(f"[v2] store activity-mix variation applied for store {order.get('store_id')}", flush=True)
+        except Exception as _smx_exc:  # noqa: BLE001
+            print(f"[v2] store activity-mix variation skipped: {_smx_exc!r}", flush=True)
 
         # Non-colliding slug resolution via slugs.py
         if order.get("output_slug") and order.get("slug_allocated"):
@@ -622,7 +780,14 @@ def run_pipeline(
         from pypdf import PdfReader
         pdf_pages = len(PdfReader(str(pdf_path)).pages)
 
+        listing_title = enforce_listing_title(b, content_v2)
+        if _current_listing_title(b) != listing_title:
+            LST.compile_listing(b)
+            listing_title = enforce_listing_title(b, content_v2)
+
         gate_errors: list[str] = []
+        for _tp in listing_title_problems(listing_title, content_v2.get("grade") or (content_v2.get("grades") or ["k"])[0]):
+            gate_errors.append(f"listing_title: {_tp}")
         if dom_issues:
             gate_errors.extend(f"dom[{x.code}] p{x.page}: {x.message}" for x in dom_issues[:10])
         if not layout_res.get("ok"):
@@ -686,6 +851,10 @@ def run_pipeline(
             shutil.copytree(b / "qa", pdir / "qa", dirs_exist_ok=True)
 
         LST.compile_listing(pdir)
+        listing_title = enforce_listing_title(pdir, content_v2)
+        _lt_probs = listing_title_problems(listing_title, content_v2.get("grade") or (content_v2.get("grades") or ["k"])[0])
+        if _lt_probs:
+            raise RuntimeError("v2 QA gate failed: listing_title: " + "; ".join(_lt_probs))
         try:
             AL.record(pdir / "content.json")
         except Exception:

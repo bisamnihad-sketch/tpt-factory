@@ -1,6 +1,7 @@
 """Unit & integration tests for iTPT v2 Milestone 3 (filler, 3-step pipeline, server.py engine flag)."""
 from __future__ import annotations
 
+import copy
 import json
 import os
 import sys
@@ -311,8 +312,21 @@ def test_pipeline_writes_failed_json_on_validation_failure(tmp_path):
 def test_server_engine_flag_routing(tmp_path):
     import server as SRV  # noqa: E402
 
-    # Default is v1
-    assert SRV._order_engine({"id": "x1"}, {"id": "u1"}) == "v1"
+    # Default is v2 (unless rolled back)
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.delenv("ITPT_DEFAULT_ENGINE", raising=False)
+    monkeypatch.setenv("TPT_APP_DB", str(tmp_path / "no-settings.db"))
+    try:
+        assert SRV._order_engine({"id": "x1"}, {"id": "u1"}) == "v2"
+        # Instant rollback: env override or explicit per-order v1
+        monkeypatch.setenv("ITPT_DEFAULT_ENGINE", "v1")
+        assert SRV._order_engine({"id": "x1"}, {"id": "u1"}) == "v1"
+        assert SRV._order_engine({"id": "x1", "engine": "v2"}, {"id": "u1"}) == "v2"
+        monkeypatch.delenv("ITPT_DEFAULT_ENGINE", raising=False)
+        assert SRV._order_engine({"id": "x1", "engine": "v1"}, {"id": "u1"}) == "v1"
+        assert SRV._order_engine({"id": "x1"}, {"id": "u1", "engine": "v1"}) == "v1"
+    finally:
+        monkeypatch.undo()
     assert SRV._order_engine({"id": "x1", "engine": "v1"}, {"id": "u1"}) == "v1"
     # Explicit order or user v2 opt-in
     assert SRV._order_engine({"id": "x1", "engine": "v2"}, {"id": "u1"}) == "v2"
@@ -340,8 +354,8 @@ def test_server_engine_flag_routing(tmp_path):
          patch.object(SRV.SU, "get", return_value=fake_user), \
          patch.object(SRV.BU, "settings", return_value={"timeout_min": 90}), \
          patch.object(SRV.subprocess, "Popen", side_effect=fake_popen):
-        # Case A: v1 default stays Hermes
-        o_v1 = {"id": "ordv1", "term": "farm counting", "grades": ["K"], "pages": 12}
+        # Case A: explicit per-order engine=v1 stays on the v1 runner
+        o_v1 = {"id": "ordv1", "term": "farm counting", "grades": ["K"], "pages": 12, "engine": "v1"}
         r1 = SRV.hermes_start(o_v1, fake_user)
         assert r1["ok"] is True
         assert r1["runner"] != "v2"
@@ -359,3 +373,86 @@ def test_server_engine_flag_routing(tmp_path):
         assert "--project" in cmd and str(proj) in cmd
         order_disk = json.loads((proj / "orders" / "ordv2.json").read_text(encoding="utf-8"))
         assert order_disk.get("engine") == "v2"
+
+
+# ---- 4. listing-title syntax + cross-store activity-mix variation -----------------------------
+def test_listing_title_normalization_fixes_dangling_and_abbreviated_grades():
+    bad_09 = "Simple Sentences Reading And Writing Kindergarten Writing & Literacy |"
+    bad_17 = "Opinion And Narrative Writing Prompts Second Grade Writing & Literacy | 2nd"
+    assert PL.listing_title_problems(bad_09, "k")
+    assert PL.listing_title_problems(bad_17, "2nd")
+    for bad, grade, label in ((bad_09, "k", "Kindergarten"), (bad_17, "2nd", "2nd Grade"),
+                              ("Counting Fun |", "PreK", "Preschool"), ("Place Value Practice | 1st", "1st", "1st Grade")):
+        fixed = PL.normalize_listing_title(bad, grade)
+        assert PL.listing_title_problems(fixed, grade) == [], (bad, fixed)
+        assert label in fixed
+        assert not fixed.rstrip().endswith("|")
+        assert len(fixed) <= 80
+    good = "Zoo Animals Counting Kindergarten Math Worksheets | Kindergarten No Prep"
+    assert PL.normalize_listing_title(good, "K") == good
+
+
+def test_listing_copy_fallback_never_leaves_dangling_separator():
+    import glob
+    from oakwonder import listing as LST, listing_copy as LC
+    for d in ("m4-09", "m4-17"):
+        bs = glob.glob(f"/tmp/v2_m4_matrix/{d}/build/*")
+        if not bs:
+            continue
+        c = json.load(open(bs[0] + "/content.json"))
+        m = json.load(open(bs[0] + "/meta.json"))
+        slug = bs[0].split("/")[-1]
+        grades = LST._map_grades(c.get("grades") or [c["grade"]], slug, c.get("title") or "")
+        t = LC.seo_title(c, grades, LST.rendered_activities(c, m), slug)
+        assert not t.rstrip().endswith("|"), t
+        assert not t.rstrip().endswith(("| 2nd", "| 1st")), t
+        fixed = PL.normalize_listing_title(t, c.get("grade"), c.get("term"))
+        assert PL.listing_title_problems(fixed, c.get("grade")) == [], fixed
+
+
+def _seq(bp):
+    return tuple(a.get("type") for a in bp.get("activities") or [])
+
+
+def test_cross_store_activity_sequences_differ_at_planning_and_build():
+    from oakwonder.v2 import storemix as SMX
+    from oakwonder.common import use_store
+    from oakwonder import planner as PLANNER
+
+    pairs = [("farm animals addition within 10 kindergarten", "K"), ("long vowels phonics first grade", "1st")]
+    stores = ("f2c90af2892341f8819299838abe0547", "0d5b49253ac743388c6777f6c3d61dfe")
+    for term, grade in pairs:
+        planned = []
+        for sid in stores:
+            with use_store(sid):
+                bps = PLANNER.skeletons(term, grade, 12)
+                g = {"term": term, "grade": grade, "pages": 12, "blueprints": bps}
+                SMX.differentiate_blueprints(g, store_id=sid)
+            planned.append(g["blueprints"])
+        a, b = _seq(planned[0][0]), _seq(planned[1][0])
+        assert a != b, (term, a, b)
+        assert set(a) != set(b), (term, "same type set", a, b)
+        # deterministic for the same store
+        with use_store(stores[0]):
+            again = PLANNER.skeletons(term, grade, 12)
+            SMX.differentiate_blueprints({"term": term, "grade": grade, "pages": 12, "blueprints": again}, store_id=stores[0])
+        assert _seq(again[0]) == a
+
+        # Build time: identical legacy blueprint (not store-varied), auto-chosen, two stores
+        legacy = [dict(x) for x in planned[0]]
+        base = {"key": "A", "activities": [dict(x) for x in planned[0][0]["activities"]]}
+        base.pop("store_varied", None)
+        built = []
+        for sid in stores:
+            bp2, varied = SMX.differentiate_build_blueprint(copy.deepcopy(base), copy.deepcopy(legacy),
+                                                           {"term": term, "grades": [grade], "store_id": sid,
+                                                            "bp_choice_source": "auto"}, sid)
+            built.append(_seq(bp2))
+        assert built[0] != built[1], (term, built)
+        assert set(built[0]) != set(built[1]) or built[0] != built[1]
+
+        # Seller-approved blueprint is never changed at build time
+        kept, varied = SMX.differentiate_build_blueprint(copy.deepcopy(base), copy.deepcopy(legacy),
+                                                        {"term": term, "grades": [grade], "store_id": stores[1],
+                                                         "bp_choice_source": "seller"}, stores[1])
+        assert not varied and _seq(kept) == _seq(base)

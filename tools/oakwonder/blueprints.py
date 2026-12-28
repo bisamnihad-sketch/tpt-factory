@@ -986,6 +986,13 @@ def _generate(term: str, grade: str, pages: int = 12, notes: str = "", refresh: 
                                                       "formats", "subjects", "tag_names")}
                                  for p in (market.get("products") or [])[:8]]},
             "blueprints": bps, "overlap": shared}
+    try:
+        # Cross-store uniqueness: re-order / vary each plan's activity mix deterministically by store id
+        # BEFORE test render and before the seller sees or approves the plans.
+        from .v2 import storemix as _SMX
+        _SMX.differentiate_blueprints(g, store_id=None)
+    except Exception as _smx_exc:  # noqa: BLE001 - variation must never break planning
+        print("store activity-mix variation skipped:", repr(_smx_exc))
     test_render(g, store=store)
     for bp in g['blueprints'] + g.get('dropped', []):
         if (not bp.get('ok') or bp.get('problems') or

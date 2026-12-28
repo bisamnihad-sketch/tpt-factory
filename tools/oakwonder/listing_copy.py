@@ -130,6 +130,14 @@ def subject_word(acts: list[dict], hay: str = "") -> str:
     if m:
         return "Math"
     if w and r:
+        # Marketing QA treats "writing" and "literacy" as one ELA family, so a title that
+        # says Writing must have writing on at least half the activities. A mixed literacy
+        # packet with only a few writing pages is Literacy, not "Writing & Literacy".
+        from . import mqa as MQA
+        n = max(1, len(acts))
+        writing = sum(1 for a in acts if MQA._is_writing(a))
+        if writing / n < 0.5:
+            return "Literacy"
         return "Writing & Literacy"
     if w:
         return "Writing"

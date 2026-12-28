@@ -170,3 +170,22 @@ def test_science_term_is_refused_with_a_clear_warning():
     assert BPL.capacity_for("winter math kindergarten", ["K"], 12)["ok"] is True
     with pytest.raises(ValueError):
         BPL.generate("winter break activities science 1st grade", "1st", 12)
+
+def test_listing_title_drops_writing_when_writing_is_under_half():
+    from oakwonder import listing_copy as LC
+    from oakwonder import mqa
+    acts = (
+        [{"type": "syllable_clap", "kind": "literacy", "title": "Clap the Ball Words"}] * 8
+        + [{"type": "picture_sentence", "kind": "writing", "title": "Write a Picture Sentence"}] * 4
+    )
+    content = {"title": "Spring Sounds, Stories & Sentences for Kindergarten", "term": "spring literacy kindergarten", "theme": "spring", "activities": acts}
+    assert LC.subject_word(acts) == "Literacy"
+    title = LC.seo_title(content, ["Kindergarten"], acts, "spring-literacy-kindergarten-k")
+    assert "Writing" not in title
+    assert "Literacy" in title
+    assert mqa.title_rule(content, [title]) == []
+    half = (
+        [{"type": "syllable_clap", "kind": "literacy", "title": "Clap"}] * 6
+        + [{"type": "picture_sentence", "kind": "writing", "title": "Write"}] * 6
+    )
+    assert LC.subject_word(half) == "Writing & Literacy"
